@@ -77,7 +77,6 @@ Collected on first real encounter with that medium, not up front.
 
 ## Entries
 
-_None yet. The first tournament seeds this table._
-
 | Axis | Value | Note (verbatim) | Collected | Medium | Confirmations | Overturns |
 | --- | --- | --- | --- | --- | --- | --- |
+| `native-vs-brand` | `brand-feel` | wants the feel of a modern app, not a UI made for utility alone | 2026-11-09 | Desktop GUI | 1 | 0 |
