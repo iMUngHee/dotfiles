@@ -1,0 +1,239 @@
+// Behaviour tests run check.mjs as a CLI against fixture lists written here;
+// list tests read the shipped wordlist.tsv. `node --test` from any directory.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const script = join(here, "check.mjs");
+const shipped = join(here, "wordlist.tsv");
+const HEADER = "expression\treplacement\tcategory\tscope\tcheck";
+
+const tempDirs = [];
+process.on("exit", () => { for (const d of tempDirs) rmSync(d, { recursive: true, force: true }); });
+function tempDir() {
+  const d = mkdtempSync(join(tmpdir(), "korean-wording-"));
+  tempDirs.push(d);
+  return d;
+}
+
+function fixtureList(rows) {
+  const path = join(tempDir(), "list.tsv");
+  writeFileSync(path, ["# fixture", HEADER, ...rows.map((r) => r.join("\t"))].join("\n") + "\n");
+  return path;
+}
+
+const FIXTURE = [
+  ["배선", "연결", "억지 한국어화", "global", "grep"],
+  ["—", "쉼표", "서술 습관", "global", "grep"],
+  ["핵심은", "지운다", "군더더기", "global", "grep"],
+  ["축", "기준", "조어·비유", "global", "judge"],
+  ["문서용표현", "대체", "서술 습관", "docs", "grep"],
+  ["~되어진다", "~된다", "서술 습관", "global", "grep"],
+];
+
+function run(args, input) {
+  const r = spawnSync(process.execPath, [script, ...args], { input, encoding: "utf8" });
+  const lines = r.stdout.split("\n").filter(Boolean);
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, hits: lines.filter((l) => !l.startsWith("korean-wording:")) };
+}
+const check = (input, extra = [], list = fixtureList(FIXTURE)) => run(["--list", list, ...extra, "-"], input);
+
+// --- behaviour (fixture list) -------------------------------------------------
+
+test("finds grep rows and skips code, URLs and judge rows", () => {
+  const r = check("배선을 바꿨다.\n문장—부가설명\n핵심은 이거다.\n`배선` 코드\nhttps://example.com/배선\n축이 있다.\n");
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.hits, [
+    "<stdin>:1: 배선 → 연결 (억지 한국어화)",
+    "<stdin>:2: — → 쉼표 (서술 습관)",
+    "<stdin>:3: 핵심은 → 지운다 (군더더기)",
+  ]);
+  assert.match(r.stdout, /^korean-wording: 3 hit\(s\)$/m);
+});
+
+test("clean text exits 0 and says so", () => {
+  const r = check("설정을 연결했다.\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "korean-wording: 0 hit(s)\n");
+});
+
+test("one hit per line and list row", () => {
+  assert.equal(check("배선 배선 배선\n").hits.length, 1);
+});
+
+test("--scope adds that scope's rows to global", () => {
+  assert.equal(check("문서용표현이다\n").hits.length, 0);
+  assert.equal(check("문서용표현이다\n", ["--scope", "docs"]).hits.length, 1);
+});
+
+test("a ~ alternative attaches to the word before it", () => {
+  assert.deepEqual(check("사용되어진다.\n").hits, ["<stdin>:1: ~되어진다 → ~된다 (서술 습관)"]);
+});
+
+test("a Hangul alternative does not match inside a word", () => {
+  const list = fixtureList([["머지했", "병합", "억지 한국어화", "global", "grep"], ["발사", "호출", "억지 한국어화", "global", "grep"]]);
+  assert.equal(check("나머지했다. 개발사 문서\n", [], list).hits.length, 0);
+  assert.equal(check("브랜치를 머지했다.\n", [], list).hits.length, 1);
+  assert.equal(check("(발사) 했다\n", [], list).hits.length, 1);
+});
+
+test("an in-word match does not hide a real one later on the line", () => {
+  const list = fixtureList([["머지했", "병합", "억지 한국어화", "global", "grep"]]);
+  assert.equal(check("나머지했다 그리고 머지했다\n", [], list).hits.length, 1);
+});
+
+test("CRLF input is read as LF", () => {
+  const r = check("핵심은 a\r\n배선 b\r\n");
+  assert.deepEqual(r.hits, ["<stdin>:1: 핵심은 → 지운다 (군더더기)", "<stdin>:2: 배선 → 연결 (억지 한국어화)"]);
+});
+
+test("file arguments, including a path with spaces", () => {
+  const dir = tempDir();
+  const path = join(dir, "my doc.md");
+  writeFileSync(path, "첫 줄\n배선이다\n");
+  const r = run(["--list", fixtureList(FIXTURE), path]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.hits, [`${path}:2: 배선 → 연결 (억지 한국어화)`]);
+});
+
+test("every file argument is checked", () => {
+  const dir = tempDir();
+  const a = join(dir, "a.md"), b = join(dir, "b.md");
+  writeFileSync(a, "배선\n");
+  writeFileSync(b, "핵심은\n");
+  assert.deepEqual(run(["--list", fixtureList(FIXTURE), a, b]).hits, [
+    `${a}:1: 배선 → 연결 (억지 한국어화)`,
+    `${b}:1: 핵심은 → 지운다 (군더더기)`,
+  ]);
+});
+
+// Skills deploy as symlinked directories; a run through the link must still check.
+test("runs through a symlinked skill directory", (t) => {
+  const link = join(tempDir(), "korean-wording");
+  try { symlinkSync(here, link, "dir"); } catch (e) { return t.skip(`cannot create a symlink: ${e.code}`); }
+  const r = spawnSync(process.execPath, [join(link, "check.mjs"), "-"], { input: "핵심은 배선이다.\n", encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /korean-wording: 2 hit\(s\)/);
+});
+
+test("exit 2 on usage errors, unreadable input and malformed lists", () => {
+  assert.equal(run(["--list", fixtureList(FIXTURE)]).status, 2, "no input");
+  assert.equal(run(["--bogus", "-"], "").status, 2, "unknown option");
+  assert.equal(run(["-", "--list"], "배선\n").status, 2, "option without a value");
+  assert.equal(run(["--list", fixtureList(FIXTURE), join(tempDir(), "missing.md")]).status, 2, "missing file");
+  assert.equal(check("x\n", [], fixtureList([["배선", "연결", "억지 한국어화", "global"]])).status, 2, "four columns");
+  assert.equal(check("x\n", [], fixtureList([["배선", "연결", "억지 한국어화", "global", "maybe"]])).status, 2, "bad check value");
+  const noHeader = join(tempDir(), "list.tsv");
+  writeFileSync(noHeader, "배선\t연결\t억지 한국어화\tglobal\tgrep\n");
+  assert.equal(run(["--list", noHeader, "-"], "x\n").status, 2, "missing header");
+});
+
+test("masking: fences, spans and their edges", () => {
+  const count = (text) => check(text).hits.map((h) => Number(h.split(":")[1]));
+  assert.deepEqual(count("````\n```\n배선\n```\n````\n핵심은\n"), [6], "4-backtick fence holds a ``` line");
+  assert.deepEqual(count("  ~~~\n배선\n  ~~~\n핵심은\n"), [4], "indented tilde fence");
+  assert.deepEqual(count("~~~\n```\n배선\n~~~\n핵심은\n"), [5], "a ``` line does not close a ~~~ fence");
+  assert.deepEqual(count("a ``배선 `x` 배선`` b\n"), [], "double-backtick span");
+  assert.deepEqual(count("```\n배선\n핵심은\n"), [], "unclosed fence runs to the end");
+  assert.deepEqual(count("```\n배선\n``` more\n핵심은\n"), [], "closing line with trailing text does not close");
+  assert.deepEqual(count("문장 중간 ``` 배선\n핵심은\n"), [1, 2], "mid-line ``` opens no fence");
+  assert.deepEqual(count("`code` 핵심은\n"), [1], "text after inline code is checked");
+  assert.deepEqual(count("```\nx\n```\n핵심은\n"), [4], "line after a closing fence is checked");
+  assert.deepEqual(count("```code``` 핵심은\n배선\n"), [1, 2], "backticks in the info string make it a span");
+});
+
+// --- shipped list --------------------------------------------------------------
+
+const CATEGORIES = new Set(["억지 한국어화", "조어·비유", "군더더기", "구어체", "서술 습관"]);
+
+// Rows left out because they contradict 대협's rules or this repository's vocabulary.
+const PERMANENT_EXCLUSIONS = ["인라인 코드 남용", "주시면", "규칙", "중간점", "명세", "줄", "막는다", "막힌다", "막히다"];
+
+// Ordinary sentences the shipped list must not flag.
+const NEGATIVES = [
+  "서울에 있어서 바로 갔다.", "집에서 멀어지게 된다.", "API는 계정 요청을 받습니다.",
+  "경쟁사보다 앞서 출시했다.", "소멸자에서 자원을 해제한다.", "기사에 실린다.",
+  "시험을 치른다.", "오류가 나는 건 로그인할 때입니다.", "파일을 정리하면 된다.",
+  "파일이 안 읽힙니다.", "실질 금리가 올랐다.", "이 값은 정확한 측정값이다.",
+  "다음과 같은 명령을 실행한다.", "이 함수는 보이는 행만 그린다.", "설정을 연결했다.",
+  "파일을 정리하면, 재시작이 빨라집니다.", "전압 변환기를 교체합니다.",
+  "나머지 테스트도 실행했다.", "개발사 문서에서 API를 확인했다.", "이 기능을 지원하시면 설정을 켜 주세요.",
+  "머지않아 새 버전을 배포한다.", "OCR 오인식을 줄였다.",
+];
+
+// Sentences the shipped list must flag, with the alternative that should match.
+const POSITIVES = [
+  ["브랜치를 머지했다.", "머지했"], ["이벤트를 발사했다.", "발사"], ["원하시면 더 볼게요.", "원하시면"],
+  ["사용되어진다.", "~되어진다"], ["배포에 대한 문의입니다.", "~에 대한 문의입니다"], ["문장—부가설명", "—"],
+];
+
+const { splitAlternatives, normalizeAlternative } = await import("./check.mjs");
+
+function shippedRows() {
+  const lines = readFileSync(shipped, "utf8").split("\n");
+  assert.equal(lines.at(-1), "", "ends with a newline");
+  assert.match(lines[0], /^# korean-wording wordlist\. Original: ~\/\.config\/ai\/skills\/korean-wording\/wordlist\.tsv\./);
+  assert.equal(lines[1], HEADER);
+  return lines.slice(2, -1).map((line, i) => ({ n: i + 3, cells: line.split("\t") }));
+}
+
+test("shipped list: shape and values", () => {
+  const rows = shippedRows();
+  assert.ok(rows.length > 100, `only ${rows.length} rows`);
+  for (const { n, cells } of rows) {
+    assert.equal(cells.length, 5, `line ${n}: ${cells.length} columns`);
+    const [expression, replacement, category, scope, mode] = cells;
+    assert.ok(expression && replacement, `line ${n}: empty cell`);
+    assert.ok(CATEGORIES.has(category), `line ${n}: category ${category}`);
+    assert.match(scope, /^[a-z][a-z0-9-]*$/, `line ${n}: scope`);
+    assert.ok(mode === "grep" || mode === "judge", `line ${n}: check ${mode}`);
+    for (const cell of cells) {
+      const open = (cell.match(/\(/g) || []).length, close = (cell.match(/\)/g) || []).length;
+      assert.equal(open, close, `line ${n}: unbalanced parentheses in ${cell}`);
+    }
+    if (mode === "grep") for (const alt of splitAlternatives(expression)) {
+      assert.doesNotMatch(alt, /[(「]|N/, `line ${n}: grep alternative ${alt} is not literal`);
+      assert.ok(!alt.slice(1).includes("~"), `line ${n}: ~ only leads in ${alt}`);
+    }
+  }
+});
+
+test("shipped list: every alternative is unique", () => {
+  const seen = new Map();
+  for (const { n, cells } of shippedRows()) for (const alt of splitAlternatives(cells[0]).map(normalizeAlternative)) {
+    assert.ok(!seen.has(alt), `line ${n}: ${alt} repeats line ${seen.get(alt)}`);
+    seen.set(alt, n);
+  }
+});
+
+test("exclusion check normalizes notes, separators inside notes and a leading ~", () => {
+  const rejected = (expression) => splitAlternatives(expression).map(normalizeAlternative).some((a) => PERMANENT_EXCLUSIONS.includes(a));
+  for (const e of ["중간점", "중간점 (·)", "중간점 (예시 · 참고)", "~막힌다", "배선 · 규칙"]) assert.ok(rejected(e), e);
+  assert.ok(!rejected("글자수 기준 줄바꿈"), "a longer word containing 줄 is not 줄");
+});
+
+test("shipped list: permanent exclusions stay out", () => {
+  for (const { n, cells } of shippedRows()) for (const alt of splitAlternatives(cells[0]).map(normalizeAlternative)) {
+    assert.ok(!PERMANENT_EXCLUSIONS.includes(alt), `line ${n}: ${alt} is excluded`);
+  }
+});
+
+test("shipped list: ordinary sentences are not flagged", () => {
+  const r = run(["-"], NEGATIVES.join("\n") + "\n");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("shipped list: real uses are flagged once each", () => {
+  const r = run(["-"], POSITIVES.map(([s]) => s).join("\n") + "\n");
+  assert.equal(r.status, 1, r.stderr);
+  POSITIVES.forEach(([sentence, alt], i) => {
+    const onLine = r.hits.filter((h) => h.startsWith(`<stdin>:${i + 1}: `));
+    assert.equal(onLine.length, 1, `${sentence}: ${onLine.join(" | ")}`);
+    assert.ok(onLine[0].startsWith(`<stdin>:${i + 1}: ${alt} → `), onLine[0]);
+  });
+});

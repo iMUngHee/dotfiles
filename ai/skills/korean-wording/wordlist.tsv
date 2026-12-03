@@ -1,0 +1,188 @@
+# korean-wording wordlist. Original: ~/.config/ai/skills/korean-wording/wordlist.tsv. Copies stay byte-identical; record the source commit outside the file.
+expression	replacement	category	scope	check
+배선 · 미배선	연결 · 연동 · 인자 전달	억지 한국어화	global	grep
+축	기준 · 구분 기준 · 분류 항목	조어·비유	global	judge
+—	쉼표 · 괄호 · 문장을 나눈다	서술 습관	global	grep
+계약 · 실행 계약	규약 · 명세 · 인터페이스	억지 한국어화	global	judge
+전량	전체 · 모두	조어·비유	global	grep
+이제	지운다	군더더기	global	judge
+다만	지운다 · 접속어 없이 문장을 끊는다 · 단,	군더더기	global	grep
+N가지 · N종 열거	개수 없이 항목을 바로 적는다 · 개수는 숫자로(3개)	서술 습관	global	judge
+앞서 (앞 내용 지칭)	지운다 · 위에서 · 앞에서	군더더기	global	judge
+조각	part · segment · n-gram 등 실제 원어	억지 한국어화	global	judge
+채점기	검증 단계 · 실제 스크립트 이름	억지 한국어화	global	grep
+갈래	종류 · 유형	조어·비유	global	grep
+갈린다 · 갈리는 · 갈려서 · 갈립니다	경우가 둘이다 · 달라진다 · 나뉜다	조어·비유	global	grep
+맞댄 · 맞대어 · 맞대고	대조한다 · 비교한다	조어·비유	global	grep
+핵심은 · 핵심입니다 · 중요한 점은 · 중요한 것은 · 관건은	지운다 · 주어와 서술어를 바로 붙인다	군더더기	global	grep
+정직하게 말하면	지운다	군더더기	global	grep
+결정적입니다	지운다	군더더기	global	grep
+중요한 지점	지운다	군더더기	global	grep
+한눈에	지운다	군더더기	global	grep
+간단히 말하면	지운다	군더더기	global	grep
+안 읽힙니다 (글이 어색하다는 뜻)	사람이 직접 쓴 글처럼 읽히지는 않습니다	구어체	global	judge
+한마디면 됩니다	말하기만 하면 됩니다	구어체	global	grep
+맞을 것 같습니다	근거가 있으면 단언하고, 불확실하면 그대로 두고 근거나 미확인 표시를 붙인다	구어체	global	judge
+발사 · 쏜다 · 쏘는 · 쏩니다	발생 · 호출 · 전송 · 발행 · 응답을 기다리지 않는 호출	억지 한국어화	global	grep
+변환기 (코드의 변환 로직 뜻)	변환 로직 · 변환 함수 · 코드 식별자	억지 한국어화	global	judge
+절삭	자름 · 잘라냄 · 생략	억지 한국어화	global	grep
+주입	넣기 · 삽입 · 전달 (의존성 주입처럼 원래 용어는 그대로)	억지 한국어화	global	judge
+대목	곳 · 줄	조어·비유	global	grep
+여파	결과	조어·비유	global	grep
+실측	실행 결과 · 확인한 사실 · 실행해서 확인한 값	조어·비유	global	grep
+이모지 장식	섹션 제목에는 쓰지 않는다 · 지운다	서술 습관	global	judge
+완벽한 · 완벽하게	지운다	군더더기	global	grep
+얹다 · 얹는 · 얹어 · 얹은 · 얹습니다 · 위에 쌓은	추가한다 · 후속 작업	조어·비유	global	grep
+사실상	지운다 (형식과 실제의 차이를 말하는 뜻이면 그대로)	군더더기	global	grep
+실질	실제	군더더기	global	judge
+이는 (문두 지시어)	이건 · 대상 이름	서술 습관	global	judge
+통째로	지운다 · 전부 · 모두	구어체	global	grep
+맞물리는 자리	서로 영향을 주는 부분	조어·비유	global	grep
+폴백 · 되돌림 경로	fallback · 대체 경로 · 대비 동작	억지 한국어화	global	grep
+재순위 호출	rerank	억지 한국어화	global	grep
+안내처	원어 그대로	억지 한국어화	global	grep
+집합 · 조합 (자료 구조 뜻)	Map · Set 등 원어	억지 한국어화	global	judge
+파일 지도	파일 구조 · 파일 트리	조어·비유	global	grep
+걸릴 자리	적용되는 위치	조어·비유	global	grep
+관통하는	전체에 적용되는	조어·비유	global	grep
+두 손이	두 곳에서 고친다	조어·비유	global	grep
+먼저, · 다음으로,	접속어 없이 쓴다	군더더기	global	grep
+결론부터 · 결론적으로 · 요약하자면	지운다	군더더기	global	grep
+수를 한글로 적기 (셋 · 여덟 · 세 개 · 셋째)	숫자로 적는다	서술 습관	global	judge
+지칭어 (이 · 그 · 저 · 그쪽 · 그것 · 기존 코드)	대상의 실제 이름이나 내용 · 파일명 · 함수명	서술 습관	global	judge
+번호나 라벨만으로 지칭 (5번 문항 · PR-2)	번호 뒤에 그 항목의 내용을 적는다	서술 습관	global	judge
+문장형 · 의문문 제목	명사구 제목 (현황 · 절차 · 도입 이유)	서술 습관	docs	judge
+글자수 기준 줄바꿈	의미 단위로 줄바꿈한다	서술 습관	docs	judge
+확정적 단정	근거가 있으면 단언하고, 불확실하면 그대로 두고 근거나 미확인 표시를 붙인다	서술 습관	global	judge
+맥락 없이 결론만	맥락을 넣어 설명한다	서술 습관	global	judge
+정의 없는 조어 · 약칭 · 임의 용어	첫 등장에 풀어 쓰거나 정의한다	서술 습관	global	judge
+미~ 접두 조어 (미래핑 · 미조회 · 미삭제 · 미착수)	감싸이지 않음 · 조회하지 않음 · 지우지 않음 · 시작 전	조어·비유	global	judge
+전파되어 빠져나	호출한 쪽으로 예외가 그대로 전달된다	조어·비유	global	grep
+박다 (코드로 박는 자리)	코드에 명시한다	조어·비유	global	judge
+못 박	명시해	조어·비유	global	grep
+흐름 (분석의 흐름)	방향성	조어·비유	global	judge
+요청을 받습니다 (응답 첫머리)	확인했습니다 · 수행하겠습니다	조어·비유	global	judge
+메서드 · 클래스 · 변수 이름만 나열	하는 일을 한국어로 먼저 적고 이름은 괄호에	서술 습관	global	judge
+대상 없는 일반 명사 (플래그처럼)	무엇을 가리키는지 적는다	서술 습관	global	judge
+배럴	index 파일 · index.ts	억지 한국어화	global	grep
+세다 (확인 뜻)	확인하다	조어·비유	global	judge
+나가다 · 요청이 나간다 (호출 뜻)	호출되다	조어·비유	global	judge
+~함 · ~음 종결	문장은 ~다 · ~습니다, 목록 항목은 명사형(변경 · 갱신)	서술 습관	global	judge
+번호 매긴 나열 (1. 2. 3. · 첫째 · 둘째)	문장에 녹여 쓴다 (진짜 목록만 유지)	서술 습관	global	judge
+같은 종결어미 반복 (~할 수 있다 · ~고 있다 연속)	단문과 장문을 섞고 종결을 바꾼다	서술 습관	global	judge
+문장마다 볼드	절제	서술 습관	global	judge
+시사하는 바 · 주목할 만하	구체 사실로 쓰거나 지운다	군더더기	global	grep
+매우 중요	구체 사실로	군더더기	global	grep
+혁신적 · 획기적 · 압도적 · 전례 없는	구체 수치와 사실	군더더기	global	grep
+~에 의해 (피동)	행위자를 주어로	서술 습관	global	judge
+~되고 있다 · ~될 수 있다 · ~로 판단된다	근거가 있으면 단언하고, 불확실하면 그대로 두고 근거나 미확인 표시를 붙인다	서술 습관	global	judge
+~에 있어서 · ~에 있어 (번역투)	조사로 바로 붙인다 (존재 뜻이면 그대로)	군더더기	global	judge
+~를 통해 · ~을 통해 · ~에 대해	조사로 바로 붙인다 (뜻이 달라지면 그대로)	군더더기	global	judge
+또한 · 따라서 · 즉 · 뿐만 아니라 · 나아가 (문두)	지우고 앞뒤 문장을 바로 잇거나 문단당 1회 이하로	군더더기	global	judge
+우리 · 저희 · 남의	대상을 이름으로	서술 습관	global	judge
+~을 누가 할지	같이 작업하는지 여쭙는다	서술 습관	global	judge
+판단 (요약 첫 줄 이름표)	결론	서술 습관	global	judge
+N일 안 · 창 안	N일 내 · 창 내	구어체	global	judge
+~에 대한 문의입니다	~ 문의드립니다	서술 습관	global	grep
+조용한 오적재	모르는 새 잘못 저장됨	억지 한국어화	global	grep
+무력화	동작하지 않게 됨	억지 한국어화	global	grep
+풀다 · 풀리다 · 가림을 풀다 (해제 뜻)	해제하다 · 해제되다	조어·비유	global	judge
+회의가 필요하시면 말씀	지운다	군더더기	global	grep
+되돌림	제거 · 원복 · 통일	억지 한국어화	global	judge
+소멸 (쓰는 곳이 없어짐 뜻)	쓰는 곳이 없어짐	억지 한국어화	global	judge
+오경보	정상인데 경보가 뜸	억지 한국어화	global	grep
+오인하 · 오인해 · 오인한 · 오인할	오해하게 됨	억지 한국어화	global	grep
+부착	붙인다 · 채운다 · 가져온다	억지 한국어화	global	grep
+담보	보장한다 · 막는 동작으로 서술	억지 한국어화	global	grep
+언마셜 · 마샬	JSON 파싱 · 구조체로 읽는다 · unmarshal 원어	억지 한국어화	global	grep
+애너테이션	타입 표기 · annotation	억지 한국어화	global	grep
+머지했 · 머지하 · 머지한 · 머지된 · 머지를 · 머지 후	병합 · merge	억지 한국어화	global	grep
+따옴표 강조	지운다 (인용과 원문 문자열은 그대로)	서술 습관	global	judge
+~되어진다 · ~되어진	~된다 또는 능동	서술 습관	global	grep
+~지게 된다 (이중 피동)	~된다 또는 능동 (멀어지게 된다처럼 정상 용법은 그대로)	서술 습관	global	judge
+단순한 X를 넘어 Y	X와 Y를 사실대로 서술	서술 습관	global	judge
+~할 때입니다 · ~하는 이유다 (맺음 상투어)	평서 종결	서술 습관	global	judge
+향후 · 앞으로 (결말부 문두)	지운다	서술 습관	global	judge
+칸	컬럼	억지 한국어화	global	judge
+다음과 같은 (도입 문장)	도입 없이 바로 본론	군더더기	global	judge
+물론입니다 · 도움이 되셨길	지운다	군더더기	global	grep
+그림 주소	이미지 URL	억지 한국어화	global	grep
+바깥 주소	외부 요청을 보낸다	억지 한국어화	global	grep
+받는다 (허용 뜻)	허용	억지 한국어화	global	judge
+뺀다 (제거 뜻)	제거	억지 한국어화	global	judge
+그린다 (렌더링 뜻)	렌더링	억지 한국어화	global	judge
+올린다 (배포 뜻)	배포	억지 한국어화	global	judge
+시험 (테스트 뜻)	테스트	억지 한국어화	global	judge
+까닭	이유	억지 한국어화	global	grep
+낱말	문자열 · 단어	억지 한국어화	global	grep
+잇는다 (처리 뜻)	이어서 처리	억지 한국어화	global	judge
+가른다 · 가릅니다 · 가르는	구분한다 · 나눈다	억지 한국어화	global	grep
+깐다 · 깔아	설치	억지 한국어화	global	grep
+되살린다 (재시도 뜻)	재시도	억지 한국어화	global	judge
+임시 이름 (서비스 A · B)	실제 ID	서술 습관	global	judge
+주석 속 이슈 번호	지운다 (제약을 설명하는 공유 이슈 · 스펙 링크는 남긴다)	서술 습관	global	judge
+구현 내부 표현 (1쿼리 조회)	무엇을 하는지로 적는다	서술 습관	global	judge
+N개뿐이다	무엇 중 N개인지 먼저 적는다	서술 습관	global	judge
+목적어 빠진 동사 (넣는다 · 받는다 · 쓴다)	누가 · 무엇을 · 어디에를 채운다	서술 습관	global	judge
+강경한 말투	부드러운 말투 (~ 검토 부탁드립니다)	서술 습관	global	judge
+정리하면 · 요약하면 (맺음 첫머리)	지운다	군더더기	global	judge
+정확히 · 정확한	지운다 (정확도가 실제 뜻이면 그대로)	군더더기	global	judge
+실은 · 사실 (부사)	지운다	군더더기	global	judge
+담는 것	포함 항목 · 변경 내용	조어·비유	global	grep
+이음매	연결 지점 · 경계 · 인터페이스	조어·비유	global	grep
+fidelity	충실도 · 운영과 같은 방식으로 잰다	조어·비유	global	judge
+코퍼스	검색 대상 문서	조어·비유	global	judge
+fail-closed	조건 미충족 시 차단 (용어를 처음 쓸 때 풀어 쓴다)	조어·비유	global	judge
+멱등	여러 번 실행해도 결과 동일 (용어를 처음 쓸 때 풀어 쓴다)	조어·비유	global	judge
+걸리게 · 걸려야 · 걸어 뒀 (적용 뜻)	적용되도록 구성한다 · 적용되어야 · 적용해 두었다	조어·비유	global	judge
+안 살아납니다	전달되지 않습니다	조어·비유	global	grep
+자리가 어긋납니다	그 자리에는 맞지 않습니다	조어·비유	global	grep
+이렇게 생겼습니다	구성은 아래와 같습니다	조어·비유	global	grep
+값을 치르 · 치르는 값	단점 · 비용	조어·비유	global	grep
+밀어내 (지시가 덮는 뜻)	실제 대상 (뒤에 온 지시가 앞의 것을 덮는다)	조어·비유	global	judge
+눈앞	컨텍스트에 올라와 있다 · 파일을 열어 둔 상태다	조어·비유	global	grep
+짚어	다시 확인해	조어·비유	global	grep
+부풀	지나치게 커지면	조어·비유	global	grep
+살렸습니다	예외로 남겼습니다 · 그대로 두었습니다	조어·비유	global	grep
+굳은	정착한	조어·비유	global	judge
+구멍	못 잡는 경우 · 빠지는 경우	조어·비유	global	grep
+앞단 · 뒷단 (단계 뜻)	실제 단계(글을 쓰기 전 · 커밋하기 전 · 배포 전 · 보낸 뒤)	조어·비유	global	judge
+새어	걸러지지 않는다 · 검사에 안 걸린다	조어·비유	global	grep
+뒤에 잡는	이미 쓴 글에서 찾아낸다 · 커밋 직전에 검사한다	조어·비유	global	grep
+견주 · 견준 · 견줘	비교한다 · 대조한다	조어·비유	global	grep
+걷는다 · 걷어 (제거 뜻)	지운다 · 골라낸다 · 제외한다	조어·비유	global	judge
+뱉는 · 뱉어 · 뱉은	출력하는	조어·비유	global	grep
+실린다 · 실려 (전달 뜻)	함께 전달된다	억지 한국어화	global	judge
+창구 · 통로	실제 대상이나 원어(channel 등)	억지 한국어화	global	judge
+발췌	snippet · quote 등 실제 원어	억지 한국어화	global	judge
+묶음	batch · group 등 실제 원어	억지 한국어화	global	judge
+판 · 판본	version	억지 한국어화	global	judge
+접는다 · 접힌 · 접어 (집계 뜻)	실제 원어(aggregate 등) · 집계한다	억지 한국어화	global	judge
+오차단	잘못된 차단 · false positive 차단	억지 한국어화	global	grep
+표면 · 드러나다	외부에 드러난 부분 · 확인된다 · 나타난다	억지 한국어화	global	judge
+돌고 있다 (실행 뜻)	실행 중이다	조어·비유	global	judge
+위해	~하려고	군더더기	global	judge
+구체적인	지운다	군더더기	global	judge
+있어서 · 없어서 (이유 뜻)	~이므로 · ~이 아니므로	구어체	global	judge
+「들」 접미사 (문서들)	복수 접미사를 뺀다	서술 습관	global	judge
+「별」 접미사 (질문별 · 문항별)	질문 단위로 · 문항마다	서술 습관	global	judge
+부모 (parent 번역)	상위 · 원본	억지 한국어화	global	judge
+지점 (~하는 지점)	부분 · 곳	조어·비유	global	judge
+단위 (~ 단위로)	대상 이름을 직접 적는다	서술 습관	global	judge
+원장	정본	억지 한국어화	global	judge
+군데	곳	구어체	global	grep
+안팎	약 · 정도	조어·비유	global	grep
+원하시면	지운다	군더더기	global	grep
+기준선	baseline	억지 한국어화	global	judge
+감시	모니터링	억지 한국어화	global	judge
+검산	검증	억지 한국어화	global	grep
+년치	년 분 · 년 동안	구어체	global	grep
+편이다	확신을 흐리는 습관이면 단정하고, 정도나 경향을 말하는 뜻이면 그대로	군더더기	global	judge
+이번	지우거나 날짜를 적는다	군더더기	global	judge
+따로	별도	군더더기	global	judge
+때문	~라서 · ~로	서술 습관	global	judge
+아직	지우거나 현재 상태를 적는다	군더더기	global	judge
+공유본	공유한 글 · 공유용 문서	조어·비유	global	grep
+등재	등록 · 추가	조어·비유	global	grep
+입구 · 출구 · 비상구 (비유 뜻)	실제 대상이나 동작	조어·비유	global	judge
+줄인 꼴 표기 (나감: · 들어옴:)	문장으로 적는다	서술 습관	global	judge
