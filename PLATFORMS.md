@@ -403,6 +403,12 @@ cannot run something; remove it in the commit that records the result.
       Windows allows only with Developer Mode on. Both passed on macOS 2026-11-24 (Node
       24.22.1); Codex's workspace-write sandbox there refuses the board's listen with
       EPERM, so Codex sessions fall back to the viewer and a number.
+- [ ] **Windows** (Git Bash) and **Linux** — run `node --test ai/skills/korean-wording/check.test.mjs`
+      (stdin `-` read from descriptor 0, a list path with spaces, CRLF input) and the
+      korean-wording cases of `node --test ai/lib/stop-hooks.test.mjs`. Also pipe a
+      Korean line through pr-body's call, `kw=0; printf '%s' "$block" | node
+      ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`, and check `kw` is 1
+      for a hit and 0 for clean text. All passed on macOS 2026-12-03 (Node 24.22.1).
 - [ ] **macOS** — run `node --test ai/lib/worktree.test.mjs`: `stage-plan`
       now reads `--input -` and `--input /dev/stdin` from descriptor 0 so Windows
       can stage a piped plan. The new test and the whole `ai/lib` suite passed on

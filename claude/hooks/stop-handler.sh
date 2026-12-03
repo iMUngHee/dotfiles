@@ -169,6 +169,9 @@ if [[ "$PROJECT_ROOT" -ef "$HOME/.config" ]] && command -v node &>/dev/null; the
   if grep -qE '^ai/skills/product-craft/scripts/' <<< "$CHANGED_FILES"; then
     run_suite "product-craft script tests" . bash -c 'shopt -s failglob; node --test ai/skills/product-craft/scripts/*.test.mjs'
   fi
+  if grep -qE '^ai/skills/korean-wording/' <<< "$CHANGED_FILES"; then
+    run_suite "korean-wording tests" . node --test ai/skills/korean-wording/check.test.mjs
+  fi
   # Any .md under the tiers too: TestRepoFrontmatterParses is the only strict
   # YAML parse memory, rule and agent frontmatter gets.
   if grep -qE '^ai/skills/config-audit/|^(ai|claude|codex)/.*\.md$' <<< "$CHANGED_FILES" && command -v go &>/dev/null; then

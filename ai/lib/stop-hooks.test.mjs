@@ -20,7 +20,9 @@ after(() => {
 
 const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
-function fixture(tool, assetOnly = false) {
+// onlyFile: a repo-relative path to create as the only change, instead of the
+// default tracked .md edit plus an untracked ai/lib test.
+function fixture(tool, onlyFile = null) {
   const home = tempDir("stop-hook-");
   // The hooks keep their retry counter and checker output at fixed /tmp paths
   // keyed by session id (stop-handler.sh:26/94, stop-gate.sh:18-19), outside
@@ -57,10 +59,9 @@ function fixture(tool, assetOnly = false) {
   git("config", "user.name", "Fixture");
   writeFileSync(join(root, "ai", "rule.md"), "before\n");
   git("add", "ai/rule.md"); git("commit", "-qm", "fixture");
-  if (assetOnly) {
-    const assets = join(root, "ai", "skills", "project-bootstrap", "assets");
-    mkdirSync(assets, { recursive: true });
-    writeFileSync(join(assets, "check.sh"), "fixture\n");
+  if (onlyFile) {
+    mkdirSync(dirname(join(root, onlyFile)), { recursive: true });
+    writeFileSync(join(root, onlyFile), "fixture\n");
   } else {
     writeFileSync(join(root, "ai", "rule.md"), "after\n");
     writeFileSync(join(root, "ai", "lib", "untracked.test.mjs"), "fixture\n");
@@ -74,11 +75,19 @@ function fixture(tool, assetOnly = false) {
 
 for (const tool of ["codex", "claude"]) {
   test(`${tool} Stop selects the project builder test for an asset-only edit`, () => {
-    const f = fixture(tool, true);
+    const f = fixture(tool, "ai/skills/project-bootstrap/assets/check.sh");
     const r = f.run();
     assert.equal(r.status, 0, r.stderr);
     const calls = readFileSync(join(f.home, "calls"), "utf8").trim().split(/\r?\n/);
     assert.deepEqual(calls.filter((call) => call.includes("project-bootstrap.test.mjs")), ["--test ai/lib/project-bootstrap.test.mjs"]);
+  });
+
+  test(`${tool} Stop selects the korean-wording tests for a change under that skill`, () => {
+    const f = fixture(tool, "ai/skills/korean-wording/wordlist.tsv");
+    const r = f.run();
+    assert.equal(r.status, 0, r.stderr);
+    const calls = readFileSync(join(f.home, "calls"), "utf8").trim().split(/\r?\n/);
+    assert.deepEqual(calls.filter((call) => call.includes("korean-wording")), ["--test ai/skills/korean-wording/check.test.mjs"]);
   });
 
   test(`${tool} Stop runs contract and untracked tests with a shared suite budget`, () => {
@@ -168,7 +177,7 @@ test(`${tool} Stop skips suites for a tree state that already passed`, () => {
 // staged edit reverted in the work tree selects suites while `git diff HEAD`
 // is empty; the key must still differ from the earlier passing state.
 test(`${tool} Stop keys staged and unstaged changes separately`, () => {
-  const f = fixture(tool, true);
+  const f = fixture(tool, "ai/skills/project-bootstrap/assets/check.sh");
   assert.equal(f.run().status, 0);
   const git = (...args) => assert.equal(spawnSync("git", args, { cwd: f.root, env: f.env, encoding: "utf8" }).status, 0);
   writeFileSync(join(f.root, "ai", "rule.md"), "staged\n");
@@ -183,7 +192,7 @@ test(`${tool} Stop keys staged and unstaged changes separately`, () => {
 // the key is computed; the key must not credit suites chosen from the old
 // lists to the edited content.
 test(`${tool} Stop keys the paths it selected suites from`, () => {
-  const f = fixture(tool, true);
+  const f = fixture(tool, "ai/skills/project-bootstrap/assets/check.sh");
   const realGit = spawnSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
   const shim = join(f.home, "bin", "git");
   writeFileSync(shim, `#!/bin/bash\nif [ "$1 $2" = "rev-parse HEAD" ] && [ -n "$STOP_RACE_FILE" ]; then printf 'raced\\n' > "$STOP_RACE_FILE"; fi\nexec "${realGit}" "$@"\n`);

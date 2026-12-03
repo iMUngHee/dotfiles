@@ -86,6 +86,8 @@ Placement rules, in order:
 
 Match the target section by its heading text (e.g. `변경 내용` / "Changes"); preserve the existing heading and formatting.
 
+When the block is Korean, check only that block: `kw=0; printf '%s' "$block" | node ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`. On `kw` 0 or 1, fix each hit or know why it stays (1 means hits, not failure), then go on to Step 6. On any other value, show 대협 the checker's output and go on to Step 6 without the check.
+
 ### 6. Apply
 
 Compute the full new body and diff it against the body from Step 2 before writing.
@@ -94,6 +96,8 @@ Compute the full new body and diff it against the body from Step 2 before writin
 - **Ambiguous or out-of-bounds** (would touch owner sections, no clear target section, no raw body from Step 2, MCP write unavailable, or no PR reference) → fall back: show the body as a preview and copy to clipboard instead.
 
 Clipboard fallback: Claude uses `dangerouslyDisableSandbox: true`; Codex uses its available command tool under the session's current permissions.
+
+If this fallback drafted more than the marked block (`### 배경`, `### 변경 요지`), check the Korean you wrote there the same way before copying: `kw=0; printf '%s' "$drafted" | node ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`, with the same handling of `kw`. Text carried over unchanged from the existing body is not checked.
 
 ```bash
 copy_clip() {
