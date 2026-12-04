@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
 ---
 
-The list is `wordlist.tsv` beside this file; the always-on rule is `~/.config/ai/rules/korean-wording.md`.
+The list is `wordlist.tsv` beside this file; the always-on rule is `~/.config/ai/rules/korean-wording.md`. Some rows are adapted from the im-not-ai lexicon (https://github.com/epoko77-ai/im-not-ai, `skills/humanize-korean/references/lexicon.json` at commit e9793d7), MIT licensed; its notice is in `LICENSE-im-not-ai`, which travels with any copy of the list.
 
 ## Precedence
 
