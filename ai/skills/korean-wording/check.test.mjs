@@ -238,6 +238,98 @@ test("usage names --allow", () => {
   assert.match(run([]).stderr, /\[--allow <file>\]/);
 });
 
+// --- em dash placeholder cells in GFM tables (fixture list) --------------------
+
+const TBL = (body) => `| h1 | h2 |\n|---|---|\n${body}\n`;
+function dashLines(input, list = fixtureList(FIXTURE)) {
+  const r = check(input, [], list);
+  return { status: r.status, lines: r.hits.filter((h) => / — → /.test(h)).map((h) => Number(h.split(":")[1])) };
+}
+
+test("a whole-cell em dash in a GFM table is not flagged", () => {
+  for (const input of [
+    TBL("| a | — |"),
+    "| — | h2 |\n|---|---|\n| a | b |\n",
+    "h1 | h2\n--- | ---\nx | —\n",
+    "| h1 | h2 |\n|:---|---:|\n| a | — |\n",
+    TBL("—"),
+  ]) assert.deepEqual(dashLines(input), { status: 0, lines: [] }, JSON.stringify(input));
+});
+
+test("other dashes in the same table are still flagged", () => {
+  for (const body of ["| 문장 — 설명 |", "| 문장 \\| — |", "| — `x` |"]) {
+    assert.deepEqual(dashLines(TBL(body)), { status: 1, lines: [3] }, body);
+  }
+  const list = fixtureList([["a — b", "x", "서술 습관", "global", "grep"], ["| — |", "y", "서술 습관", "global", "grep"]]);
+  const r = check(TBL("| — | a — b |"), [], list);
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.hits, ["<stdin>:3: a — b → x (서술 습관)"], "only the sentence dash survives");
+  assert.deepEqual(check(TBL("| a — b | — |"), [], list).hits, ["<stdin>:3: a — b → x (서술 습관)"], "placeholder after the sentence");
+  assert.deepEqual(dashLines("<!-- x -->\n| h1 | h2 |\n|---|---|\n| a | — |\n"), { status: 0, lines: [] }, "a one-line comment ends at once");
+});
+
+test("table masking leaves other expressions and creates no new match", () => {
+  const r = check(TBL("| 배선 |"));
+  assert.equal(r.status, 1);
+  assert.deepEqual(r.hits, ["<stdin>:3: 배선 → 연결 (억지 한국어화)"]);
+  const list = fixtureList([["|   |", "x", "서술 습관", "global", "grep"], ["| \u0000 |", "y", "서술 습관", "global", "grep"]]);
+  const synthesized = check(TBL("| — |"), [], list);
+  assert.equal(synthesized.status, 0, synthesized.stdout);
+});
+
+test("dashes outside a recognised table are still flagged", () => {
+  const cases = [
+    ["| — |\n", [1]],
+    ["a — b\n", [1]],
+    ["| h1 | h2 |\n| --- | --- | `note` |\n| a | — |\n", [3]],
+    ["| h1 | h2 |\n| --- |\n| a | — |\n", [3]],
+    ["|---|---|\n| a | — |\n", [2]],
+    ["# | — |\n|---|---|\n", [1]],
+    ["    | h1 | h2 |\n    |---|---|\n    | a | — |\n", [3]],
+    ["\t| h1 | h2 |\n\t|---|---|\n\t| a | — |\n", [3]],
+    ["| h1 | h2 |\n| ---|---|\n| a | — |\n", [3]],
+    ["| h1 | h2 |\n| --- `note` | --- |\n| a | — |\n", [3]],
+    [TBL("| a | b | — |"), [3]],
+    ["| h1 | h2 |\n    |---|---|\n| a | — |\n", [3]],
+    ["| h |\n---\n| — |\n", [3]],
+    ["h1\n|---|\n| — |\n", [3]],
+    ["a | b\n- | -\n| x | — |\n", [3]],
+    ["> quote\n| h | h |\n|---|---|\n| a | — |\n", [4]],
+    ["- item\n| h | h |\n|---|---|\n| a | — |\n", [4]],
+  ];
+  for (const [input, lines] of cases) assert.deepEqual(dashLines(input), { status: 1, lines }, JSON.stringify(input));
+});
+
+test("a table ends at a blank line, a block start, a fence or HTML", () => {
+  const cases = [
+    [TBL("| a | b |\n\n| — |"), [5]],
+    [TBL("| a | b |\n> —"), [4]],
+    [TBL("| a | b |\n- —"), [4]],
+    [TBL("***\n| — |"), [4]],
+    [TBL("*\t*\t*\n| — |"), [4]],
+    [TBL("-\titem\n| — |"), [4]],
+    [TBL("    | — |"), [3]],
+    [TBL("| a | b |\n-\n| — |"), [5]],
+    [TBL("| a | b |\n1) x\n| — |"), [5]],
+    [TBL("| a | b |\n+ x\n| — |"), [5]],
+    [TBL("___\n| — |"), [4]],
+    [TBL("<!-- c -->\n| — |"), [4]],
+    ["<pre>\n\n| h1 | h2 |\n|---|---|\n| a | — |\n</pre>\n", [5]],
+    [TBL("| a | b |\n```\nx\n```\n| — |"), [7]],
+    [TBL("<div>\n| — |\n</div>"), [4]],
+    ["<div>\n| h1 | h2 |\n|---|---|\n| a | — |\n", [4]],
+    ["<!--\n\n| h1 | h2 |\n|---|---|\n| a | — |\n-->\n", [5]],
+  ];
+  for (const [input, lines] of cases) assert.deepEqual(dashLines(input), { status: 1, lines }, JSON.stringify(input));
+});
+
+test("tables inside fences stay masked and a fence ends a table", () => {
+  const r = check("```\n| h1 | h2 |\n|---|---|\n| a | — |\n```\n");
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "korean-wording: 0 hit(s)\n");
+  assert.deepEqual(dashLines("```\n| h1 | h2 |\n|---|---|\n```\n| — |\n"), { status: 1, lines: [5] });
+});
+
 test("masking: fences, spans and their edges", () => {
   const count = (text) => check(text).hits.map((h) => Number(h.split(":")[1]));
   assert.deepEqual(count("````\n```\n배선\n```\n````\n핵심은\n"), [6], "4-backtick fence holds a ``` line");
@@ -333,6 +425,11 @@ test("shipped list: permanent exclusions stay out", () => {
 
 test("shipped list: ordinary sentences are not flagged", () => {
   const r = run(["-"], NEGATIVES.join("\n") + "\n");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("shipped list: a table's placeholder dash is not flagged", () => {
+  const r = run(["-"], "| 항목 | 값 |\n|---|---|\n| a | — |\n");
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 

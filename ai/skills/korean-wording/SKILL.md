@@ -14,7 +14,7 @@ The rule's priority clause wins over every replacement this list suggests: words
 
 ## Review text
 
-1. Run the checker on the text: `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>` or pipe it to `-`. Add `--scope docs` for documents and `--scope <project>` for a project with its own rows. Exit 0 means no hits, 1 means hits, any other value is a checker error to report.
+1. Run the checker on the text: `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>` or pipe it to `-`. Add `--scope docs` for documents and `--scope <project>` for a project with its own rows. Exit 0 means no hits, 1 means hits, any other value is a checker error to report. A whole table cell that is just `—` (an empty-cell placeholder in a GFM table) is not flagged; a dash inside a sentence still is.
 2. The checker finds only `grep` rows. Read the `judge` rows for the same scopes (`global` plus any you passed) from `wordlist.tsv` and compare the text against each one yourself.
 3. A project whose own docs use a listed word correctly passes `--allow <file>`: one alternative per line as the checker prints it, blank and `#` lines skipped, the reason on its own `#` line. Matching is per alternative, so allowing `갈린다` still flags `갈리는`. An entry the list lacks, or a line with two alternatives, exits 2. When reading judge rows by hand, skip the alternatives the allow file names too. A shorter alternative of the same row keeps matching: allowing `~되어진다` alone still flags `사용되어진다` through `~되어진`, so allow both.
 4. For every hit, try the replacement. Keep it when the meaning holds; otherwise rewrite what actually happens in plain words, or keep the original and know why.
