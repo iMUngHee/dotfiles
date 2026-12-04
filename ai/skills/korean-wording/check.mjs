@@ -76,11 +76,14 @@ function parseAllow(text, path, known) {
 }
 
 // Blank out fenced blocks, inline code spans and URLs, keeping line numbers.
+// fenced[i] marks a fence line (opener, content or closer).
 function maskCode(lines) {
   const blank = (s) => " ".repeat(s.length);
   let fence = null;
-  return lines.map((line) => {
+  const fenced = [];
+  const masked = lines.map((line, i) => {
     if (fence) {
+      fenced[i] = true;
       const close = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
       if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
       return blank(line);
@@ -89,9 +92,108 @@ function maskCode(lines) {
     // A backtick in a backtick fence's info string makes the line an inline span.
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       fence = { char: open[1][0], length: open[1].length };
+      fenced[i] = true;
       return blank(line);
     }
+    fenced[i] = false;
     return maskSpans(line).replace(/https?:\/\/\S+/g, blank);
+  });
+  return { masked, fenced };
+}
+
+// GFM tables, conservatively: when unsure, a line is not a table row, so its
+// em dashes keep warning. Whitespace means ASCII space or tab only, unlike trim().
+const isBlank = (line) => /^[ \t]*$/.test(line);
+const indentOk = (line) => /^ {0,3}(?![ \t])/.test(line);
+const isBlockStart = (line) =>
+  /^ {0,3}(?:>|#|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$))/.test(line) || /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/.test(line);
+// A line right after a quote or list item may continue it lazily, so a table
+// cannot start there.
+const mayContinue = (line) => line !== undefined && /^ {0,3}(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])/.test(line);
+const HTML_WITH_END = [
+  [/^ {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)/i, /<\/(?:script|pre|style|textarea)>/i],
+  [/^ {0,3}<!--/, /-->/],
+  [/^ {0,3}<\?/, /\?>/],
+  [/^ {0,3}<![A-Za-z]/, />/],
+  [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
+];
+
+// Cells over unescaped pipes, after dropping one leading and one trailing pipe.
+function splitCells(line) {
+  let start = line.search(/[^ \t]/);
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end--;
+  if (start === -1) return [];
+  if (line[start] === "|") start++;
+  if (end > start && line[end - 1] === "|" && line[end - 2] !== "\\") end--;
+  const cells = [];
+  let cellStart = start;
+  for (let i = start; i < end; i++) {
+    if (line[i] === "|" && line[i - 1] !== "\\") {
+      cells.push({ start: cellStart, end: i });
+      cellStart = i + 1;
+    }
+  }
+  cells.push({ start: cellStart, end });
+  return cells.map((c) => ({ ...c, text: line.slice(c.start, c.end).replace(/^[ \t]+|[ \t]+$/g, "") }));
+}
+
+const hasPipe = (line) => /(^|[^\\])\|/.test(line);
+const isDelimiterRow = (line) => {
+  if (!hasPipe(line)) return false;
+  const cells = splitCells(line);
+  return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c.text));
+};
+
+// Line index → header width, for every header and body row of a GFM table.
+function tableRows(lines, fenced) {
+  const rows = new Map();
+  let html = null;
+  let width = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (html) {
+      if (html === "blank" ? isBlank(line) : html.test(line)) html = null;
+      width = 0;
+      continue;
+    }
+    if (!fenced[i] && indentOk(line) && /^ {0,3}</.test(line)) {
+      const typed = HTML_WITH_END.find(([open]) => open.test(line));
+      html = typed ? (typed[1].test(line.replace(typed[0], "")) ? null : typed[1]) : "blank";
+      width = 0;
+      continue;
+    }
+    if (width) {
+      if (fenced[i] || isBlank(line) || !indentOk(line) || isBlockStart(line)) width = 0;
+      else { rows.set(i, width); continue; }
+    }
+    const next = lines[i + 1];
+    if (next === undefined || fenced[i] || fenced[i + 1]) continue;
+    if (!indentOk(line) || !indentOk(next) || isBlockStart(line) || isBlockStart(next) || mayContinue(lines[i - 1])) continue;
+    if (!hasPipe(line) || !isDelimiterRow(next)) continue;
+    const header = splitCells(line);
+    if (header.length !== splitCells(next).length) continue;
+    width = header.length;
+    rows.set(i, width);
+    i++; // the delimiter row holds no dash
+  }
+  return rows;
+}
+
+// A whole-cell em dash is an empty-cell placeholder. It becomes LF, which no
+// list expression can contain (the list is read line by line), so blanking it
+// cannot create a match that the original line lacked.
+function blankTableDashes(lines, masked, rows) {
+  return masked.map((line, i) => {
+    const width = rows.get(i);
+    if (!width) return line;
+    let out = line;
+    for (const cell of splitCells(lines[i]).slice(0, width)) {
+      if (cell.text !== "—") continue;
+      const at = lines[i].indexOf("—", cell.start);
+      out = out.slice(0, at) + "\n" + out.slice(at + 1);
+    }
+    return out;
   });
 }
 
@@ -129,7 +231,9 @@ function matches(line, alt) {
 
 function check(text, label, rows) {
   const hits = [];
-  maskCode(text.replace(/\r/g, "").split("\n")).forEach((line, i) => {
+  const lines = text.replace(/\r/g, "").split("\n");
+  const { masked, fenced } = maskCode(lines);
+  blankTableDashes(lines, masked, tableRows(lines, fenced)).forEach((line, i) => {
     for (const row of rows) {
       const alt = row.alternatives.find((a) => matches(line, a));
       if (alt) hits.push(`${label}:${i + 1}: ${alt} → ${row.replacement} (${row.category})`);
