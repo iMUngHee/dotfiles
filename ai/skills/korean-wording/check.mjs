@@ -58,6 +58,23 @@ function parseList(text, path) {
   return rows;
 }
 
+// An allow file names list alternatives a project keeps: one per line, blank
+// and # lines skipped, compared in normalized form. An entry the list does not
+// have is an error, so a stale exception cannot linger unnoticed.
+function parseAllow(text, path, known) {
+  const allowed = new Set();
+  text.replace(/\r/g, "").split("\n").forEach((line, i) => {
+    const entry = line.trim();
+    if (entry === "" || entry.startsWith("#")) return;
+    const parts = splitAlternatives(entry);
+    if (parts.length > 1) throw new ListError(`${path}:${i + 1}: one alternative per line, got ${parts.length}`);
+    const normalized = normalizeAlternative(entry);
+    if (!known.has(normalized)) throw new ListError(`${path}:${i + 1}: ${entry} names no alternative in the list`);
+    allowed.add(normalized);
+  });
+  return allowed;
+}
+
 // Blank out fenced blocks, inline code spans and URLs, keeping line numbers.
 function maskCode(lines) {
   const blank = (s) => " ".repeat(s.length);
@@ -123,35 +140,57 @@ function check(text, label, rows) {
 
 function usage(message) {
   if (message) console.error(`korean-wording: ${message}`);
-  console.error("usage: check.mjs [--scope <name>]... [--list <tsv>] (<file>... | -)");
+  console.error("usage: check.mjs [--scope <name>]... [--list <tsv>] [--allow <file>] (<file>... | -)");
   return 2;
 }
 
 function main(argv) {
   const scopes = new Set(["global"]);
-  let listPath = null;
+  let listPath = null, allowPath = null;
   const inputs = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--scope" || arg === "--list") {
+    if (arg === "--scope" || arg === "--list" || arg === "--allow") {
       const value = argv[++i];
-      if (value === undefined) return usage(`${arg} needs a value`);
+      if (value === undefined || (arg === "--allow" && (value === "" || value.startsWith("--")))) return usage(`${arg} needs a value`);
       if (arg === "--scope") scopes.add(value);
-      else listPath = value;
+      else if (arg === "--list") listPath = value;
+      else if (allowPath !== null) return usage("--allow given more than once");
+      else allowPath = value;
     } else if (arg.startsWith("--")) return usage(`unknown option ${arg}`);
     else inputs.push(arg);
   }
   if (inputs.length === 0) return usage("no input");
 
   const listUrl = listPath ?? new URL("wordlist.tsv", import.meta.url);
-  let rows;
+  let all;
   try {
-    rows = parseList(readFileSync(listUrl, "utf8"), listPath ?? "wordlist.tsv")
-      .filter((r) => r.check === "grep" && scopes.has(r.scope));
+    all = parseList(readFileSync(listUrl, "utf8"), listPath ?? "wordlist.tsv");
   } catch (e) {
     console.error(`korean-wording: ${e instanceof ListError ? e.message : `cannot read list: ${e.message}`}`);
     return 2;
   }
+  let allowed = new Set();
+  if (allowPath !== null) {
+    let text;
+    try {
+      text = readFileSync(allowPath, "utf8");
+    } catch (e) {
+      console.error(`korean-wording: cannot read allow file ${allowPath}: ${e.message}`);
+      return 2;
+    }
+    try {
+      allowed = parseAllow(text, allowPath, new Set(all.flatMap((r) => r.alternatives.map(normalizeAlternative))));
+    } catch (e) {
+      if (!(e instanceof ListError)) throw e;
+      console.error(`korean-wording: ${e.message}`);
+      return 2;
+    }
+  }
+  const rows = all
+    .filter((r) => r.check === "grep" && scopes.has(r.scope))
+    .map((r) => ({ ...r, alternatives: r.alternatives.filter((a) => !allowed.has(normalizeAlternative(a))) }))
+    .filter((r) => r.alternatives.length > 0);
 
   const hits = [];
   for (const input of inputs) {

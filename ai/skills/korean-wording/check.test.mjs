@@ -133,6 +133,111 @@ test("exit 2 on usage errors, unreadable input and malformed lists", () => {
   assert.equal(run(["--list", noHeader, "-"], "x\n").status, 2, "missing header");
 });
 
+// --- --allow (fixture list) ----------------------------------------------------
+
+const ALLOW_FIXTURE = [
+  ["갈린 · 갈리는", "경우가 둘이다", "조어·비유", "global", "grep"],
+  ["배선", "연결", "억지 한국어화", "global", "grep"],
+  ["~되어진다 · ~되어진", "~된다", "서술 습관", "global", "grep"],
+  ["축", "기준", "조어·비유", "global", "judge"],
+  ["갈래", "종류", "조어·비유", "global", "judge"],
+  ["문서용표현", "대체", "서술 습관", "docs", "grep"],
+  ["문서용둘째", "대체", "서술 습관", "docs", "grep"],
+  ["문서셋 · 문서넷", "대체", "서술 습관", "docs", "grep"],
+];
+
+function allowFile(text) {
+  const path = join(tempDir(), "allow.txt");
+  writeFileSync(path, text);
+  return path;
+}
+const withAllow = (allowText, input, extra = [], list = fixtureList(ALLOW_FIXTURE)) => {
+  const path = allowFile(allowText);
+  return { path, ...run(["--list", list, "--allow", path, ...extra, "-"], input) };
+};
+
+test("--allow skips only the listed alternative", () => {
+  assert.deepEqual(withAllow("갈린\n", "갈린다\n").status, 0);
+  const r = withAllow("갈린\n", "갈리는\n");
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.hits, ["<stdin>:1: 갈리는 → 경우가 둘이다 (조어·비유)"]);
+});
+
+test("--allow of every alternative drops the row", () => {
+  const r = withAllow("배선\n", "배선\n");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("--allow leaves a shorter alternative of the same row active", () => {
+  assert.deepEqual(withAllow("되어진다\n", "사용되어진다\n").hits, ["<stdin>:1: ~되어진 → ~된다 (서술 습관)"]);
+});
+
+test("--allow entries are normalized like list alternatives", () => {
+  const list = fixtureList([
+    ["~되어진다", "~된다", "서술 습관", "global", "grep"],
+    ["주입 (의존성 뜻)", "넣기", "억지 한국어화", "global", "judge"],
+  ]);
+  for (const entry of ["되어진다", "~되어진다", "되어진다 (메모)", "되어진다 (예시 · 참고)"]) {
+    const r = withAllow(`${entry}\n`, "사용되어진다\n", [], list);
+    assert.equal(r.status, 0, `${entry}: ${r.stdout}${r.stderr}`);
+  }
+  assert.equal(withAllow("주입\n", "x\n", [], list).status, 0, "a judge alternative with a note");
+});
+
+test("--allow skips blank and # lines, trims entries and reads CRLF", () => {
+  const r = withAllow("# 이유\r\n\r\n  배선  \r\n  # 들여쓴 주석\r\n", "배선\n");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("--allow of another scope's alternative does not turn that scope on", () => {
+  const input = "문서용표현 문서용둘째 배선\n";
+  assert.deepEqual(withAllow("문서용표현\n", input).hits, ["<stdin>:1: 배선 → 연결 (억지 한국어화)"]);
+  assert.deepEqual(withAllow("문서셋\n", "문서넷 배선\n").hits, ["<stdin>:1: 배선 → 연결 (억지 한국어화)"], "the rest of a partly allowed row stays off");
+  assert.deepEqual(withAllow("문서용표현\n", input, ["--scope", "docs"]).hits, [
+    "<stdin>:1: 배선 → 연결 (억지 한국어화)",
+    "<stdin>:1: 문서용둘째 → 대체 (서술 습관)",
+  ]);
+});
+
+test("--allow of a judge alternative does not turn judge rows on", () => {
+  const r = withAllow("축\n", "축과 갈래와 배선\n");
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.hits, ["<stdin>:1: 배선 → 연결 (억지 한국어화)"]);
+});
+
+test("--allow rejects an entry the list does not have", () => {
+  const r = withAllow("# c\n배선\n없는표현\n", "x\n");
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.includes(`${r.path}:3: 없는표현 names no alternative in the list`), r.stderr);
+});
+
+test("--allow rejects a line with more than one alternative", () => {
+  const r = withAllow("# c\n되어진다 (메모) · 별도 (메모)\n", "x\n");
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.includes(`${r.path}:2: one alternative per line`), r.stderr);
+});
+
+test("--allow usage errors each say what is wrong", () => {
+  const list = fixtureList(ALLOW_FIXTURE);
+  const path = allowFile("배선\n");
+  const cases = [
+    [["--allow", join(tempDir(), "none.txt"), "-"], /cannot read allow file/],
+    [["--allow", path, "--allow", path, "-"], /--allow given more than once/],
+    [["--allow", "", "-"], /--allow needs a value/],
+    [["-", "--allow"], /--allow needs a value/],
+    [["--allow", "--scope", "docs", "-"], /--allow needs a value/],
+  ];
+  for (const [args, message] of cases) {
+    const r = run(["--list", list, ...args], "x\n");
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.stderr, message, args.join(" "));
+  }
+});
+
+test("usage names --allow", () => {
+  assert.match(run([]).stderr, /\[--allow <file>\]/);
+});
+
 test("masking: fences, spans and their edges", () => {
   const count = (text) => check(text).hits.map((h) => Number(h.split(":")[1]));
   assert.deepEqual(count("````\n```\n배선\n```\n````\n핵심은\n"), [6], "4-backtick fence holds a ``` line");
