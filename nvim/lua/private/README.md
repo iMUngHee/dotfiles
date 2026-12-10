@@ -1,18 +1,13 @@
 # private/
 
-This directory is git-ignored. Create the following files locally.
+This directory is git-ignored. Create the following files locally when needed.
 
-## ai_config.lua
+## plugins.lua
 
-Used by `plugins/95_ai_completion.lua` (minuet-ai.nvim).
+Loaded by `plugins/99_private.lua`. Returns a list of machine-local lazy.nvim plugin specs; absent means nothing local to add.
 
 ```lua
 return {
-  api_key  = "your-api-key",
-  base_url = "https://your-api-endpoint.example.com",  -- without trailing slash
-  model    = "model-name",
-  name     = "ProviderName",                            -- display name for the provider
+  -- { "author/plugin.nvim", opts = {} },
 }
 ```
-
-The `base_url` is joined with `/completions` to form the full endpoint.

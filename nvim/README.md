@@ -173,7 +173,7 @@ Checks: `nvim --headless -u NONE --cmd "set rtp^=nvim" -l nvim/tests/inline_revi
 
 ## Private Config
 
-`lua/private/` is git-ignored. See [`lua/private/README.md`](lua/private/README.md) for required local files (e.g. AI completion API keys).
+`lua/private/` is git-ignored. See [`lua/private/README.md`](lua/private/README.md) for optional local files.
 
 ## Structure
 
@@ -198,12 +198,11 @@ lua/
     70_git.lua            -- gitsigns, diffview
     80_formatter.lua      -- mason-tool-installer, nvim-lint, conform.nvim
     90_misc.lua           -- trouble, todo-comments, zen-mode
-    95_ai_completion.lua  -- minuet-ai (requires lua/private/ai_config.lua)
   utils/
     root.lua              -- Project root detection (project.nvim -> vim.fs.root -> cwd)
     buffer_stack.lua      -- Closed-buffer stack for bufferline reopen (<leader>bu)
     file_ref.lua          -- @path references for <leader>l/L and inline_review
-  private/                -- git-ignored; local secrets (see private/README.md)
+  private/                -- git-ignored; machine-local plugin specs (see private/README.md)
 after/
   lsp/                    -- Neovim 0.11+ native per-server LSP config
     lua_ls.lua
