@@ -4,6 +4,7 @@ return {
     cmd = "Trouble",
     opts = {
       focus = true,
+      win = { wo = { winpinned = true } }, -- survives :only (<C-w>o)
       keys = {
         ["<cr>"] = "jump_close",
       },
