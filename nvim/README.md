@@ -1,6 +1,6 @@
 # Neovim Config
 
-Requires **Neovim 0.11+** (uses `vim.lsp.config()`, `after/lsp/` native config pattern).
+Requires **Neovim 0.13+** (uses `vim.lsp.config()`, the `after/lsp/` native config pattern, and the `buf` key of `nvim_create_autocmd()`).
 
 ## Bootstrap
 

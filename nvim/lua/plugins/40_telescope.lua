@@ -128,7 +128,7 @@ local function toggle_cheat(prompt_bufnr)
   vim.wo[_cheat_win].wrap = false
 
   vim.api.nvim_create_autocmd({ "BufLeave", "BufWipeout" }, {
-    buffer = prompt_bufnr,
+    buf = prompt_bufnr,
     once = true,
     callback = close_cheat,
   })
