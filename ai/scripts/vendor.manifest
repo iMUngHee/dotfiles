@@ -26,3 +26,4 @@ rea       npm      rea-agents                          latest                   
 eli5      skill    https://github.com/DreambigOu/ELI5  a766623b062331fdde53467001379b4ddf3acc2f  skills/eli5  -
 a2ui      skill    https://github.com/a2ui-project/a2ui  c33d629d2a31595585d04bd059cf1d4fe93bdb85  skills/a2ui  -
 statechart  skill  https://github.com/cursor/plugins  005d8f6e8ec057b738adcd08a08b30db0478402d  pstack/skills/statechart  -
+impeccable  skill  https://github.com/pbakaus/impeccable  skill-v4.13.7  .claude/skills/impeccable  -

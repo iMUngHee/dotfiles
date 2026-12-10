@@ -30,7 +30,8 @@ Rules that hold in every medium:
 - **Measure**: `scripts/measure-dom.js` in the page.
 - **References**: the live products themselves — you can read their styles directly; design
   galleries and reference libraries for whole-page captures.
-- **If a web-page design skill is installed**, it may drive a marketing or content page.
+- **`impeccable`**, when installed, may run direction and build; how it shares the contract is
+  in SKILL.md, *Working with other skills*.
 
 ## Desktop
 
