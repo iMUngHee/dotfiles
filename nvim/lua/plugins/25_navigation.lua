@@ -103,9 +103,14 @@ return {
     },
   },
 
-  -- vim-tmux-navigator: seamless C-hjkl across nvim splits and tmux panes
+  -- vim-tmux-navigator: seamless M-hjkl across nvim splits and tmux panes
   {
     "christoomey/vim-tmux-navigator",
+    init = function()
+      -- Its default C-hjkl maps would take C-l from the built-in clear
+      -- (redraw, :nohlsearch, multicursors) once the plugin loads.
+      vim.g.tmux_navigator_no_mappings = 1
+    end,
     cmd = {
       "TmuxNavigateLeft",
       "TmuxNavigateDown",
