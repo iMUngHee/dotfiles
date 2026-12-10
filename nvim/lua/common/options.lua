@@ -57,6 +57,7 @@ opt.timeoutlen = 500
 opt.pumborder = "rounded"
 opt.signcolumn = "yes"
 opt.scrolloff = 8
+opt.scrolloffpad = 1 -- keep the scrolloff margin at the end of the file too
 opt.splitright = true
 opt.splitbelow = true
 
@@ -83,3 +84,13 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.keymap.set("n", "<CR>", "<CR><cmd>cclose<CR>", { buf = 0, silent = true })
   end,
 })
+
+local hl_op = vim.api.nvim_create_augroup("HighlightOp", { clear = true })
+for _, event in ipairs({ "TextYankPost", "TextPutPost" }) do
+  vim.api.nvim_create_autocmd(event, {
+    group = hl_op,
+    callback = function()
+      vim.hl.hl_op({ timeout = 200 })
+    end,
+  })
+end

@@ -35,6 +35,17 @@ return {
       "MunifTanjim/nui.nvim",
     },
     opts = {
+      event_handlers = {
+        {
+          -- The sidebar survives :only (<C-w>o); the float stays closable by :fclose.
+          event = "neo_tree_window_after_open",
+          handler = function(args)
+            if args.winid and vim.api.nvim_win_get_config(args.winid).relative == "" then
+              vim.wo[args.winid].winpinned = true
+            end
+          end,
+        },
+      },
       window = {
         position = "left",
         width = 28,
