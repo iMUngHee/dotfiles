@@ -166,8 +166,20 @@ turns accepted findings into work.
   Where a look decision and a toolkit rule collide, keep the look and pay the cost the
   toolkit skill names (keyboard, accessibility, contrast themes) — or change the look, but
   decide it, do not drift.
-- **An installed web-page design skill** with its own themes and checks may run steps 4–5 for
-  a marketing or content page. Steps 2, 3 and 6 still run here.
+- **`impeccable`** (vendored; web and native iOS/Android) may run steps 4–5, and its
+  `critique` or `audit` adds evidence to step 6 and Audit mode. Invoke it once steps 1–3 are
+  in the contract; steps 1–3 and 6 still run here, and its direction candidates start from the
+  step 2 references. It reads only its own `PRODUCT.md` and `DESIGN.md` (project root, then
+  `.agents/context/`, then `docs/`) and has no setting to read another file in their place, so
+  say in the invocation that `design-contract.md` is the project's product and design context:
+  - Read `## Product Context` and `## Surface Type & Craft Profile` where it would read
+    `PRODUCT.md`, and `## Visual System`, `## Component Rules` and `## Do / Don't` where it
+    would read `DESIGN.md`. Do not run its `init` or `document`; when its context loader
+    reports those files missing, answer from the contract.
+  - Write the direction and surface mode it settles into the contract (`## Visual System`,
+    one Decision Log line), not into `.impeccable/surfaces/` briefs or a new `DESIGN.md`.
+  - A `PRODUCT.md` or `DESIGN.md` the project already has is evidence like an existing
+    contract: read it, and change it only when the owner asks.
 
 ## Reporting
 

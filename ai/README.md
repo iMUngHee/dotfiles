@@ -17,7 +17,7 @@ ai/
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
 │   ├── sync-back.sh            # Orchestrator — calls per-tool sync-back
-│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs vendored code (archify, rea, eli5, a2ui) outside the repo
+│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs vendored code (archify, rea, eli5, a2ui, statechart, impeccable) outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
@@ -149,15 +149,17 @@ vendor.sh sync --all
 | Kind | What it is | Used for |
 |---|---|---|
 | `release` | a git tag or commit, read in place | archify, the diagram engine |
-| `skill` | the same, plus a link into `~/.claude/skills` and `~/.agents/skills` | eli5, upstream DreambigOu/ELI5 verbatim; a2ui, upstream a2ui-project/a2ui's agent skill verbatim; statechart from pstack in cursor/plugins (MIT, `pstack/LICENSE`) |
+| `skill` | the same, plus a link into `~/.claude/skills` and `~/.agents/skills` | eli5, upstream DreambigOu/ELI5 verbatim; a2ui, upstream a2ui-project/a2ui's agent skill verbatim; statechart from pstack in cursor/plugins (MIT, `pstack/LICENSE`); impeccable, upstream pbakaus/impeccable's released Claude skill verbatim (Apache-2.0) |
 | `npm` | a package whose own installer does the work | rea — `rea setup` registers its MCP server on both tools and installs its skill |
 | `source` | a checkout, cloned when missing and only ever built afterwards | machine-only entries |
 
 Machine-only entries — internal hosts, MCP servers carrying local patches — go in `~/.local/share/ai-vendor/private.manifest`: same format, outside this repo on purpose, so nothing in it can be committed by accident. vendor.sh never changes an existing `source` checkout: `sync` only runs its build there, and `check` reads it with lock-free, read-only git.
 
+`impeccable` is pinned to an exact `skill-v` release tag, because upstream `main` keeps an older copy of the skill in its tool folders. Upstream builds one copy per tool; the manifest links the Claude copy (`.claude/skills/impeccable`) into both tools. Its scripts resolve from its own directory, so both tools can run it, though Codex sees `/impeccable` where its own copy says `$impeccable`. The link installs the skill only: upstream's five `impeccable-*` subagents and its detector hooks are not installed, so delegated steps use the skill's `reference/degraded/` fallbacks and the detector runs only when called. When no engine binary is already present, its launcher downloads one and verifies it against the `engine-checksums.txt` shipped in the pinned skill. It reads only its own `PRODUCT.md` and `DESIGN.md` (project root, `.agents/context/`, `docs/`, then `IMPECCABLE_CONTEXT_DIR`) and writes `.impeccable/` at the project root, with no setting to read another file in their place; `product-craft` names it and tells it to use `design-contract.md` instead.
+
 `statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. mise here only pins toolchains; it is not activated in the shell, and fnm still owns node.
 
-`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs the entries synced once after bootstrap. Until then the diagram router falls back to Mermaid, and eli5, a2ui and REA are absent. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
+`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs the entries synced once after bootstrap. Until then the diagram router falls back to Mermaid, and eli5, a2ui, statechart, impeccable and REA are absent. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 
 REA installs under `${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/rea`. The sync runs
 `setup --yes` from that installed package, so both MCP clients use the same
