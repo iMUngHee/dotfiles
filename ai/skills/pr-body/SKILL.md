@@ -86,7 +86,7 @@ Placement rules, in order:
 
 Match the target section by its heading text (e.g. `변경 내용` / "Changes"); preserve the existing heading and formatting.
 
-When the block is Korean, check only that block: `kw=0; printf '%s' "$block" | node ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`. On `kw` 0 or 1, fix each hit or know why it stays (1 means hits, not failure), then go on to Step 6. On any other value, show 대협 the checker's output and go on to Step 6 without the check.
+For Korean, apply the korean-wording skill's "Write and review" steps only to the new block. Then run `kw=0; printf '%s' "$block" | node ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`. On `kw` 0 or 1, fix each hit or know why it stays (1 means warnings), then go on to Step 6. On any other value, show 대협 the checker's output and go on to Step 6 without the check.
 
 ### 6. Apply
 

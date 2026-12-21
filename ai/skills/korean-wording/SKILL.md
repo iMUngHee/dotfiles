@@ -1,6 +1,6 @@
 ---
 name: korean-wording
-description: "Review Korean prose against the korean-wording list (coined metaphors, filler, translationese, writing habits) or add a new expression to that list. Skip agent slop in a code diff (tidy) and writing the PR body itself (pr-body)."
+description: "Write or review Korean technical prose, including docs, comments, CLI messages, commits, issues and PR text. Check terminology, natural phrasing and meaning, or maintain the wording list. Leave PR structure and publication to pr-body."
 argument-hint: "[file or text to review] | add <expression>"
 allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
@@ -10,20 +10,28 @@ The list is `wordlist.tsv` beside this file; the always-on rule is `~/.config/ai
 
 ## Precedence
 
-The rule's priority clause wins over every replacement this list suggests: words inside code, commands, file names, quotes and proper nouns; technical terms kept in their original form; a word 대협 used first; what Response Style says to preserve exactly (negation, uncertainty, numbers, units, causality); output formats another rule or skill requires; a project's own documented style. A replacement that would change what a sentence claims is wrong for that sentence.
+Follow the always-on rule's precedence for protected text, project conventions and required formats. Established technical terms in any language take priority over list suggestions.
 
-## Review text
+## Write and review
 
-1. Run the checker on the text: `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>` or pipe it to `-`. Add `--scope docs` for documents and `--scope <project>` for a project with its own rows. Exit 0 means no hits, 1 means hits, any other value is a checker error to report. A whole table cell that is just `—` (an empty-cell placeholder in a GFM table) is not flagged; a dash inside a sentence still is.
-2. The checker finds only `grep` rows. Read the `judge` rows for the same scopes (`global` plus any you passed) from `wordlist.tsv` and compare the text against each one yourself.
-3. A project whose own docs use a listed word correctly passes `--allow <file>`: one alternative per line as the checker prints it, blank and `#` lines skipped, the reason on its own `#` line. Matching is per alternative, so allowing `갈린다` still flags `갈리는`. An entry the list lacks, or a line with two alternatives, exits 2. When reading judge rows by hand, skip the alternatives the allow file names too. A shorter alternative of the same row keeps matching: allowing `~되어진다` alone still flags `사용되어진다` through `~되어진`, so allow both.
-4. For every hit, try the replacement. Keep it when the meaning holds; otherwise rewrite what actually happens in plain words, or keep the original and know why.
+1. Read the passage in context. Match the reader's task. A spec needs conditions and outcomes, a bug report needs the symptom and evidence, and a PR needs the change and its reason. Edit only the requested text.
+2. Use the terms a peer would look up in code, commands or docs. Follow established project and maintainer usage. If a term is unfamiliar to the reader, keep it and explain its effect on first use. Use the same name throughout.
+3. Read each sentence as Korean, including headings and output strings. Put the action with the right subject. Distinguish who acts from where data is recorded, and check the direction of each relationship. Remove redundant modifiers left by literal translation. For variable output, try values with different final sounds. Rephrase if a fixed particle breaks.
+4. Compare the revision with the source or supplied facts. Check identifiers, values, scope, order, negation, uncertainty and cause. Keep natural wording that already conveys the right meaning. Never add a diagnosis, example value or promise to a factual report.
+
+## Final check
+
+Run `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>` or pipe text to `-`. Add `--scope docs` for documents and `--scope <project>` for project rows. Exit 0 means no literal hits, 1 means warnings, any other value is a checker error to report. A whole table cell containing only `—` is exempt.
+
+The checker searches `grep` rows. Consult relevant `judge` rows in `wordlist.tsv` for ambiguous usage in the active scopes (always include `global`). For an explicit list audit, review every applicable row. Treat suggestions as prompts to examine the sentence. Keep established terms and reject replacements that blur the meaning. Recheck edited text.
+
+Use `--allow <file>` for project exceptions, one alternative per line with the reason on its own `#` line. Blank and comment lines are skipped. An unknown entry or two alternatives on one line exits 2. Skip allowed alternatives in manual review too. Allowing `갈린다` still flags `갈리는`. Allowing `~되어진다` alone still flags `사용되어진다` through `~되어진`, so allow both.
 
 ## Add an expression
 
 1. Columns, tab-separated: `expression`, `replacement`, `category` (억지 한국어화, 조어·비유, 군더더기, 구어체, 서술 습관), `scope` (`global`, `docs`, or a project name), `check` (`grep` or `judge`).
 2. In `expression`, separate alternatives with ` · `; a ` · ` inside parentheses belongs to the note. List conjugations as separate alternatives.
-3. Use `grep` only when every alternative is a plain literal that developer writing rarely uses legitimately. A Hangul alternative matches only where it does not follow another Hangul syllable; prefix `~` for one that attaches to the word before it (`~되어진다`). Narrow an alternative that also starts other words (`머지했`, not `머지`). Everything else is `judge`.
+3. Prefer a general review principle for a new translation mistake. Reserve `grep` for repeated literal patterns rarely legitimate in developer writing. Use `judge` when the meaning depends on context. A Hangul alternative matches only where it does not follow another Hangul syllable. Prefix `~` for one that attaches to the word before it (`~되어진다`). Narrow alternatives that also start unrelated words.
 4. Before adding, check that no row already covers it and that it does not contradict the precedence above or a rule's own vocabulary. `check.test.mjs` lists the permanent exclusions. Show 대협 the row and its grep or judge choice.
 5. Run `node --test ~/.config/ai/skills/korean-wording/check.test.mjs`. If the row is `grep`, add an ordinary sentence it must not flag to the test's `NEGATIVES` when one comes to mind.
 6. Copies elsewhere (other machines' dotfiles, a project that vendors the checker) stay byte-identical. A project that vendors the checker keeps its exceptions in its own allow file instead of editing the copy. After the change merges, tell their owners the new commit.
