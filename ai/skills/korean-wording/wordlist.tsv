@@ -3,7 +3,7 @@ expression	replacement	category	scope	check
 배선 · 미배선	연결 · 연동 · 인자 전달	억지 한국어화	global	grep
 축	기준 · 구분 기준 · 분류 항목	조어·비유	global	judge
 —	쉼표 · 괄호 · 문장을 나눈다	서술 습관	global	grep
-계약 · 실행 계약	규약 · 명세 · 인터페이스	억지 한국어화	global	judge
+계약 · 실행 계약	프로젝트 용어면 유지하고, 뜻이 모호하면 무엇을 보장하는지 쓴다	억지 한국어화	global	judge
 전량	전체 · 모두	조어·비유	global	grep
 이제	지운다	군더더기	global	judge
 다만	지운다 · 접속어 없이 문장을 끊는다 · 단,	군더더기	global	grep
@@ -38,7 +38,7 @@ N가지 · N종 열거	개수 없이 항목을 바로 적는다 · 개수는 숫
 이는 (문두 지시어)	이건 · 대상 이름	서술 습관	global	judge
 통째로	지운다 · 전부 · 모두	구어체	global	grep
 맞물리는 자리	서로 영향을 주는 부분	조어·비유	global	grep
-폴백 · 되돌림 경로	fallback · 대체 경로 · 대비 동작	억지 한국어화	global	grep
+폴백 · 되돌림 경로	프로젝트 표기를 따르고, 필요하면 실패 시 어떤 동작을 하는지 쓴다	억지 한국어화	global	judge
 재순위 호출	rerank	억지 한국어화	global	grep
 안내처	원어 그대로	억지 한국어화	global	grep
 집합 · 조합 (자료 구조 뜻)	Map · Set 등 원어	억지 한국어화	global	judge
@@ -64,7 +64,7 @@ N가지 · N종 열거	개수 없이 항목을 바로 적는다 · 개수는 숫
 요청을 받습니다 (응답 첫머리)	확인했습니다 · 수행하겠습니다	조어·비유	global	judge
 메서드 · 클래스 · 변수 이름만 나열	하는 일을 한국어로 먼저 적고 이름은 괄호에	서술 습관	global	judge
 대상 없는 일반 명사 (플래그처럼)	무엇을 가리키는지 적는다	서술 습관	global	judge
-배럴	index 파일 · index.ts	억지 한국어화	global	grep
+배럴	배럴 파일을 뜻하면 유지하고, 특정 파일을 가리키면 파일명을 쓴다	억지 한국어화	global	judge
 세다 (확인 뜻)	확인하다	조어·비유	global	judge
 나가다 · 요청이 나간다 (호출 뜻)	호출되다	조어·비유	global	judge
 ~함 · ~음 종결	문장은 ~다 · ~습니다, 목록 항목은 명사형(변경 · 갱신)	서술 습관	global	judge
@@ -94,9 +94,9 @@ N일 안 · 창 안	N일 내 · 창 내	구어체	global	judge
 오인하 · 오인해 · 오인한 · 오인할	오해하게 됨	억지 한국어화	global	grep
 부착	붙인다 · 채운다 · 가져온다	억지 한국어화	global	grep
 담보	보장한다 · 막는 동작으로 서술	억지 한국어화	global	grep
-언마셜 · 마샬	JSON 파싱 · 구조체로 읽는다 · unmarshal 원어	억지 한국어화	global	grep
-애너테이션	타입 표기 · annotation	억지 한국어화	global	grep
-머지했 · 머지하 · 머지한 · 머지된 · 머지를 · 머지 후	병합 · merge	억지 한국어화	global	grep
+언마셜 · 마샬	라이브러리의 용어를 따르고 변환 방향을 확인한다	억지 한국어화	global	judge
+애너테이션	언어나 프레임워크에서 쓰는 명칭을 따른다	억지 한국어화	global	judge
+머지했 · 머지하 · 머지한 · 머지된 · 머지를 · 머지 후	팀에서 쓰는 표기를 유지하고, 병합 방식이 중요하면 명시한다	억지 한국어화	global	judge
 따옴표 강조	지운다 (인용과 원문 문자열은 그대로)	서술 습관	global	judge
 ~되어진다 · ~되어진	~된다 또는 능동	서술 습관	global	grep
 ~지게 된다 (이중 피동)	~된다 또는 능동 (멀어지게 된다처럼 정상 용법은 그대로)	서술 습관	global	judge
@@ -166,14 +166,14 @@ fail-closed	조건 미충족 시 차단 (용어를 처음 쓸 때 풀어 쓴다)
 있어서 · 없어서 (이유 뜻)	~이므로 · ~이 아니므로	구어체	global	judge
 「들」 접미사 (문서들)	복수 접미사를 뺀다	서술 습관	global	judge
 「별」 접미사 (질문별 · 문항별)	질문 단위로 · 문항마다	서술 습관	global	judge
-부모 (parent 번역)	상위 · 원본	억지 한국어화	global	judge
+부모 (parent 번역)	커밋이나 트리의 관계는 유지하고, 대상이 모호하면 이름을 쓴다	억지 한국어화	global	judge
 지점 (~하는 지점)	부분 · 곳	조어·비유	global	judge
 단위 (~ 단위로)	대상 이름을 직접 적는다	서술 습관	global	judge
 원장	정본	억지 한국어화	global	judge
 군데	곳	구어체	global	grep
 안팎	약 · 정도	조어·비유	global	grep
 원하시면	지운다	군더더기	global	grep
-기준선	baseline	억지 한국어화	global	judge
+기준선	프로젝트 표기를 따르고, 비교 대상이 모호하면 기준값이나 버전을 쓴다	억지 한국어화	global	judge
 감시	모니터링	억지 한국어화	global	judge
 검산	검증	억지 한국어화	global	grep
 년치	년 분 · 년 동안	구어체	global	grep
