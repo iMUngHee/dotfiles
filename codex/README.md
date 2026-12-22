@@ -149,7 +149,7 @@ Verify with `codex mcp list`.
 Codex discovers skills at `~/.agents/skills/` (note: `.agents/`, not `.codex/`). The bootstrap overlay merges three sources into that directory:
 
 - `ai/skills/<name>/` — shared (19)
-- `ai/skills/private/<name>/` — shared but gitignored (kafdrop-hunt, track-logging)
+- `ai/skills/private/<name>/` — shared but gitignored (kafdrop-hunt)
 - `codex/skills/codex-<id>/` — Codex-only (1: `ask-claude`)
 
 Repo-local artifacts use `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/links/memory); do not place them under `.agents/skills`.

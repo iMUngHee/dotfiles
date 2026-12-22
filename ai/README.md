@@ -13,7 +13,7 @@ ai/
 ├── memory/                     # Tool-agnostic feedback memories
 │   └── private/                # gitignored (sensitive references, internal scan rules)
 ├── skills/                     # Skills usable from any AI assistant
-│   └── private/                # gitignored (sensitive workflows: kafdrop-hunt, track-logging)
+│   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
 │   ├── sync-back.sh            # Orchestrator — calls per-tool sync-back
