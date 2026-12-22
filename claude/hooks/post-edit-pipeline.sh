@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse hook (Edit|Write): auto-format. No type checker runs here: that
 # belongs to each project and to the language skills.
-# Debounce gates the pipeline
+# Debounce gates the formatting, not the record of edited files
 # Always exit 0 (informational only, never block)
 
 DEBOUNCE_SEC=30
@@ -16,6 +16,10 @@ FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // .tool_input.file // .tool
 
 DEBOUNCE_FILE="/tmp/claude-pipeline-last-${SESSION_ID:-default}"
 [[ -z "$FILE" ]] && exit 0
+
+# Record the edit before the debounce can skip it: stop-handler.sh formats only
+# the files this session edited.
+[[ -n "$SESSION_ID" ]] && physical_path "$FILE" >> "/tmp/claude-edited-files-${SESSION_ID}"
 
 PROJECT_ROOT=$(detect_project_root)
 [[ -z "$PROJECT_ROOT" ]] && exit 0

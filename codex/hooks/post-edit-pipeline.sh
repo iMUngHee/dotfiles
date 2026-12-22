@@ -52,6 +52,14 @@ extract_paths() {
 paths=$(extract_paths | awk 'NF && !seen[$0]++')
 [[ -n "$paths" ]] || exit 0
 
+# Record the edits before the debounce can skip them: stop-gate.sh formats only
+# the files this session edited.
+if [[ -n "$session_id" && "$session_id" != default ]]; then
+  while IFS= read -r file; do
+    physical_path "$file" >> "/tmp/codex-edited-files-${session_id}" || true
+  done <<< "$paths"
+fi
+
 project_root=$(detect_project_root)
 [[ -n "$project_root" ]] || exit 0
 

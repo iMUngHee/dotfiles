@@ -17,6 +17,12 @@ session_id="${session_id//[^a-zA-Z0-9_-]/}"
 counter_file="/tmp/codex-final-gate-${session_id}"
 tmp_out="/tmp/codex-final-gate-output-${session_id}"
 
+# Files this session edited since its last Stop, recorded by
+# post-edit-pipeline.sh. Taken once: another session may change them later.
+edited_list="/tmp/codex-edited-files-${session_id}"
+edited_files=$(cat "$edited_list" 2>/dev/null || true)
+rm -f "$edited_list"
+
 notify_and_exit() {
   rm -f "$tmp_out" 2>/dev/null
   "$HOOK_DIR/notify.sh" stop <<< "$input" || true
@@ -62,11 +68,14 @@ changed_files=$(printf '%s\n' "$tracked_files"; git -c core.quotePath=false ls-f
 changed_files=$(printf '%s\n' "$changed_files" | sort -u)
 tracked_files=$(printf '%s\n' "$tracked_files" | sort -u)
 
-# Only tracked changes may be auto-formatted; untracked files select suites only.
+# Only tracked changes this session edited may be auto-formatted: the working
+# tree also holds the user's and other sessions' edits. Untracked files select
+# suites only.
 formatted=0
 while IFS= read -r file; do
   (( SECONDS < SUITE_DEADLINE )) || break
   [[ -n "$file" && -f "$file" ]] || continue
+  grep -qxF -- "$(physical_path "$file")" <<< "$edited_files" || continue
   detect_formatter "$file" "$project_root"
   [[ -n "$FMT_CMD" ]] || continue
   before=$(file_checksum "$file")
