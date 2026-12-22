@@ -137,6 +137,7 @@ Write every explanatory part of the body the way the `eli5` skill explains to a 
 ## Rules
 
 - Only describe changes from unique commits (Step 3)
+- Describe only what the merge delivers. Never include the work process: review rounds, how review feedback was addressed (e.g. a "review response" table), bugs found and fixed within the same PR, or reviewer and scanner names — the reader needs the end state, not how it was reached
 - Edit ONLY the change-summary marker block; preserve every owner-authored section verbatim
 - Default to updating the PR in place; clipboard is the fallback, not the default — do not both update and copy unless asked
 - Never overwrite the whole body blindly — diff first (Step 6)
