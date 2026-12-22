@@ -17,7 +17,7 @@ ai/
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
 │   ├── sync-back.sh            # Orchestrator — calls per-tool sync-back
-│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs vendored code (archify, rea, eli5, a2ui, statechart, impeccable) outside the repo
+│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs vendored code (archify, rea, eli5, a2ui, statechart, impeccable, chrome-devtools-mcp) outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
@@ -150,7 +150,7 @@ vendor.sh sync --all
 |---|---|---|
 | `release` | a git tag or commit, read in place | archify, the diagram engine |
 | `skill` | the same, plus a link into `~/.claude/skills` and `~/.agents/skills` | eli5, upstream DreambigOu/ELI5 verbatim; a2ui, upstream a2ui-project/a2ui's agent skill verbatim; statechart from pstack in cursor/plugins (MIT, `pstack/LICENSE`); impeccable, upstream pbakaus/impeccable's released Claude skill verbatim (Apache-2.0) |
-| `npm` | a package whose own installer does the work | rea — `rea setup` registers its MCP server on both tools and installs its skill |
+| `npm` | a package whose own installer does the work | rea — `rea setup` registers its MCP server on both tools and installs its skill; chrome-devtools-mcp, the browser automation MCP server, registered by hand on both tools with `--no-usage-statistics --no-performance-crux` and `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1` so it calls nothing but the pages it drives |
 | `source` | a checkout, cloned when missing and only ever built afterwards | machine-only entries |
 
 Machine-only entries — internal hosts, MCP servers carrying local patches — go in `~/.local/share/ai-vendor/private.manifest`: same format, outside this repo on purpose, so nothing in it can be committed by accident. vendor.sh never changes an existing `source` checkout: `sync` only runs its build there, and `check` reads it with lock-free, read-only git.
