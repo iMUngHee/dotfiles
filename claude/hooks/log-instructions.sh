@@ -15,19 +15,17 @@ mkdir -p "$(dirname "$LOG_FILE")"
 
 INPUT=$(cat)
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
-FILES=$(echo "$INPUT" | jq -r '.files // [] | .[]' 2>/dev/null)
+# The event fires once per loaded file.
+LOADED=$(printf '%s' "$INPUT" | jq -r '
+  select(.file_path) |
+  "\(.file_path) (\(.load_reason // "unknown")\(if .parent_file_path then " from " + .parent_file_path else "" end))"
+' 2>/dev/null)
 
-if [[ -z "$FILES" ]]; then
+if [[ -z "$LOADED" ]]; then
   exit 0
 fi
 
-{
-  echo "[$TIMESTAMP] Instructions loaded:"
-  echo "$FILES" | while read -r f; do
-    echo "  $f"
-  done
-  echo ""
-} >> "$LOG_FILE"
+echo "[$TIMESTAMP] $LOADED" >> "$LOG_FILE"
 
 # Rotate if > 512KB
 #

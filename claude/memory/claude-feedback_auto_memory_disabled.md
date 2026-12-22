@@ -4,7 +4,7 @@ description: Auto memory is off by design (prevents context bloat); do not recom
 type: feedback
 ---
 
-Auto memory (`autoMemoryEnabled` / project-level `~/.claude/projects/<project>/memory/MEMORY.md`) is intentionally disabled. Do not suggest turning it on during audits or recommendations.
+Auto memory (`autoMemoryEnabled` / project-level `~/.claude/projects/<project>/memory/MEMORY.md`) is intentionally disabled by `"autoMemoryEnabled": false` in `claude/settings.json`; Claude Code turns it on when the key is missing. It also switches off agent `memory:`. Do not suggest turning it on during audits or recommendations.
 
 **Why:** 대협 explicitly opted out to prevent context bloat. Automatic project memory grows unboundedly, while the hand-curated `MEMORY.md` index plus `memory/*.md` files is the deliberate alternative: every always-loaded line is reviewed before it lands.
 

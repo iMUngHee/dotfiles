@@ -267,6 +267,70 @@ test("codex prompt guard returns an explicit blocking decision", () => {
   });
 });
 
+// Synthetic, assembled at run time so secret scanners do not flag this file.
+const FAKE_TOKEN = `ghp_${"a1B2".repeat(9)}`;
+const bash = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+const claudeGuard = (input, env = process.env) => spawnSync(process.platform === "win32" ? "bash" : bash, [join(repo, "claude", "hooks", "prompt-guard.sh")], {
+  input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env,
+});
+
+test("claude prompt guard blocks a secret in the documented prompt field without echoing it", () => {
+  for (const input of [
+    { prompt: `use ${FAKE_TOKEN}` },
+    { prompt: `first line\nsecond ${FAKE_TOKEN}\nlast` },
+    { prompt: `use ${FAKE_TOKEN}`, message: "clean" },
+    { message: `use ${FAKE_TOKEN}` },
+  ]) {
+    const result = claudeGuard(input);
+    assert.equal(result.status, 2, JSON.stringify(Object.keys(input)));
+    assert.match(result.stderr, /Blocked: detected potential secret/);
+    assert.ok(!(result.stdout + result.stderr).includes(FAKE_TOKEN), "the full secret is not repeated");
+    assert.deepEqual(JSON.parse(result.stdout), {
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", suppressOriginalPrompt: true },
+    });
+  }
+});
+
+test("claude prompt guard passes clean and empty prompts", () => {
+  for (const input of [{ prompt: "fix the login page" }, { prompt: "" }, { prompt: "clean", message: `old ${FAKE_TOKEN}` }]) {
+    const result = claudeGuard(input);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+  }
+});
+
+test("claude prompt guard fails closed when it cannot read the prompt", async () => {
+  for (const input of ["{", "", {}, { session_id: "a" }, { prompt: null }]) {
+    assert.equal(claudeGuard(input).status, 2, `unreadable input ${JSON.stringify(input)}`);
+  }
+  if (process.platform !== "win32") {
+    const empty = await mkdtemp(join(tmpdir(), "prompt-guard-path-"));
+    const result = claudeGuard({ prompt: "hello" }, { PATH: empty });
+    await rm(empty, { recursive: true, force: true });
+    assert.equal(result.status, 2, "jq missing");
+    assert.match(result.stderr, /jq not found/);
+  }
+  const settings = JSON.parse(await readFile(join(repo, "claude", "settings.json"), "utf8"));
+  const guard = settings.hooks.UserPromptSubmit.flatMap((group) => group.hooks).find((hook) => hook.command.endsWith("prompt-guard.sh"));
+  assert.equal(guard.onFailure, "block", "a timeout or crash must not let the prompt through");
+});
+
+test("claude instruction log records the documented InstructionsLoaded fields", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "log-instructions-"));
+  try {
+    const source = await readFile(join(repo, "claude", "hooks", "log-instructions.sh"), "utf8");
+    const enabled = source.replace("ENABLED=false", "ENABLED=true").replace(/^LOG_FILE=.*$/m, "LOG_FILE=loaded.log");
+    const result = spawnSync("bash", ["-c", enabled], {
+      cwd: dir, encoding: "utf8",
+      input: JSON.stringify({ file_path: "/x/CLAUDE.md", load_reason: "include", parent_file_path: "/x/ROOT.md" }),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(await readFile(join(dir, "loaded.log"), "utf8"), /\/x\/CLAUDE\.md \(include from \/x\/ROOT\.md\)/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no retired token-saving integration survives in the deployed contract", async () => {
   for (const rel of [
     "claude/settings.json",

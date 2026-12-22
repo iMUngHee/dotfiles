@@ -68,6 +68,54 @@ func TestRepoFrontmatterParses(t *testing.T) {
 	}
 }
 
+// Claude Code ignores an agent frontmatter field it does not know without an
+// error, so a misnamed tool restriction leaves an agent with every tool.
+// `allowed-tools` is a skill field; agents use `tools`.
+// Fields: https://code.claude.com/docs/en/sub-agents
+var agentFields = map[string]bool{
+	"name": true, "description": true, "tools": true, "disallowedTools": true, "model": true,
+	"permissionMode": true, "maxTurns": true, "autoCompactWindow": true, "skills": true,
+	"mcpServers": true, "hooks": true, "memory": true, "background": true, "omitClaudeMd": true,
+	"effort": true, "isolation": true, "color": true, "initialPrompt": true, "experimental": true,
+}
+
+func TestClaudeAgentFieldsAreSupported(t *testing.T) {
+	top, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+	if err != nil {
+		t.Skipf("not inside a git work tree: %v", err)
+	}
+	paths, err := filepath.Glob(filepath.Join(strings.TrimSpace(string(top)), "claude", "agents", "*.md"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("found no claude/agents/*.md (err: %v)", err)
+	}
+	for _, path := range paths {
+		name := filepath.Base(path)
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		yamlText, _, err := leadingFrontmatter(string(content))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var fields map[string]any
+		if err := yaml.Unmarshal([]byte(yamlText), &fields); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for field := range fields {
+			if !agentFields[field] {
+				t.Errorf("%s: %q is not an agent field, so Claude Code ignores it", name, field)
+			}
+		}
+		if fields["tools"] == nil {
+			t.Errorf("%s: no tools allowlist, so the agent inherits every tool", name)
+		}
+	}
+}
+
 // leadingFrontmatter returns the text between a first-line "---" and the next
 // "---" line. found is false when the file does not open with one; an opened
 // block that never closes is found and reported, as parseFrontmatter does.
