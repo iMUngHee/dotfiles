@@ -63,6 +63,15 @@ portable_timeout() {
   timeout -k 2 "$secs" "$@"
 }
 
+# physical_path <file>: the absolute path with directory symlinks resolved, so
+# a path from an edit tool and one from git compare equal. Fails when the
+# directory does not exist.
+physical_path() {
+  local dir
+  dir=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P) || return 1
+  printf '%s/%s\n' "${dir%/}" "$(basename "$1")"
+}
+
 # toml_edition <Cargo.toml> <section>: the edition one section declares, a year,
 # or `workspace` for `edition.workspace = true` and `edition = { workspace = true }`.
 # Per section, so `[workspace.package]` and `[package]` in one file never mix.

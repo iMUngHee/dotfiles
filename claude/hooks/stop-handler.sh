@@ -7,7 +7,7 @@
 #
 # Flow:
 #   1. Check for modified files (unstaged + staged + untracked)
-#   2. Auto-format, then the suites the changed paths select, with a budget,
+#   2. Auto-format those this session edited, then the suites the changed paths select, with a budget,
 #      unless this exact tree state already passed
 #   3. If a suite fails + retries < 2 → exit 2 (block, no notification)
 #   4. If pass or retries exhausted → notify + exit 0
@@ -26,6 +26,12 @@ SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
 SESSION_ID="${SESSION_ID//[^a-zA-Z0-9_-]/}"
 [[ -z "$SESSION_ID" ]] && SESSION_ID="$PPID"
 COUNTER_FILE="/tmp/claude-final-gate-${SESSION_ID}"
+
+# Files this session edited since its last Stop, recorded by
+# post-edit-pipeline.sh. Taken once: another session may change them later.
+EDITED_LIST="/tmp/claude-edited-files-${SESSION_ID}"
+EDITED_FILES=$(cat "$EDITED_LIST" 2>/dev/null)
+rm -f "$EDITED_LIST"
 
 # --- Helper: run existing notify.sh and exit ---
 run_notify_and_exit() {
@@ -81,12 +87,15 @@ CHANGED_FILES=$(echo "$CHANGED_FILES" | sort -u)
 TRACKED_FILES=$(printf '%s\n' "$TRACKED_FILES" | sort -u)
 
 # --- Stage 0: Auto-format modified files (covers post-edit-pipeline debounce gaps) ---
-# Only tracked changes may be auto-formatted; untracked files select suites only.
+# Only tracked changes this session edited may be auto-formatted: the working
+# tree also holds the user's and other sessions' edits. Untracked files select
+# suites only.
 FORMATTED=0
 while IFS= read -r file; do
   (( SECONDS < SUITE_DEADLINE )) || break
   [[ -z "$file" ]] && continue
   [[ -f "$file" ]] || continue
+  grep -qxF -- "$(physical_path "$file")" <<< "$EDITED_FILES" || continue
   detect_formatter "$file" "$PROJECT_ROOT"
   [[ -z "$FMT_CMD" ]] && continue
   BEFORE=$(file_checksum "$file")

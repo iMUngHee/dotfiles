@@ -28,7 +28,7 @@ function fixture(tool, onlyFile = null) {
   // keyed by session id (stop-handler.sh:26/94, stop-gate.sh:18-19), outside
   // tmpdir(), so the run's session id is registered for removal as well.
   const sid = `stop-${tool}-${home.split(/[\\/]/).at(-1)}`;
-  for (const kind of ["", "output-"]) tempDirs.push(join("/tmp", `${tool}-final-gate-${kind}${sid}`));
+  for (const kind of ["final-gate-", "final-gate-output-", "edited-files-", "pipeline-last-"]) tempDirs.push(join("/tmp", `${tool}-${kind}${sid}`));
   const root = join(home, ".config");
   const hookName = tool === "codex" ? "stop-gate.sh" : "stop-handler.sh";
   const hookDir = join(root, tool, "hooks");
@@ -36,6 +36,7 @@ function fixture(tool, onlyFile = null) {
   for (const dir of [join(hookDir, "lib"), bin, join(root, "ai", "lib"), join(root, "ai", "skills", "config-audit", "scripts")]) mkdirSync(dir, { recursive: true });
   copyFileSync(join(repo, tool, "hooks", hookName), join(hookDir, hookName));
   copyFileSync(join(repo, tool, "hooks", "lib", "detect-project.sh"), join(hookDir, "lib", "detect-project.sh"));
+  copyFileSync(join(repo, tool, "hooks", "post-edit-pipeline.sh"), join(hookDir, "post-edit-pipeline.sh"));
   const putExecutable = (path, text) => { writeFileSync(path, text); chmodSync(path, 0o755); };
   putExecutable(join(hookDir, "notify.sh"), "#!/bin/bash\nexit 0\n");
   putExecutable(join(bin, "node"), '#!/bin/bash\necho "$*" >> "$STOP_AUDIT_CALLS"\ncase "$*" in *session-routing*) sleep 1 ;; esac\nexit "${STOP_AUDIT_EXIT:-0}"\n');
@@ -70,7 +71,17 @@ function fixture(tool, onlyFile = null) {
     cwd: root, env: { ...env, ...extra }, encoding: "utf8",
     input: JSON.stringify({ session_id: sid, cwd: root }),
   });
-  return { home, root, hook: join(hookDir, hookName), run, env };
+  // Reports an edit through the real post-edit hook inside its debounce window,
+  // so the hook records the file and leaves the formatting to Stop.
+  const edited = (file) => {
+    writeFileSync(join("/tmp", `${tool}-pipeline-last-${sid}`), `${Math.floor(Date.now() / 1000)}\n`);
+    const r = spawnSync("bash", [join(hookDir, "post-edit-pipeline.sh")], {
+      cwd: root, env, encoding: "utf8",
+      input: JSON.stringify({ session_id: sid, tool_name: "Edit", tool_input: { file_path: file } }),
+    });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  return { home, root, hook: join(hookDir, hookName), run, env, edited };
 }
 
 for (const tool of ["codex", "claude"]) {
@@ -148,10 +159,37 @@ for (const tool of ["codex", "claude"]) {
       assert.equal(g.status, 0, g.stderr);
     }
     writeFileSync(file, "package main\nfunc main(){}\n");
+    f.edited(file);
     const r = f.run();
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.equal(readFileSync(file, "utf8"), "package main\n\nfunc main() {}\n");
     assert.match(r.stdout + r.stderr, /formatted 1 file/);
+  });
+
+  // The working tree also holds other sessions' and the user's uncommitted
+  // edits; a session that did not touch a file must not rewrite it.
+  test(`${tool} Stop formats only files this session edited since its last Stop`, () => {
+    const f = fixture(tool);
+    const git = (...args) => assert.equal(spawnSync("git", args, { cwd: f.root, env: f.env, encoding: "utf8" }).status, 0);
+    const [mine, theirs] = ["mine.lua", "theirs.lua"].map((name) => join(f.root, name));
+    for (const file of [mine, theirs]) writeFileSync(file, "before\n");
+    git("add", "mine.lua", "theirs.lua"); git("commit", "-qm", "lua");
+    const stylua = join(f.home, "bin", "stylua");
+    writeFileSync(stylua, '#!/bin/bash\nprintf formatted > "$1"\n');
+    chmodSync(stylua, 0o755);
+    for (const file of [mine, theirs]) writeFileSync(file, "after\n");
+
+    assert.equal(f.run().status, 0);
+    assert.equal(readFileSync(mine, "utf8"), "after\n", "a session with no edits formats nothing");
+
+    f.edited("mine.lua");
+    assert.equal(f.run().status, 0);
+    assert.equal(readFileSync(mine, "utf8"), "formatted", "a relative path from the edit tool is matched");
+    assert.equal(readFileSync(theirs, "utf8"), "after\n");
+
+    writeFileSync(mine, "changed by another session\n");
+    assert.equal(f.run().status, 0);
+    assert.equal(readFileSync(mine, "utf8"), "changed by another session\n", "an earlier edit grants nothing later");
   });
 }
 
@@ -278,6 +316,7 @@ for (const tool of ["codex", "claude"]) {
       assert.equal(r.status, 0, r.stderr);
     }
     writeFileSync(file, "after\n");
+    f.edited(file);
     const stylua = join(f.home, "bin", "stylua");
     writeFileSync(stylua, '#!/bin/bash\nprintf formatted > "$1"\n');
     chmodSync(stylua, 0o755);
