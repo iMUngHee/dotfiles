@@ -14,8 +14,10 @@ two skill links and its clone (in Git Bash on Windows):
 `for s in correct create-formal-verification-skill maintain-formal-verification-skill; do rm -f ~/.claude/skills/$s ~/.agents/skills/$s; rm -rf "${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/$s"; done`.
 The macOS machine was cleaned 2026-11-24.
 
-The copied Gaebu mod and shared rule now come from Gaebu 0.10.0 (`94c6068`).
-Gaebu 0.10.0 reads `pager who --all` and sends notices with pager's `--event`
+The copied Gaebu mod and shared rule now come from Gaebu 0.11.0 (`505cfbf`).
+The rule has agents record a reply with `gaebu answer <id> --evidence`, which
+0.10.0 refuses, so upgrade the binary with the pull. Since 0.10.0 Gaebu reads
+`pager who --all` and sends notices with pager's `--event`
 and `--kind` (`gaebu stalled --notify` also with `--automation`), so upgrade
 pager to 0.8.0 or later first. pager 0.8.0
 moves its database to schema 6, which older pagers cannot open. Upgrade both
@@ -30,9 +32,9 @@ so the processes and their tool catalogs use the new releases. The first gaebu
 runtime write migrates schema 1–5 to schema 6 and keeps the original as
 `state.v<N>.json`; older binaries cannot read it. Archive history above 64 MiB
 per Schedule or team stream is deleted by default (`GAEBU_ARCHIVE_LIMIT_MIB`).
-On macOS (2026-11-16, Claude Code 2.1.325) the copied mod's 26 native engine
+On Linux (2026-12-24, Claude Code 2.1.357) the copied mod's 32 native engine
 tests pass and `tsc -p claude/mods/gaebu` reports 0 errors. Run those mod
-tests on Linux and Windows after pulling; physical terminal fonts, theme
+tests on macOS and Windows after pulling; physical terminal fonts, theme
 contrast and focus behavior remain pending.
 
 `ai/scripts/bootstrap.sh` points the global git config's includes for

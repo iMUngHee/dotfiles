@@ -494,12 +494,101 @@ test('narrow pane uses its body width rather than the wider terminal viewport', 
   }
 })
 
+test('a commander seated in a new team keeps its duties while the board still shows the old one', async ($, on) => {
+  let moved = false
+  mountedWith(on, { run: argv => {
+    if (argv.includes('me') && argv.includes('--json')) return ran(JSON.stringify({ ...CARD, superior: null, team: moved ? 'next' : CARD.team }))
+    if (argv.includes('board')) return moved ? ran('offline', 1) : ran(JSON.stringify(BOARD))
+    return operationsRun(argv)
+  } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', key: 'select-d-8' })).toBeDefined()
+  moved = true
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /PARTIAL/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'select-d-1' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a commander uses card duties until the first board and keeps that board on refresh failure', async ($, on) => {
+  let failed = true
+  mountedWith(on, { run: argv => {
+    if (argv.includes('me') && argv.includes('--json')) return ran(JSON.stringify({ ...CARD, superior: null }))
+    if (argv.includes('board')) return failed ? ran('offline', 1) : ran(JSON.stringify({ ...BOARD, user_queue: ['pending decision'] }))
+    return operationsRun(argv)
+  } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /PARTIAL/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'select-d-1' })).toBeDefined()
+  failed = false
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Button', key: 'select-d-8' })).toBeDefined()
+  failed = true
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /PARTIAL/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'select-d-8' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /pending decision/ })).toBeDefined()
+  await ui.press({ key: 'nav-organization' })
+  expect(await ui.find({ type: 'Button', text: /대장군부/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('questions to the human lead the status line while the board is fresh', async ($, on) => {
+  let mode: 'one' | 'unknown' | 'offline' | 'none' = 'one'
+  const statuses: (string | undefined)[] = []
+  mountedWith(on, { run: argv => {
+    if (mode === 'unknown' && argv.includes('me') && argv.includes('--json')) {
+      return ran(JSON.stringify({ ...CARD, schedule: { ...SCHEDULE, manager: { ...SCHEDULE.manager, state: 'vacant' } } }))
+    }
+    if (!argv.includes('board')) return operationsRun(argv)
+    if (mode === 'offline') return ran('offline', 1)
+    return ran(JSON.stringify({ ...BOARD, token: mode, user_queue: mode === 'none' ? [] : ['e-5 gapu (gaebu): ship it?'] }))
+  }, status: text => statuses.push(text) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(statuses.at(-1)).toMatch(/^개부: [^/]+ \/ 대협 대기 1 \(전체 팀\) \/ /)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  mode = 'unknown'
+  await ui.press({ key: 'refresh' })
+  expect(statuses.at(-1)).toMatch(/^개부: [^/]+ \/ 대협 대기 1 \(전체 팀\) \/ \[UNKNOWN\]/)
+  mode = 'offline'
+  await ui.press({ key: 'refresh' })
+  expect(statuses.at(-1)).toMatch(/^개부: [^/]+ \/ \[PARTIAL\]/)
+  mode = 'none'
+  await ui.press({ key: 'refresh' })
+  expect(statuses.at(-1)).not.toMatch(/대협 대기/)
+  await ui.unmount()
+})
+
+test('movement follows displayed order and filtered refresh skips resolved rows', async ($, on) => {
+  let resolved = false
+  mountedWith(on, { run: argv => {
+    const items = resolved ? SCHEDULE.items.slice(1) : [...SCHEDULE.items].reverse()
+    return argv.includes('me') && argv.includes('--json')
+      ? ran(JSON.stringify({ ...CARD, schedule: { ...SCHEDULE, items } })) : operationsRun(argv)
+  } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'select-d-9' })
+  await ui.press({ key: 'move-next' })
+  expect(await ui.find({ type: 'Text', text: /^> S-019/ })).toBeDefined()
+  await ui.press({ key: 'move-prev' })
+  expect(await ui.find({ type: 'Text', text: /^> d-9/ })).toBeDefined()
+  await ui.press({ key: 'filter-attention' })
+  await ui.press({ key: 'select-S-018' })
+  resolved = true
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /^> d-8/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('refresh preserves selected stable item across reordered snapshots', async ($, on) => {
   let reversed = false
   mountedWith(on, { run: argv => operationsRun(argv, { reversed }) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.press({ key: 'move-next' })
+  await ui.press({ key: 'select-S-019' })
   reversed = true
   await ui.press({ key: 'refresh' })
   await ui.press({ key: 'nav-detail' })
@@ -648,7 +737,50 @@ test('cancelled schedule work keeps its live duty out of standalone working rows
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Button', key: 'select-w-cancelled' })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: 'select-d-cancelled-live' })).toBeUndefined()
+  await ui.press({ key: 'select-w-cancelled' })
   expect(await ui.find({ type: 'Text', text: /남은 소임과 자원을 정리한다/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('filtered detail follows the open contract until removal, then starts at the first field', async ($, on) => {
+  let revision = 4
+  mountedWith(on, { run: argv => {
+    if (!argv.includes('me') || !argv.includes('--json')) return operationsRun(argv)
+    const items = revision === 4 ? SCHEDULE.items : revision === 5
+      ? [{ ...SCHEDULE.items[0], stage: 'working', stage_label: '진행' }] : []
+    return ran(JSON.stringify({ ...CARD, schedule: { ...SCHEDULE, revision, items } }))
+  } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'filter-attention' })
+  await ui.press({ key: 'nav-detail' })
+  await ui.press({ key: 'move-next' })
+  revision = 5
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /S-018.*전체 계약/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /필드 2\// })).toBeDefined()
+  await ui.press({ key: 'filter-attention' })
+  await ui.press({ key: 'filter-attention' })
+  expect(await ui.find({ type: 'Text', text: /S-018.*전체 계약/ })).toBeDefined()
+  revision = 6
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /d-8.*전체 계약/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /필드 1\// })).toBeDefined()
+  await ui.unmount()
+})
+
+test('returning from detail selects the visible row before reopening detail', async ($, on) => {
+  mountedWith(on, { run: argv => operationsRun(argv) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'select-S-019' })
+  await ui.press({ key: 'nav-detail' })
+  await ui.press({ key: 'filter-attention' })
+  expect(await ui.find({ type: 'Text', text: /S-019.*전체 계약/ })).toBeDefined()
+  await ui.press({ key: 'back' })
+  expect(await ui.find({ type: 'Text', text: /^> S-018/ })).toBeDefined()
+  await ui.press({ key: 'nav-detail' })
+  expect(await ui.find({ type: 'Text', text: /S-018.*전체 계약/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -682,7 +814,9 @@ test('large queues keep the selected stable row inside the bounded visible slice
   mountedWith(on, { run: argv => argv.includes('me') && argv.includes('--json') ? ran(JSON.stringify({ ...CARD, schedule })) : operationsRun(argv) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal', viewport: { columns: 80, rows: 24 }, props: { ...PANE.props, scroll: { offset: 0, bodyRows: 24 } } })
+  await ui.press({ key: 'select-S-1' })
   for (let index = 0; index < 20; index += 1) await ui.press({ key: 'move-next' })
+  expect(await ui.find({ type: 'Text', text: /지금 응답할 판단이 없습니다/ })).toBeUndefined()
   expect(await ui.find({ type: 'Button', key: 'select-S-21' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /작업 .*\/83/ })).toBeDefined()
   expect((await ui.findAll({ type: 'Button', text: /긴 작업/ })).length).toBeLessThan(20)
