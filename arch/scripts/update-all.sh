@@ -23,6 +23,10 @@
 # version-checking it. Leaving it out would make `buu` mean something narrower
 # here than on the other two platforms.
 #
+# omarchy update runs last because it ends by offering a reboot when the kernel
+# or Hyprland changed; accepting it kills whatever would come after, so any new
+# step belongs before it.
+#
 # Arguments are passed through to omarchy update, so `buu -y` is unattended.
 set -euo pipefail
 
@@ -32,17 +36,7 @@ WARNINGS=()
 warn() { echo "⚠ $1"; WARNINGS+=("$1"); }
 step() { echo -e "\n\033[0;32m── $1 ──\033[0m"; }
 
-# ── 1. system: pacman + AUR + mise ──────────────────────────────────────────
-if command -v omarchy >/dev/null 2>&1; then
-    step "omarchy update (pacman, AUR, mise)"
-    # || warn like every other step: one failed AUR build must not skip the
-    # pager rebuild below or the summary — that is what set -e would do.
-    omarchy update "$@" || warn "omarchy update reported a failure"
-else
-    warn "omarchy not found — skipping system update"
-fi
-
-# ── 2. pager (built from source; rebuild is the update) ─────────────────────
+# ── 1. pager (built from source; rebuild is the update) ─────────────────────
 step "pager"
 if [ ! -d "$PAGER_SRC/.git" ]; then
     echo "no checkout at $PAGER_SRC — skip (set PAGER_SRC to override)"
@@ -58,6 +52,16 @@ else
     make -C "$PAGER_SRC" build || warn "pager: make build failed"
     now=$(pager version 2>/dev/null) || now="no pager with a version"
     echo "$was → $now"
+fi
+
+# ── 2. system: pacman + AUR + mise ──────────────────────────────────────────
+if command -v omarchy >/dev/null 2>&1; then
+    step "omarchy update (pacman, AUR, mise)"
+    # || warn like every other step: one failed AUR build must not skip the
+    # summary — that is what set -e would do.
+    omarchy update "$@" || warn "omarchy update reported a failure"
+else
+    warn "omarchy not found — skipping system update"
 fi
 
 # ── summary ─────────────────────────────────────────────────────────────────
