@@ -329,6 +329,6 @@
   },
   "spinnerTipsEnabled": false,
   "alwaysThinkingEnabled": true,
-  "preferredNotifChannel": "notifications_disabled",
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "preferredNotifChannel": "notifications_disabled"
 }
