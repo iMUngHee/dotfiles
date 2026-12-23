@@ -21,7 +21,7 @@
 # `pager whoami`, so pager is ensured first.
 #
 # Both report a release (`pager version` from 0.6.0, `gaebu --version`). The
-# gaebu mod and rule this repo deploys (claude/mods/gaebu, ai/rules/gaebu.md)
+# gaebu mod and skill this repo deploys (claude/mods/gaebu, ai/skills/gaebu)
 # are copied from one gaebu release, and gaebu's tests hold the mod's
 # plugin.json at the crate version, so ensure_gaebu warns when the binary on
 # PATH is a different release. It warns rather than upgrades, for the reason
@@ -94,6 +94,6 @@ ensure_gaebu() {
     want=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' \
         "$(dirname "${BASH_SOURCE[0]}")/../claude/mods/gaebu/.claude-plugin/plugin.json" 2>/dev/null) || want=""
     if [ -n "$have" ] && [ -n "$want" ] && [ "$have" != "$want" ]; then
-        warn "gaebu $have is on PATH, but claude/mods/gaebu and ai/rules/gaebu.md are from $want — if older, rebuild it (cargo install --git $GAEBU_GIT --locked --force --root ~/.local gaebu); if newer, copy both from gaebu $have"
+        warn "gaebu $have is on PATH, but claude/mods/gaebu and ai/skills/gaebu are from $want — if older, rebuild it (cargo install --git $GAEBU_GIT --locked --force --root ~/.local gaebu); if newer, copy both from gaebu $have"
     fi
 }
