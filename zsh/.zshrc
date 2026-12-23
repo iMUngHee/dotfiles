@@ -178,3 +178,15 @@ source $ZSH_CUSTOM/functions.zsh
 if [ -r $ZDOTDIR/private.sh ]; then
 	source $ZDOTDIR/private.sh
 fi
+
+# The packaged Codex launcher passes -c, which forces an embedded app server.
+# Replace only its position on PATH so Omarchy account dispatch still wins.
+() {
+	local packaged=/usr/lib/openai-codex/bin
+	[[ -x $packaged/codex ]] || return 0
+	path=(${path:#$packaged})
+	local i=${path[(ie)/usr/bin]}
+	if (( i <= $#path )); then
+		path=(${path[1,i-1]} $packaged ${path[i,-1]})
+	fi
+}
