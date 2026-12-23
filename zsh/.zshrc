@@ -66,6 +66,20 @@ conditional_eval() {
 	fi
 }
 
+# The packaged Codex launcher passes -c, which forces an embedded app server.
+# Put the binary's directory right before /usr/bin so Omarchy account dispatch
+# still wins. This must run before `mise activate`: mise rebuilds PATH at every
+# prompt from what it saw then, and moves later additions to the end.
+() {
+	local packaged=/usr/lib/openai-codex/bin
+	[[ -x $packaged/codex ]] || return 0
+	path=(${path:#$packaged})
+	local i=${path[(ie)/usr/bin]}
+	if (( i <= $#path )); then
+		path=(${path[1,i-1]} $packaged ${path[i,-1]})
+	fi
+}
+
 ## Runtime version manager — fnm where it exists, mise otherwise.
 ## Only one of them, never both: each puts a node shim on PATH, and with both
 ## active the one evaluated later silently decides which node wins.
@@ -178,15 +192,3 @@ source $ZSH_CUSTOM/functions.zsh
 if [ -r $ZDOTDIR/private.sh ]; then
 	source $ZDOTDIR/private.sh
 fi
-
-# The packaged Codex launcher passes -c, which forces an embedded app server.
-# Replace only its position on PATH so Omarchy account dispatch still wins.
-() {
-	local packaged=/usr/lib/openai-codex/bin
-	[[ -x $packaged/codex ]] || return 0
-	path=(${path:#$packaged})
-	local i=${path[(ie)/usr/bin]}
-	if (( i <= $#path )); then
-		path=(${path[1,i-1]} $packaged ${path[i,-1]})
-	fi
-}
