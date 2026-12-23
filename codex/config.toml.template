@@ -5,6 +5,10 @@
 
 project_doc_max_bytes = 131072
 
+# The package manager owns Codex updates. Arch's /usr/bin/codex launcher passes
+# this as -c, but zsh/.zshrc puts the real binary ahead of it on PATH.
+check_for_update_on_startup = false
+
 # Model and reasoning effort are local choices; bootstrap must preserve them.
 
 # Default startup automation = maximum local autonomy (no approvals + no sandbox)
