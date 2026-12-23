@@ -35,8 +35,10 @@ export function manages(card: CardView | null, schedule: ScheduleView | null): b
 export function workRows(card: CardView | null, board: BoardView | null): WorkRow[] {
   if (card === null) return []
   const schedule = scheduleOf(card, board)
-  const members = board?.teams.filter(team => team.name === card.team).flatMap(team => team.bus.flatMap(bu => bu.members)) ?? []
-  const duties = manages(card, schedule) ? members.flatMap(member => member.duties) : card.duties
+  // A board kept from before a failed refresh may show only the seat's old team.
+  const teams = board?.teams.filter(team => team.name === card.team) ?? []
+  const members = teams.flatMap(team => team.bus.flatMap(bu => bu.members))
+  const duties = manages(card, schedule) && teams.length > 0 ? members.flatMap(member => member.duties) : card.duties
   const standalone = [...new Map(duties.map(duty => [duty.id, duty])).values()]
     .sort((a, b) => (DUTY_RANK[a.stage] ?? 7) - (DUTY_RANK[b.stage] ?? 7))
     .map(duty => ({
@@ -65,6 +67,11 @@ export function workRows(card: CardView | null, board: BoardView | null): WorkRo
 
 export function attentionRows(rows: WorkRow[]): WorkRow[] {
   return rows.filter(row => ATTENTION.has(row.stage))
+}
+
+export function visibleRows(rows: WorkRow[], attention: boolean): WorkRow[] {
+  const pending = attentionRows(rows)
+  return attention ? pending : [...pending, ...rows.filter(row => !ATTENTION.has(row.stage))]
 }
 
 export function seatOf(card: CardView): string {
@@ -153,8 +160,8 @@ export function renderDesk(
   const split = e.surface === 'terminal' && width >= 118
   const schedule = scheduleOf(card, board)
   const rows = workRows(card, board)
-  const visible = view.attention ? attentionRows(rows) : rows
-  const selected = rows.find(row => row.id === view.selected) ?? visible[0] ?? rows[0]
+  const visible = visibleRows(rows, view.attention)
+  const selected = visible.find(row => row.id === view.selected) ?? visible[0]
   const teams = board?.teams.filter(team => team.name === card?.team) ?? []
   const line = healthLine(health, schedule)
   const rule = (label = '') => <Text color="subtle">{label ? `${label} ` : ''}{'─'.repeat(Math.max(1, Math.floor((width - label.length * 2 - 4) / 2)))}</Text>
@@ -244,22 +251,21 @@ export function renderDesk(
   } else if (schedule?.registered && schedule.error && rows.length === 0) {
     content = <Box flexDirection="column" paddingY={1}><Text bold>현재 일정은 확인할 수 없습니다</Text><Text wrap="wrap">{schedule.error.message}</Text><Text dimColor>r 갱신 / 오류를 에이전트에게 전달하세요</Text></Box>
   } else {
-    const ordered = [...attentionRows(visible), ...visible.filter(row => !ATTENTION.has(row.stage))]
     const budget = Math.max(2, (e.props.scroll?.bodyRows ?? 30) - (split ? 16 : 12))
-    const selectedIndex = Math.max(0, ordered.findIndex(row => row.id === selected?.id))
+    const selectedIndex = Math.max(0, visible.findIndex(row => row.id === selected?.id))
     let start = 0
     let cost = 0
     const rowCost = (row: WorkRow | undefined) => 1 + (row && ATTENTION.has(row.stage) && row.reason ? 1 : 0)
     for (let index = 0; index <= selectedIndex; index += 1) {
-      cost += rowCost(ordered[index])
+      cost += rowCost(visible[index])
       while (cost > budget && start < index) {
-        cost -= rowCost(ordered[start])
+        cost -= rowCost(visible[start])
         start += 1
       }
     }
     const shown: WorkRow[] = []
     cost = 0
-    for (const row of ordered.slice(start)) {
+    for (const row of visible.slice(start)) {
       const next = rowCost(row)
       if (cost + next > budget) break
       shown.push(row); cost += next
@@ -268,9 +274,9 @@ export function renderDesk(
     const rest = shown.filter(row => !ATTENTION.has(row.stage))
     const queue = <Box flexDirection="column" flexGrow={1} flexShrink={1} key="attention-queue">
       <Text bold color="claude">{manages(card, schedule) ? '01  지금 판단할 일' : '01  내 작업과 다음 행동'}</Text>
-      {attention.length ? attention.map(workLine) : <Text dimColor>지금 응답할 판단이 없습니다</Text>}
+      {attention.length ? attention.map(workLine) : visible.some(row => ATTENTION.has(row.stage)) ? null : <Text dimColor>지금 응답할 판단이 없습니다</Text>}
       {rest.length ? <Box flexDirection="column" marginTop={1}><Text bold color="claude">02  진행과 다음 배정</Text>{rest.map(workLine)}</Box> : null}
-      {ordered.length > shown.length ? <Text dimColor>{`작업 ${start + 1}-${start + shown.length}/${ordered.length} / j,k로 나머지 보기`}</Text> : null}
+      {visible.length > shown.length ? <Text dimColor>{`작업 ${start + 1}-${start + shown.length}/${visible.length} / j,k로 나머지 보기`}</Text> : null}
       {visible.length === 0 ? <Text dimColor>{view.attention ? '판단 대기 항목이 없습니다. f 전체 보기' : schedule?.registered ? '아직 배정할 작업이 없습니다' : '등록된 일정이 없습니다. 에이전트에게 일정 등록을 요청하세요.'}</Text> : null}
       {split ? teams.map(team => <Box flexDirection="column" key={team.id} marginTop={1}>
         <Text bold color="claude">03  조직 맥락</Text><Text dimColor>{`${team.commander} / ${team.bus.map(bu => bu.name).join(' / ')}`}</Text>
@@ -311,7 +317,8 @@ export function renderDesk(
 }
 
 export function bandSummary(card: CardView | null, board: BoardView | null, health: DeskHealth): string {
-  const line = healthLine(health, scheduleOf(card, board))
-  if (line) return line
-  return card === null ? '자리 없음' : countsText(card, board)
+  const line = healthLine(health, scheduleOf(card, board)) ?? (card === null ? '자리 없음' : countsText(card, board))
+  // Only a board just read says how many questions wait now.
+  const asked = health.phase === 'ready' ? board?.user_queue.length ?? 0 : 0
+  return asked ? `대협 대기 ${asked} (전체 팀) / ${line}` : line
 }
