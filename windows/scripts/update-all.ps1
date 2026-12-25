@@ -26,6 +26,10 @@ param(
 
 . "$PSScriptRoot\..\lib\common.ps1"
 
+# `buu` runs inside the interactive shell, where the list still holds the
+# previous run's warnings; the summary below is about this run.
+$global:CfgWarnings = @()
+
 # ── 1. winget + Microsoft Store ───────────────────────────────
 if ($SkipWinget) {
     Write-Step "winget (skipped)"

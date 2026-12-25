@@ -15,6 +15,8 @@ Set-StrictMode -Version 2.0
 # Guarded: every windows/ script dot-sources this file, and bootstrap.ps1 invokes
 # them in sequence. A bare assignment would wipe the earlier steps' warnings, so
 # the summary at the end of a full run would only ever show the last step's.
+# The two entrypoints that print that summary, bootstrap.ps1 and update-all.ps1,
+# empty the list themselves before their first step.
 if (-not (Test-Path variable:global:CfgWarnings)) {
     $global:CfgWarnings = @()
 }
