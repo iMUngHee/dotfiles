@@ -117,7 +117,12 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
                        | map(select((.key | IN(($was.env // [])[])) | not)))
                     | sort_by(.key)
                     | from_entries)
-       else . end)
+       else . end) |
+      # Top-level keys go back in repo order. A deploy appends a key this machine
+      # did not have yet, so the deployed order differs between machines and a
+      # commit on each would reorder the file again.
+      . as $out |
+      reduce ($repo | keys_unsorted[]) as $k ({}; if $out | has($k) then .[$k] = $out[$k] else . end)
     ' "$REPO_DIR/settings.json" "$CLAUDE_DIR/settings.json" "$record" \
         | tr -d '\r' > "$REPO_DIR/settings.json.tmp"
     if ! diff -q "$REPO_DIR/settings.json" "$REPO_DIR/settings.json.tmp" &>/dev/null; then

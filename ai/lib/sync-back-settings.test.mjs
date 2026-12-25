@@ -170,6 +170,19 @@ test("(12) a record without hooks keeps the deployed hooks, as before", async ()
   assert.deepEqual((await f.sync()).hooks, hooks("pager hook"));
 });
 
+// A deploy appends a key the machine did not have yet, so the deployed order
+// depends on when each machine got the key.
+test("(13) the repo's top-level key order survives a different deployed order", async () => {
+  const f = await fixture({
+    repoSettings: { permissions: noPerms, added: false, kept: "repo" },
+    deployed: { kept: "ui-edit", local: true, permissions: noPerms, added: false },
+    record: record([]),
+  });
+  const synced = await f.sync();
+  assert.deepEqual(Object.keys(synced), ["permissions", "added", "kept"]);
+  assert.equal(synced.kept, "ui-edit");
+});
+
 test("(C2) a commit and an amend through githooks/pre-commit keep an undeployed addition", async () => {
   const f = await fixture({
     repoSettings: { permissions: { allow: ["Bash(a*)"], deny: [] } },
