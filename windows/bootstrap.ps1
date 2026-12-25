@@ -43,6 +43,10 @@ $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot\lib\common.ps1"
 
+# `cfg-sync` runs inside the interactive shell, where the list still holds the
+# previous run's warnings; the summary below is about this run.
+$global:CfgWarnings = @()
+
 $Root = Get-ConfigRoot
 $Scripts = Join-Path $PSScriptRoot 'scripts'
 
