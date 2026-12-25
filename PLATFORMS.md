@@ -35,8 +35,8 @@ runtime write migrates schema 1–5 to schema 6 and keeps the original as
 per Schedule or team stream is deleted by default (`GAEBU_ARCHIVE_LIMIT_MIB`).
 On Linux (2026-12-24, Claude Code 2.1.357) the copied mod's 32 native engine
 tests pass and `tsc -p claude/mods/gaebu` reports 0 errors. Run those mod
-tests on macOS and Windows after pulling; physical terminal fonts, theme
-contrast and focus behavior remain pending.
+tests on macOS after pulling (they passed on Windows 2026-12-26); physical
+terminal fonts, theme contrast and focus behavior remain pending.
 
 `ai/scripts/bootstrap.sh` points the global git config's includes for
 `github.com/iMUngHee` remotes (https, scp-style and ssh://) at the tracked
@@ -136,6 +136,8 @@ shared server through `/daemon` and check again; connected sessions may be inter
   - `jq` writes CRLF; `git config` reads a backslash as an escape.
   - npm runs package scripts in `cmd.exe`: no `sh` loops, call node entry
     points (`node ./node_modules/tsx/dist/cli.mjs`).
+- `/tmp` in a hook is Git Bash's mount of the user's temp directory; a native
+  program such as Node reads it as `C:\tmp`. Convert with `cygpath -m /tmp`.
 - Older deploys left copied skills; bootstrap moves them to
   `~/.claude/skill-backups/` and `~/.agents/skill-backups/`. Delete those once
   they hold nothing you need.
@@ -378,25 +380,51 @@ shared server through `/daemon` and check again; connected sessions may be inter
   `/usr/bin/node` 26.12.0) while `claude` and `codex` stay on mise's
   command-wrappers; the interactive PATH order is unchanged.
 
+### Verified on Windows 2026-12-26
+
+- Node 26.12.1, Git Bash: `node --test ai/lib/*.test.mjs` passed 454 with 30
+  skips and no failures in 157 s, inside the 300 s all Stop suites share.
+  `project-bootstrap` had never reached the gate here: Node cannot spawn
+  `/bin/bash`. Its `git grep -z`, `sha256sum`, pre-push and process-group cleanup
+  behave as on Unix; native node grandchildren of a timed-out probe die too.
+- `korean-wording` (37) passed, and the stdin call exits 1 for a hit and 0 for
+  clean text. The candidate board's script tests passed 43 with 1 skip, and its 41
+  dependency tests passed with Playwright pointed at the installed Edge.
+- The post-edit hook passed `--edition 2024` for a CRLF crate, `cargo_edition`
+  returned on a `//host/share` path, and Stop ran no `tsc` for an edited `.ts`.
+- Claude Code 2.1.356: `claude plugin test` passed 32 cases in gaebu, 46 in pm-band
+  and 54 in pager-view. Loading the gaebu mod beside a skill named `gaebu` failed
+  with `"/gaebu" refused: it is the user's /gaebu`, which those tests cannot see.
+  `tsc` on the mods was not checked: the engine had not written current types.
+- pager 0.14.0 (`f5025b3`): `go vet` and `go test ./...` passed. gaebu 0.11.0
+  (`505cfbf`): `cargo test --locked` passed on `x86_64-pc-windows-gnu`.
+- Neovim 0.13.0 has every option the config now sets, and the `tlaplus` parser
+  builds with the `zig cc` settings of `windows/profile.ps1`.
+
 ## Pending checks
 
 Checks a change still owes on a platform it was not run on. Add one when you
 cannot run something; remove it in the commit that records the result.
 
-- [ ] **Windows (Git Bash)** — run `node --test ai/lib/stop-hooks.test.mjs
-      ai/lib/inject-context-hooks.test.mjs`: the Stop gates format only files the
-      post-edit hooks recorded, matched through `pwd -P`, so check that a
-      `C:\` path from an edit tool matches git's path. Run on macOS 2026-12-22 and Linux
-      2026-12-23.
+- [ ] **macOS / Linux** — run `node --test ai/lib/*.test.mjs`: the project-bootstrap
+      cases are now five files sharing `project-bootstrap-fixture.mjs`, its process
+      cleanup case watches heartbeats instead of `pgrep`, and `sync-back.sh` keeps
+      the repo's key order. Passed on Windows 2026-12-26.
 
-- [ ] **macOS / Windows (Git Bash)** — run `node --test ai/lib/vendor.test.mjs`
-      and sync two supported REA versions with `vendor.sh sync rea@<version>`.
+- [ ] **Any machine** — open `/gaebu` in a live session after the `gaebu` skill
+      became `gaebu-rules`. A headless Windows session listed the command again;
+      the pane itself was not opened.
+
+- [ ] **macOS / Windows (Git Bash)** — on macOS run `node --test ai/lib/vendor.test.mjs`
+      (passed on Windows 2026-12-26), and on both sync two supported REA versions
+      with `vendor.sh sync rea@<version>`.
       Both MCP registrations should keep the same installed entrypoint.
 
-- [ ] **macOS / Windows (Git Bash)** — run `node --test ai/lib/stop-hooks.test.mjs`:
+- [ ] **macOS** — run `node --test ai/lib/stop-hooks.test.mjs`:
       the Stop gate pass cache keys `git hash-object --stdin-paths` and
       `command -v` output, so check that both hooks still skip an unchanged
-      tree and re-run after an edit. Verified on Linux 2026-11-28.
+      tree and re-run after an edit. Verified on Linux 2026-11-28
+      and Windows 2026-12-26.
 
 - [ ] **Linux / Windows** — install elan (Arch: the `elan` script from
       https://github.com/leanprover/elan; Windows: its `elan-init.ps1`), then open
@@ -405,20 +433,13 @@ cannot run something; remove it in the commit that records the result.
       pins `http:tla2tools`, `:TLC` in a `.tla` buffer must finish the model check.
       Only the Brewfile installs elan so far. Verified on macOS 2026-11-24.
 
-- [ ] **Windows** and **Linux** — run `node --test ai/skills/product-craft/scripts/*.test.mjs`
+- [ ] **Linux** — run `node --test ai/skills/product-craft/scripts/*.test.mjs`
       and, after `npm install --prefix ai/skills/product-craft`, `npm --prefix
       ai/skills/product-craft test`: the candidate board's path containment uses
       `path.sep` and `realpathSync`, and its static-file test creates symlinks, which
       Windows allows only with Developer Mode on. Both passed on macOS 2026-11-24 (Node
       24.22.1); Codex's workspace-write sandbox there refuses the board's listen with
       EPERM, so Codex sessions fall back to the viewer and a number.
-- [ ] **Windows** (Git Bash) — run `node --test ai/skills/korean-wording/check.test.mjs`
-      (stdin `-` read from descriptor 0, a list path with spaces, CRLF input) and the
-      korean-wording cases of `node --test ai/lib/stop-hooks.test.mjs`. Also pipe a
-      Korean line through pr-body's call, `kw=0; printf '%s' "$block" | node
-      ~/.config/ai/skills/korean-wording/check.mjs - || kw=$?`, and check `kw` is 1
-      for a hit and 0 for clean text. All passed on macOS 2026-12-03 (Node 24.22.1)
-      and on Linux the same day (Node 26.14.0).
 - [ ] **macOS** — run `node --test ai/lib/worktree.test.mjs`: `stage-plan`
       now reads `--input -` and `--input /dev/stdin` from descriptor 0 so Windows
       can stage a piped plan. The new test and the whole `ai/lib` suite passed on
@@ -427,13 +448,12 @@ cannot run something; remove it in the commit that records the result.
       call `ensure_zshenv`): the existing `~/.zshenv` managed block must be
       refreshed to source `zsh/.zshenv`, and with no mise installed
       `zsh -c 'whence -p node'` must still give fnm's or Homebrew's node.
-      Also run `node --test ai/lib/shell-env.test.mjs` (BSD awk and grep); on
-      Windows (Git Bash) its zsh cases skip and the `ensure_zshenv` ones must pass.
-      Verified on Linux 2026-11-13.
-- [ ] **macOS / Windows (Git Bash)** — run `node --test ai/lib/stop-hooks.test.mjs`
+      Also run `node --test ai/lib/shell-env.test.mjs` (BSD awk and grep).
+      Verified on Linux 2026-11-13 and, without its zsh cases, on Windows 2026-12-26.
+- [ ] **macOS** — run `node --test ai/lib/stop-hooks.test.mjs`
       for `claude Stop formats a tracked Unicode filename`: `stop-handler.sh`
       now lists changed paths with `core.quotePath=false`. Passed on Linux
-      2026-11-13.
+      2026-11-13 and Windows 2026-12-26.
 - [ ] **macOS** — run the Codex pager-name SessionStart integration
       on Codex 0.167.0 with Node 22 or later. Review the changed hook in `/hooks`,
       start/resume a session, then `/rename other` and send a prompt. Verify
@@ -456,11 +476,11 @@ cannot run something; remove it in the commit that records the result.
       exercise the new stdio fallback with the CLI daemon stopped. The current
       fallback and executable-lookup fixtures passed on Windows and Linux.
 
-- [ ] **macOS / Windows (Git Bash)** — run
+- [ ] **macOS** — run
       `node --test codex/scripts/pre-commit-sensitive-scan.test.mjs` for the
       NUL-delimited staged-path fix and the exact `UTF-16` and `UTF-32` ticket
-      exceptions. Unicode filenames run on both platforms. Windows skips
-      filenames containing quotes or newlines. All 11 cases passed on Linux.
+      exceptions. All 11 cases passed on Linux; Windows passed 9 and skips
+      filenames containing quotes or newlines (2026-12-26).
 
 - [ ] **macOS and Linux (Bash)** — on a machine without pager and gaebu, run
       `bash -c '. ~/.config/lib/agent-clis.sh && ensure_pager && ensure_gaebu'`
@@ -541,21 +561,11 @@ cannot run something; remove it in the commit that records the result.
       `staticcheck` or `gremlins` step in `windows/bootstrap.ps1`. Add one
       (as `install-rust-tools.ps1` does for Rust) or note the skill's steps that
       skip there.
-- [ ] **macOS / Windows (Git Bash)** — the hooks no longer run any type checker
+- [ ] **macOS** — the hooks no longer run any type checker
       (tsc, go vet and cargo were removed; `detect_checker` is now
       `detect_formatter`, setting only `FMT_CMD`). Run
       `node --test ai/lib/stop-hooks.test.mjs ai/lib/raw-tool-input-hooks.test.mjs`
-      (all passed on Linux 2026-11-07), and on Windows, where the `Stop runs no
-      type checker` cases skip, edit a `.ts` file under a `tsconfig.json` and
-      check that Stop runs no `tsc`.
-- [ ] **Windows (Git Bash)** — run the `rustfmt gets the edition` and `Stop
-      blocks a failing suite` cases in `ai/lib/stop-hooks.test.mjs` (passed on
-      macOS and Linux 2026-11-04). Then edit a `.rs` file in a CRLF checkout of
-      an edition-2024 crate and check the hook ran `rustfmt --edition 2024`;
-      and source `claude/hooks/lib/detect-project.sh`, run `cargo_edition` on a
-      file under a `//host/share` path with no Cargo.toml above it, and check
-      it returns instead of looping (MSYS `dirname //` is `//`, so the climb
-      ends on parent == dir; checked only by reading).
+      (all passed on Linux 2026-11-07 and Windows 2026-12-26).
 - [ ] **Windows** — run `windows/bootstrap.ps1` (or
       `windows/scripts/install-rust-tools.ps1` alone) under Windows PowerShell
       5.1 and under 7, then check `rust-analyzer --version`, `cargo nextest
@@ -570,17 +580,7 @@ cannot run something; remove it in the commit that records the result.
       run it through bootstrap.ps1 under 5.1 in particular, since 5.1 turns a
       native command's stderr into errors under Stop and the guards around
       `rustup` and the version probe were checked only by reading.
-- [ ] **Windows (Git Bash)** — run `node --test ai/lib/worktree.test.mjs
-      ai/lib/inject-context-hooks.test.mjs` for the outside-git cases:
-      `ensure-session` answers `unbound` (`not_a_git_checkout`) only when git,
-      under `LC_ALL=C`, says `not a git repository (or any … parent …)`; a
-      missing root and a linked worktree whose gitdir is gone stay failures, and
-      both prompt adapters show the plain unbound block with the guard. Passed
-      on macOS 2026-11-16 (Node 24.22.1, Apple Git 2.50.1) and on Linux
-      2026-11-17 (RHEL 9 family, Node 26.13.1, git 2.52.0, whose messages are
-      Korean under `ko_KR.UTF-8`; the whole `ai/lib` suite passed there too).
-      pm-band passes `LC_ALL=C` to `resolve-session` for the same reason; on a
-      machine whose git is translated, open a Claude session outside git and
-      check the band is hidden rather than showing an error.
-- [ ] **Windows (Git Bash)** — run `node --test ai/lib/stop-hooks.test.mjs ai/lib/project-bootstrap.test.mjs`. Check relative rule/skill links on a symlink-capable filesystem and the handwritten AGENTS.md / CLAUDE.md import layout without symlinks. The gate tests run the bundled `check.sh` and `pre-push` under `/bin/bash`; on Git Bash also confirm `git grep -z`, `sha256sum` and the pre-push hook behave as on macOS (passed there on bash 3.2.57 and on Linux RHEL 9 x86_64 with bash 5.1, 2026-11-24).
+- [ ] **Any machine whose git is translated** — open a Claude session outside git
+      and check pm-band hides its band rather than showing an error; pm-band passes
+      `LC_ALL=C` to `resolve-session` for that.
 - [ ] **Windows (Git Bash) and Omarchy** — `winget install jdx.mise` (the id exists in winget-pkgs; an install was not run), on Omarchy confirm `mise` is present without arch/packages.sh installing it, then `vendor.sh sync statechart` and run `~/.claude/skills/statechart/scripts/statechart` on a small TLA+ spec: first use installs Temurin 25 and `tla2tools.jar` through mise and TLC reports `Eclipse Adoptium 25`. Passed on macOS and on Linux RHEL 9 x86_64 2026-11-24 with mise 2026.11.13 (Temurin 25.0.5.1).
