@@ -106,6 +106,14 @@ for (const tool of ["codex", "claude"]) {
     assert.deepEqual(calls.filter((call) => call.includes("korean-wording")), ["--test ai/skills/korean-wording/check.test.mjs"]);
   });
 
+  test(`${tool} Stop selects the config-audit tests for a change under claude/mods`, () => {
+    const f = fixture(tool, "claude/mods/demo/hooks/panel.tsx");
+    const r = f.run();
+    assert.equal(r.status, 0, r.stderr);
+    const calls = readFileSync(join(f.home, "calls"), "utf8").trim().split(/\r?\n/);
+    assert.ok(calls.includes("go test -count=1 ./..."), calls.join("\n"));
+  });
+
   test(`${tool} Stop runs contract and untracked tests with a shared suite budget`, () => {
     const f = fixture(tool);
     const r = f.run();
@@ -114,7 +122,7 @@ for (const tool of ["codex", "claude"]) {
     assert.equal(calls.length, 3, "tracked instructions, an untracked ai/lib test and a changed .md each trigger a suite");
     assert.match(calls[0], /session-routing-consumers/);
     assert.match(calls[1], /untracked.test.mjs/);
-    assert.equal(calls[2], "go test ./...");
+    assert.equal(calls[2], "go test -count=1 ./...");
     const budgets = readFileSync(f.env.STOP_AUDIT_BUDGETS, "utf8").trim().split(/\r?\n/).map(Number);
     assert.ok(budgets.every((n) => n > 0 && n <= 300));
     assert.ok(budgets[1] < budgets[0], "later suites consume the remaining budget");

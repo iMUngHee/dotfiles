@@ -75,9 +75,10 @@ test("audit: rows and commands are validated", async (t) => {
   await fails("a reference to a missing banned id", auditRows([["ban-ref", "rule", "banned:gone", "r", "f"]]), /audit ban-ref: banned:gone is not a banned-patterns id/);
   await fails("an id shared with a banned pattern", auditRows(), /audit casts: the id is also a banned-patterns id/, { "scripts/check-data/banned-patterns.tsv": tsv(["casts", "LEGACY", "-", "ban", "-", "r", "f"]) });
   await fails("more than 1 MiB of output", auditRows([], ["casts", "boundary", "yes 'src/a.js:1:x' | head -c 1100000", "r", "f"]), /audit casts: the command wrote more than 1 MiB/);
-  // Heartbeats, not pgrep: Git Bash has none.
+  // Heartbeats, not pgrep: Git Bash has none. They end by themselves, so a
+  // cleanup that fails leaves nothing running.
   await t.test("a timed-out command leaves no process behind", async (t) => {
-    const beat = (file) => `while :; do echo x >>${file}; sleep 0.1; done`;
+    const beat = (file) => `for i in $(seq 100); do echo x >>${file}; sleep 0.1; done`;
     const g = gateRepo(t, { files: { [AUDIT]: auditRows([], ["casts", "boundary", `{ ${beat("child")}; } & ${beat("parent")}`, "r", "f"]) } });
     g.run(["--fast"], { CHECK_AUDIT_TIMEOUT: "1" });
     const sizes = () => ["child", "parent"].map((file) => fs.statSync(g.at(file)).size);

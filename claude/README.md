@@ -120,7 +120,7 @@ In `$HOME/.config`, both gates skip the suites when the tree state already passe
 | `ai/lib/**` | every `ai/lib/*.test.mjs` | 50s |
 | `ai/skills/pm-roadmap/**` | `npm test` (tsx) | 50s |
 | `ai/skills/pm-context/**` | `npm test` (tsx) | 1s |
-| `ai/skills/config-audit/**`, `{ai,claude,codex}/**/*.md` | `go test ./...` (includes the strict YAML parse of every tier frontmatter) | 2s |
+| `ai/skills/config-audit/**`, `claude/mods/**`, `{ai,claude,codex}/**/*.md` | `go test -count=1 ./...` (includes the strict YAML parse of every tier frontmatter and the skill names mods leave free) | 2s |
 | `claude/mods/**` | `claude plugin test` per mod | 1s |
 | `nvim/**` | `inline_review_spec.lua` (headless) | 20s |
 

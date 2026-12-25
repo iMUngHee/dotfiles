@@ -125,7 +125,7 @@ The reporter recognizes those paths in inline code and Markdown links. Other pro
 Run from the reporter directory:
 
 ```sh
-go test ./...
+go test -count=1 ./...  # reads files the test cache does not track
 go run .
 go run . --root "$(git rev-parse --show-toplevel)"
 go run . --format json
