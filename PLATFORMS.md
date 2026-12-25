@@ -415,6 +415,10 @@ cannot run something; remove it in the commit that records the result.
       became `gaebu-rules`. A headless Windows session listed the command again;
       the pane itself was not opened.
 
+- [ ] **Windows (Git Bash)** — in a project that `project-bootstrap` set up, with
+      symlinks unavailable, open Claude Code and Codex and check that both load the
+      handwritten AGENTS.md / CLAUDE.md import layout. No test covers it.
+
 - [ ] **macOS / Windows (Git Bash)** — on macOS run `node --test ai/lib/vendor.test.mjs`
       (passed on Windows 2026-12-26), and on both sync two supported REA versions
       with `vendor.sh sync rea@<version>`.

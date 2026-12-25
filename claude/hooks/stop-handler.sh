@@ -182,9 +182,12 @@ if [[ "$PROJECT_ROOT" -ef "$HOME/.config" ]] && command -v node &>/dev/null; the
     run_suite "korean-wording tests" . node --test ai/skills/korean-wording/check.test.mjs
   fi
   # Any .md under the tiers too: TestRepoFrontmatterParses is the only strict
-  # YAML parse memory, rule and agent frontmatter gets.
-  if grep -qE '^ai/skills/config-audit/|^(ai|claude|codex)/.*\.md$' <<< "$CHANGED_FILES" && command -v go &>/dev/null; then
-    run_suite "config-audit go tests" ai/skills/config-audit/scripts go test ./...
+  # YAML parse memory, rule and agent frontmatter gets. Mods, because
+  # TestSkillNamesLeaveModCommandsFree reads the commands they register.
+  # -count=1: these tests read files outside their Go module, which the test
+  # cache does not track, so a cached pass would hide a new failure.
+  if grep -qE '^ai/skills/config-audit/|^claude/mods/|^(ai|claude|codex)/.*\.md$' <<< "$CHANGED_FILES" && command -v go &>/dev/null; then
+    run_suite "config-audit go tests" ai/skills/config-audit/scripts go test -count=1 ./...
   fi
   # Mods are .ts/.tsx, so neither the instruction trigger above nor any type
   # checker below sees them: five commits in a row changed graph.tsx alone and
