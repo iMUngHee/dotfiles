@@ -19,6 +19,11 @@ after(() => {
 });
 
 const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+// The hooks' /tmp. Git Bash mounts it on the user's temp directory, while a
+// native Windows Node reads "/tmp" as C:\tmp.
+const hookTmp = process.platform === "win32"
+  ? spawnSync("bash", ["-c", "cygpath -m /tmp"], { encoding: "utf8" }).stdout.trim()
+  : "/tmp";
 
 // onlyFile: a repo-relative path to create as the only change, instead of the
 // default tracked .md edit plus an untracked ai/lib test.
@@ -28,7 +33,7 @@ function fixture(tool, onlyFile = null) {
   // keyed by session id (stop-handler.sh:26/94, stop-gate.sh:18-19), outside
   // tmpdir(), so the run's session id is registered for removal as well.
   const sid = `stop-${tool}-${home.split(/[\\/]/).at(-1)}`;
-  for (const kind of ["final-gate-", "final-gate-output-", "edited-files-", "pipeline-last-"]) tempDirs.push(join("/tmp", `${tool}-${kind}${sid}`));
+  for (const kind of ["final-gate-", "final-gate-output-", "edited-files-", "pipeline-last-"]) tempDirs.push(join(hookTmp, `${tool}-${kind}${sid}`));
   const root = join(home, ".config");
   const hookName = tool === "codex" ? "stop-gate.sh" : "stop-handler.sh";
   const hookDir = join(root, tool, "hooks");
@@ -74,7 +79,7 @@ function fixture(tool, onlyFile = null) {
   // Reports an edit through the real post-edit hook inside its debounce window,
   // so the hook records the file and leaves the formatting to Stop.
   const edited = (file) => {
-    writeFileSync(join("/tmp", `${tool}-pipeline-last-${sid}`), `${Math.floor(Date.now() / 1000)}\n`);
+    writeFileSync(join(hookTmp, `${tool}-pipeline-last-${sid}`), `${Math.floor(Date.now() / 1000)}\n`);
     const r = spawnSync("bash", [join(hookDir, "post-edit-pipeline.sh")], {
       cwd: root, env, encoding: "utf8",
       input: JSON.stringify({ session_id: sid, tool_name: "Edit", tool_input: { file_path: file } }),
@@ -85,12 +90,12 @@ function fixture(tool, onlyFile = null) {
 }
 
 for (const tool of ["codex", "claude"]) {
-  test(`${tool} Stop selects the project builder test for an asset-only edit`, () => {
+  test(`${tool} Stop selects the project-bootstrap tests for an asset-only edit`, () => {
     const f = fixture(tool, "ai/skills/project-bootstrap/assets/check.sh");
     const r = f.run();
     assert.equal(r.status, 0, r.stderr);
     const calls = readFileSync(join(f.home, "calls"), "utf8").trim().split(/\r?\n/);
-    assert.deepEqual(calls.filter((call) => call.includes("project-bootstrap.test.mjs")), ["--test ai/lib/project-bootstrap.test.mjs"]);
+    assert.deepEqual(calls.filter((call) => call.includes("project-bootstrap")), ["--test ai/lib/project-bootstrap*.test.mjs"]);
   });
 
   test(`${tool} Stop selects the korean-wording tests for a change under that skill`, () => {

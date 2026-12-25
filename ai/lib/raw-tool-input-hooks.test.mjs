@@ -8,24 +8,28 @@ import test, { after } from "node:test";
 
 const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const root = mkdtempSync(join(tmpdir(), "raw-tool-input-hooks-"));
+// The hooks' /tmp; native Windows Node reads "/tmp" as C:\tmp, not Git Bash's mount.
+const hookTmp = process.platform === "win32"
+  ? spawnSync("bash", ["-c", "cygpath -m /tmp"], { encoding: "utf8" }).stdout.trim()
+  : "/tmp";
 // Session ids this run hands the hooks as feedback-<mkdtemp> dir names.
 const feedbackIds = [];
 after(() => {
   rmSync(root, { recursive: true, force: true });
-  // The post-edit hooks keep a debounce stamp (and checker output) at fixed
+  // The post-edit hooks keep a debounce stamp and the edited-file list at fixed
   // /tmp paths keyed by session id, outside tmpdir(). Only this run's fixture
   // session ids are removed: input-regression, this run's root name and its
   // -field variants, and this run's feedback dirs — never another run's, which
   // may still be using its files, and never a real session's (a UUID).
   const rootName = root.split(/[\\/]/).at(-1);
   const ids = ["input-regression", `${rootName}(-.*)?`, ...feedbackIds];
-  const ours = new RegExp(`^(codex|claude)-pipeline-(last|check-output|typecheck-output)-(${ids.join("|")})$`);
+  const ours = new RegExp(`^(codex|claude)-(pipeline-last|edited-files)-(${ids.join("|")})$`);
   let names = [];
-  try { names = readdirSync("/tmp"); } catch {} // no /tmp to sweep (Windows)
+  try { names = readdirSync(hookTmp); } catch {}
   for (const name of names) {
     if (!ours.test(name)) continue;
     // A same-named file another user owns in sticky /tmp must not fail the run.
-    try { rmSync(join("/tmp", name), { force: true }); } catch {}
+    try { rmSync(join(hookTmp, name), { force: true }); } catch {}
   }
 });
 const run = (hook, tool, toolInput, env = process.env, runtime = "codex") => spawnSync("bash", [join(repo, runtime, "hooks", hook)], {
