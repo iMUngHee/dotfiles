@@ -183,6 +183,16 @@ test("(13) the repo's top-level key order survives a different deployed order", 
   assert.equal(synced.kept, "ui-edit");
 });
 
+test("(14) nested keys keep the repo order, with keys added in the UI after them", async () => {
+  const f = await fixture({
+    repoSettings: { permissions: noPerms, enabledPlugins: { a: true, b: { x: 1, y: 2 }, c: true } },
+    deployed: { permissions: noPerms, enabledPlugins: { ui: true, c: false, a: true, b: { y: 2, x: 1 } } },
+    record: record([]),
+  });
+  const { enabledPlugins } = await f.sync();
+  assert.equal(JSON.stringify(enabledPlugins), '{"a":true,"b":{"x":1,"y":2},"c":false,"ui":true}');
+});
+
 test("(C2) a commit and an amend through githooks/pre-commit keep an undeployed addition", async () => {
   const f = await fixture({
     repoSettings: { permissions: { allow: ["Bash(a*)"], deny: [] } },
