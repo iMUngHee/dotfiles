@@ -76,6 +76,16 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
         [(.permissions[$k] // [])[] | select(IN(($repo.permissions[$k] // [])[]))] as $kept |
         ((($repo.permissions[$k] // []) - (.permissions[$k] // [])) - ($was[$k] // [])) as $added |
         if $added == [] then $kept else ($kept + $added | unique) end;
+      # A deploy appends a key this machine did not have yet, so the deployed order
+      # differs between machines and a commit on each would reorder the file again.
+      # Keys the repo does not have come last, in deployed order.
+      def in_order_of($ref):
+        if type == "object" and ($ref | type) == "object" then
+          . as $out |
+          reduce (($ref | keys_unsorted[]), ($out | keys_unsorted[])) as $k ({};
+            if ($out | has($k)) and (has($k) | not)
+            then .[$k] = ($out[$k] | in_order_of($ref[$k])) else . end)
+        else . end;
       .[1] |
       (.env.CLAUDE_CODE_PLUGIN_DIRS | strings) |= gsub(";"; ":") |
       with_entries(select(.key | IN($repo | keys[]))) |
@@ -118,11 +128,8 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
                     | sort_by(.key)
                     | from_entries)
        else . end) |
-      # Top-level keys go back in repo order. A deploy appends a key this machine
-      # did not have yet, so the deployed order differs between machines and a
-      # commit on each would reorder the file again.
-      . as $out |
-      reduce ($repo | keys_unsorted[]) as $k ({}; if $out | has($k) then .[$k] = $out[$k] else . end)
+      # env already has its own sorted order, so only its place comes from the repo.
+      in_order_of($repo | .env = null)
     ' "$REPO_DIR/settings.json" "$CLAUDE_DIR/settings.json" "$record" \
         | tr -d '\r' > "$REPO_DIR/settings.json.tmp"
     if ! diff -q "$REPO_DIR/settings.json" "$REPO_DIR/settings.json.tmp" &>/dev/null; then
