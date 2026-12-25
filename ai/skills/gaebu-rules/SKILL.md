@@ -1,5 +1,5 @@
 ---
-name: gaebu
+name: gaebu-rules
 description: "Follow Gaebu team rules: seats, duties, holds, leases, questions, the canonical Schedule, and the gaebu command that records each. Use when a [개부] position card or Gaebu records place this session in a team, when the human asks to form, change, stop or resume one (편성안, 가절월, 속관, 부, 소임, 황문시랑, 대장군), and again after a context reset. Skip developing the gaebu program itself."
 allowed-tools: Bash, Read
 disable-model-invocation: false

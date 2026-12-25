@@ -137,7 +137,7 @@ if ($probeExit -eq 0) {
     Write-Ok "gaebu --version -> $probe"
 
     # The gaebu mod and skill this repo deploys (claude/mods/gaebu,
-    # ai/skills/gaebu) are copied from one gaebu release, and gaebu's tests
+    # ai/skills/gaebu-rules) are copied from one gaebu release, and gaebu's tests
     # hold the mod's plugin.json at the crate version: warn when this binary is
     # a different release. Same check as ensure_gaebu in lib/agent-clis.sh.
     $plugin = Join-Path (Get-ConfigRoot) 'claude\mods\gaebu\.claude-plugin\plugin.json'
@@ -145,7 +145,7 @@ if ($probeExit -eq 0) {
     try { $want = (Get-Content -Raw -LiteralPath $plugin -ErrorAction Stop | ConvertFrom-Json).version } catch { }
     $have = ($probe -split '\s+')[1]
     if ($want -and $have -and $have -ne $want) {
-        Add-Warn "gaebu $have is installed, but claude/mods/gaebu and ai/skills/gaebu are from $want - if older, re-run with -Force; if newer, copy both from gaebu $have"
+        Add-Warn "gaebu $have is installed, but claude/mods/gaebu and ai/skills/gaebu-rules are from $want - if older, re-run with -Force; if newer, pull ~/.config, and copy both from gaebu $have only if it is still behind"
     }
 } else {
     Add-Warn "gaebu installed but '--version' exited $probeExit ($probe)"
