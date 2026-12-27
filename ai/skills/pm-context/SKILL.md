@@ -188,15 +188,15 @@ Open the web GUI for full link management (Label, URL, Triggers, Summary).
 Pick the fetch tool by host and page type, in priority order:
 
 1. **Authenticated / internal hosts** → the matching MCP server, per the internal routing table already loaded in context.
-2. **SPA / client-rendered pages** → the `spa-fetch` skill, run headless — **bundled with pm-skills, but its Playwright browser needs a one-time setup** (`cd $HOME/.config/ai/skills/spa-fetch && npm install && npx playwright install`). Applies when the page body is rendered by JS so `WebFetch` returns only title/nav chrome with no field or endpoint identifiers — typical of Swagger UI (`/docs`, `/swagger`), Notion (`notion.so`), and Figma (`figma.com`) URLs.
-   - **If `spa-fetch`'s Playwright browser is set up** (the script below runs), route here up front for those known patterns, or whenever a `WebFetch` summary degrades to a bare page title:
-     ```bash
-     [ -f $HOME/.config/ai/skills/spa-fetch/spa-fetch.js ] && node $HOME/.config/ai/skills/spa-fetch/spa-fetch.js <URL>; echo "EXIT:$?"
-     ```
-     - `EXIT:0` → parse stdout through the same Path 1 / Path 2 logic as `add` step 4.
-     - `EXIT:10` (login required) / `EXIT:11` (bot wall) → the host needs an interactive browser session; do NOT drive login inside a batch add/annotate. Set Summary `(fetch 실패)`, leave Triggers empty, and tell the user to run `/spa-fetch <URL>` once to establish the session, then re-`annotate`.
-     - `EXIT:1` → treat as fetch failure.
-   - **If `spa-fetch`'s Playwright browser is not yet set up** → skip gracefully: fall back to `WebFetch` (#3); if that degrades to a bare title, set Summary `(fetch 실패)` and leave Triggers empty. (To enable richer SPA fetching, run the one-time setup above — see README.)
+2. **Client-rendered pages** → run the `browser` skill's isolated, non-interactive read. Use it for Swagger UI, Notion, Figma or a web reader result that only contains the page title and navigation. Pass the URL as one quoted argument.
+
+   ```bash
+   node "$HOME/.config/ai/skills/browser/browser.js" fetch "$url"
+   ```
+
+   - Exit 0 → check that the requested content is present before applying Path 1 / Path 2 in `add` step 4. A title, menu or loading message alone is a fetch failure.
+   - Exit 10 (sign-in) or 11 (verification) → never open a window, prompt for credentials or reuse a personal browser during a batch. Record `(fetch 실패)`, leave empty Triggers empty and continue. For a later user-requested interactive read, use `/browser` and verify the content in that tab. A subsequent batch is still isolated.
+   - Exit 1 → treat as fetch failure. If the CLI or browser is missing, try the web reader once for a public URL.
 3. **Everything else** → `WebFetch`.
 
 On fetch failure, use `(fetch 실패)` as the Summary. Never block the add/annotate flow on a single fetch failure.

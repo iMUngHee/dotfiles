@@ -287,7 +287,7 @@ Material gaps: none.
 - **Testing:** `roadmap.test.ts` checks canonical contract shape, required routes/components, inline module syntax, and removed legacy surface tokens. `server.test.ts` covers every dashboard read/write route, validation, actor states, and conflicts. pm-roadmap tests cover current-plan resolution, CLI compatibility, migration, validation, and owner CAS.
 - **Syntax command:** extract the inline module and run `node --check --input-type=module -`.
 - **Config commands:** run the pm-context and pm-roadmap test matrices, `git diff --check`, scoped reverse-reference searches, roadmap validation, and the config-audit checklist.
-- **Render command:** run Playwright from the installed `spa-fetch` dependency against a copied task fixture with every non-GET intercepted; inspect primary routes at `1440`, `800`, and `560` pixel widths plus required error, pending, conflict, clipboard, actor, form, and dialog states.
+- **Render command:** use the Playwright dev dependency in `ai/skills/product-craft` against a copied task fixture with every non-GET intercepted; inspect primary routes at `1440`, `800`, and `560` pixel widths plus required error, pending, conflict, clipboard, actor, form, and dialog states.
 - **Mirror command:** stage only authorized PM groups, apply required markdown token transforms, compare bytes, run external PM tests, then run the broad sync check read-only to prove unrelated drift remains untouched.
 
 ## Decision Log & Open Questions

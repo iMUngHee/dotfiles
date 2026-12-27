@@ -406,6 +406,37 @@ shared server through `/daemon` and check again; connected sessions may be inter
 Checks a change still owes on a platform it was not run on. Add one when you
 cannot run something; remove it in the commit that records the result.
 
+- [ ] **Windows / macOS / Linux** — check named attachments to a running
+      Whale, Chrome, Edge and standard Brave against real profiles with
+      user-approved debugging. Confirm profile locations, support for
+      DevToolsActivePort, tab ownership and reconnect behavior after restart.
+      Windows Edge 159 passed with a temporary debugging endpoint. Its
+      approval prompt on a running personal profile still needs testing.
+      Check background screenshots on a visible desktop without changing
+      the active tab. Verify session fetch cleanup and attached headless
+      captures on macOS and Linux.
+      Check Brave Origin and Safari attachment on macOS.
+- [ ] **macOS / Linux** — run `node --test --test-concurrency=1 ai/skills/browser/tests/*.test.mjs`
+      with the pinned agent-browser native binary and Chrome DevTools CLI.
+      Check Node 22.12+, executable permissions after vendor sync, and automatic
+      headless operation on Debian and Ubuntu without a display. Verify Snap
+      Chromium profile access and Brave Origin on Linux. On desktop repeat with
+      `BROWSER_TEST_HEADED=1`. Check session continuity, saved login, tab
+      isolation and live status/halt. Resume a loopback attachment and a
+      temporary browser after 15 idle minutes, then stop both sessions.
+      On macOS test default Safari and Whale
+      routing, Safari Automation permissions, snapshots and controlled inputs.
+      Check Brave Origin startup, approval reuse after an idle hour, stale
+      session rejection after restart and tab ownership across concurrent attachments on Linux.
+      Check dialog handling, multi-field input, Unicode insertion at the caret,
+      upload, click confirmation, scoped progress waits, CLI status compatibility,
+      screenshot scale, canvas gestures and native drag and drop in Chromium.
+      Verify change summaries, text offsets, parallel reads from a single
+      link list and delayed in-page navigation across supported desktops.
+      Exercise grouped navigation, partial failures and popup handling. Check
+      authorized email login only in a test account with a pre-signed-in inbox.
+      Verify Whale startup on each supported desktop.
+
 - [ ] **macOS / Linux** — run `node --test ai/lib/*.test.mjs`: the project-bootstrap
       cases are now five files sharing `project-bootstrap-fixture.mjs`, its process
       cleanup case watches heartbeats instead of `pgrep`, and `sync-back.sh` keeps

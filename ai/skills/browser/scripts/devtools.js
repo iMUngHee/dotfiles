@@ -1,0 +1,88 @@
+const { execFileSync } = require("node:child_process");
+const { existsSync } = require("node:fs");
+const { homedir } = require("node:os");
+const { join } = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { stripVTControlCharacters } = require("node:util");
+
+const vendor = process.env.AI_VENDOR_DIR || join(homedir(), ".local/share/ai-vendor");
+const cli = join(vendor, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools.js");
+
+function devtools(session, ...args) {
+  try {
+    return execFileSync(process.execPath, [cli, "--sessionId", session, ...args], {
+      env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1", CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1" },
+      encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 25000, maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch (err) {
+    // Do not expose the profile path or debugging endpoint in child errors.
+    const reason = err.code === "ETIMEDOUT" ? "timed out" : "failed";
+    const hint = args[0] === "start" ? "Check BROWSER_EXECUTABLE and the profile, or try --temporary." :
+      "Check list_pages before retrying.";
+    throw new Error(args[0] + " " + reason + ". " + hint);
+  }
+}
+
+// Use the same client as the pinned CLI. No extra browser, debug port or
+// child command line for each interaction inside a group.
+async function client(session) {
+  if (!existsSync(cli)) throw new Error("Missing Chrome DevTools CLI. Run vendor.sh sync chrome-devtools-mcp or vendor.ps1 sync chrome-devtools-mcp.");
+  const path = join(vendor, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/daemon/client.js");
+  const { sendCommand } = await import(pathToFileURL(path).href);
+  async function status() {
+    let reply;
+    try {
+      reply = await sendCommand({ method: "status" }, session, 5000);
+    } catch (error) {
+      if (error.message === "Daemon is not running.") return "";
+    }
+    // Never restart a busy daemon. The existing approval belongs to it.
+    if (!reply?.success) throw new Error("Browser status unavailable. Try again before attaching or opening.");
+    const data = JSON.parse(reply.result);
+    if (!data.pid || !data.startDate || !data.socketPath || !data.version) throw new Error("Browser status unavailable.");
+    // Existing tab records hash the pinned CLI's exact stdout, including redaction.
+    const { redactDaemonArgsForLogging } = await import(new URL("../utils/logger.js", pathToFileURL(path)));
+    const args = Array.isArray(data.args) ? redactDaemonArgsForLogging(data.args) : [];
+    return "chrome-devtools-mcp daemon is running.\n" +
+      `pid=${data.pid} socket=${data.socketPath} start-date=${data.startDate} version=${data.version}\n` +
+      "args=" + JSON.stringify(args) + "\n";
+  }
+  async function call(tool, args, { textOnly = false, timeout = 25000 } = {}) {
+    const failure = tool === "new_page" ? "new_page failed. Check the URL, connection and browser." :
+      tool + " failed. Verify the tab before retrying.";
+    let result;
+    try {
+      const reply = await sendCommand({ method: "invoke_tool", tool, args }, session, timeout);
+      if (!reply.success) throw new Error();
+      result = JSON.parse(reply.result);
+    } catch {
+      throw new Error(failure);
+    }
+    const data = result.structuredContent ?? {};
+    if (args.pageId !== undefined && tool !== "list_network_requests" &&
+        (data.dialog || data.errorMessage?.startsWith("A dialog is open ("))) {
+      const message = data.dialog ? data.dialog.type + ": " + data.dialog.message : data.errorMessage.slice("A dialog is open (".length, -2);
+      const choices = message.startsWith("prompt:") ? "accept TEXT|dismiss" : "accept|dismiss";
+      throw new Error("Open dialog " + JSON.stringify(stripVTControlCharacters(message)) +
+        ". Check the request before choosing dialog " + args.pageId + " " + choices + ".");
+    }
+    if (result.isError) {
+      if (tool === "handle_dialog") throw new Error("Could not handle dialog. Check whether it is still open.");
+      if (/Element uid .*not found/.test(data.errorMessage)) throw new Error("Element unavailable. Refresh brief on page " + args.pageId + ".");
+      if (/Could not find option/.test(data.errorMessage)) throw new Error("Option unavailable. Inspect available options with take_snapshot.");
+      throw new Error(failure);
+    }
+    if (textOnly) return result.content.filter(c => c.type === "text").map(c => c.text).join("\n") + "\n";
+    return data;
+  }
+  async function evaluate(pageId, fn, ...args) {
+    const source = "() => (" + fn.toString() + ")(..." + JSON.stringify(args) + ")";
+    const data = await call("evaluate_script", { pageId, function: source, waitForStableDom: false });
+    const match = data.message?.match(/\x60{3}json\r?\n([\s\S]*)\r?\n\x60{3}\s*$/);
+    if (!match) throw new Error("No page result. Check the tab.");
+    return JSON.parse(match[1]);
+  }
+  return { call, evaluate, status };
+}
+
+module.exports = { vendor, devtools, client };
