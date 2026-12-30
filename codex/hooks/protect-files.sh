@@ -113,28 +113,67 @@ check_generated() {
   return $rc
 }
 
+# Takes out of command text what holds a protected word but names no file, so that
+# the rest can be matched as plain text. A file name in a shell command ends at a
+# space, a quote or an operator, and one in code stands in quotes. List a form only
+# when it can be neither. They are matched case-sensitively, unlike the patterns.
+# The same in claude/hooks and codex/hooks; raw-tool-input-hooks.test.mjs checks it.
+IFS= read -r -d '' NOT_FILES <<'SED' || true
+# An environment object: `process.env.HOME`, but not `config/process.env`. The
+# backslashes are those of a search pattern.
+s/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this)\\{0,2}\.env|cmd\.Env)/\1_/g
+# A spread or a method: `{ ...env, A: 1 }`, `.env("A", "1")`, `\.env\(`.
+s/(^|[[{(,[:space:]])\.\.\.env([^[:alnum:]_./-]|$)/\1_\2/g
+s/\.env(\(["']|\\\()/_\1/g
+# The program of jq, which is its first argument. -f would name a file, and so
+# would the word after a jq that is an argument itself: `grep jq .env`.
+s/(^|[;&|(`]|(^|[[:space:];])(if|while|until|then|do|else|!|\{)[[:space:]])([[:space:]]*)jq(( +(-[rcensRSjaCM]+|--(raw-output|raw-input|compact-output|exit-status|null-input|slurp|sort-keys|join-output)|--arg(json)? +[A-Za-z_][A-Za-z0-9_]* +("[^"]*"|[^ "']+)))*) +('[^']*'|"[^"`$\\]*"|\.[A-Za-z_][A-Za-z0-9_.]*)/\1\4jq\5 _/g
+# A field: `[.key,` `| .key` `[].key` in jq, then `row.key.trim()`, `a.key == b.key`,
+# `f(row.key)`, `${row.key}`, `rows[row.key]`, `{ a: row.key, b }`. A comma needs
+# more around it: bash expands `server{.crt,.key}`, and PowerShell lists files as
+# `server.key, server.crt`.
+s/(\[\]|[[(|] *|[:,] +)\.key/\1_/g
+s/,\.key\]/,_]/g
+s/\.key\.[A-Za-z_][A-Za-z0-9_]*\(/_(/g
+s/\.key( +[!=]==? )/_\1/g
+s/([!=]==? +)([A-Za-z_][A-Za-z0-9_]*\.)+key([^[:alnum:]_./-]|$)/\1_\3/g
+s/([[:alnum:]_])\(&?([A-Za-z_][A-Za-z0-9_]*\.)+[kK]ey([),])/\1(_\3/g
+s/\$\{([A-Za-z_][A-Za-z0-9_]*\.)+key\}/_/g
+s/([A-Za-z0-9_])\.(env|key)\]/\1_]/g
+s/([[(] *|: | = )([A-Za-z_][A-Za-z0-9_]*\.)+(env|key)(,[[:space:]]|,$)/\1_\4/g
+# A label: `echo "--- secrets"`, unless it is piped, redirected or substituted.
+:label
+s@(^|[;&|])([[:space:]]*)echo( +("([^"`$\\./]|\$[?A-Za-z_])*"|'[^'./]*'|[A-Za-z0-9_=:,+*#-]+(\$[?A-Za-z_]?)?))+[[:space:]]*(;|&&|\|\||$)@\1\2_\7@
+t label
+# A web address, and an option of actions/checkout.
+:address
+s#(https?://[^][:space:]"'`$<>(){}|;&\\]*)(secrets|credentials|-secret)#\1_#
+t address
+s/persist-credentials:/_:/g
+SED
+
+# Say which text was refused: in a long command the pattern alone does not show it.
+refuse_command() { # <pattern> <regex>, reads scan of check_command
+  local near
+  near=$(printf '%s\n' "$scan" | grep -oiE -- ".{0,30}$2.{0,20}" | head -n 1) || true
+  echo "[codex protect-files] Blocked: command references sensitive pattern '$1'${near:+ in: $near}" >&2
+}
+
 check_command() {
   local cmd="$1"
   [[ -z "$cmd" ]] && return 1
 
-  # Two code forms name no file: an environment object (`process.env.HOME`, but
-  # not `config/process.env`) and a jq field inside an expression (`[.key,`,
-  # `| .key`, `[].key`). Matched case-sensitively, unlike the patterns below.
-  # If sed fails, the unfiltered text is checked. Kept in step with claude/hooks.
+  # If sed fails, the unfiltered text is checked.
   local scan
-  if ! scan=$(printf '%s\n' "$cmd" | LC_ALL=C sed -E \
-    -e 's/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this)\.env|cmd\.Env)/\1_/g' \
-    -e 's/(\[\]|[[({|,] *)\.key/\1_/g'); then
-    scan=$cmd
-  fi
+  scan=$(printf '%s\n' "$cmd" | LC_ALL=C sed -E "$NOT_FILES") || scan=$cmd
 
   # Match Claude's extension boundary rule: os.environ and Object.keys() are
-  # code identifiers, not sensitive filenames. An exact .key property remains
-  # conservatively blocked because its boundary also looks like a file's.
+  # code identifiers, not sensitive filenames. A .key property that NOT_FILES
+  # does not list stays blocked, because its boundary also looks like a file's.
   for p in "${ext_patterns[@]}"; do
     local re='\'"$p"'([^[:alnum:]_]|$)'
     if [[ "$scan" =~ $re ]]; then
-      echo "[codex protect-files] Blocked: command references sensitive pattern '$p'." >&2
+      refuse_command "$p" "$re"
       return 0
     fi
   done
@@ -147,7 +186,7 @@ check_command() {
 
   for p in "${all_patterns[@]}"; do
     if [[ "$scan" == *"$p"* ]]; then
-      echo "[codex protect-files] Blocked: command references sensitive pattern '$p'." >&2
+      refuse_command "$p" "${p//./\\.}"
       return 0
     fi
   done
