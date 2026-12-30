@@ -41,7 +41,8 @@ For routine work, say so and just close.
 A request to finish covers recording results and closing verified, landed work. Use existing authority
 to commit, merge and publish. Honor holds and checks. Dropping a plan requires explicit permission.
 
-File follow-ups and durable decisions directly unless 대협 asked to choose. Then show the requested list first.
+File follow-ups and durable decisions directly unless 대협 asked to choose. Then show the list
+and wait for the choice before applying it.
 Otherwise ask only about choices that change the result. Ask once, numbering options with their destination
 and effect. Apply the selection and keep unresolved choices out of the close.
 
