@@ -440,6 +440,8 @@ register_checks() {
   ];
   const wt = path.join(path.dirname(g.root), `${path.basename(g.root)}-wt`);
   t.after(() => fs.rmSync(wt, { recursive: true, force: true }));
+  // The push from this worktree runs the marker check there too.
+  t.after(() => fs.rmSync(`${marker}-wt`, { force: true }));
   g.git("worktree", "add", "-q", wt, "-b", "wtb");
   const before = state();
   r = push(wt, "wtb");
