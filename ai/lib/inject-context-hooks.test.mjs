@@ -339,22 +339,6 @@ test("claude prompt guard fails closed when it cannot read the prompt", async ()
   assert.equal(guard.onFailure, "block", "a timeout or crash must not let the prompt through");
 });
 
-test("claude instruction log records the documented InstructionsLoaded fields", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "log-instructions-"));
-  try {
-    const source = await readFile(join(repo, "claude", "hooks", "log-instructions.sh"), "utf8");
-    const enabled = source.replace("ENABLED=false", "ENABLED=true").replace(/^LOG_FILE=.*$/m, "LOG_FILE=loaded.log");
-    const result = spawnSync("bash", ["-c", enabled], {
-      cwd: dir, encoding: "utf8",
-      input: JSON.stringify({ file_path: "/x/CLAUDE.md", load_reason: "include", parent_file_path: "/x/ROOT.md" }),
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(await readFile(join(dir, "loaded.log"), "utf8"), /\/x\/CLAUDE\.md \(include from \/x\/ROOT\.md\)/);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 test("no retired token-saving integration survives in the deployed contract", async () => {
   for (const rel of [
     "claude/settings.json",
