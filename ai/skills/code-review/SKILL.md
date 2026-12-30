@@ -18,17 +18,19 @@ Base branch: $ARGUMENTS (if empty, infer from branch naming or ask)
 
 Review inline by default, at any commit count. Dispatch only when the branch has more than ~1200 changed lines (insertions plus deletions in `git diff --shortstat <base>...HEAD`): a subagent starts from zero and its return has to be validated below, so it costs more than an inline review of a smaller branch.
 
-- **Claude Code**: `Agent(subagent_type: "reviewer", description: "<short>", prompt: "Base branch: <base>. Focus: <optional>. Branch: <current>. Unique commit/surface inventory: <...>. Requirement/convention source inventory: <...>.")`
+- **Claude Code**: `Agent(subagent_type: "reviewer", description: "<short>", prompt: "Base branch: <base>. Focus: <optional>. Branch: <current>. Unique commit/surface inventory: <...>. Requirement/convention source inventory: <...>. Past lesson inventory: <...>.")`
 - **Codex CLI**: `codex exec` with the same focused prompt and provenance packet. The `spawn_agent` tool is explicit-request-only (not for auto-dispatch), so use a `codex exec` subprocess instead.
 
 The parent completes Steps 1–2 before dispatch. Do NOT re-run delegated per-commit analysis, synthesize missing preflight content, or retry an invalid return into success. Before surfacing it, mechanically validate:
 
 1. Unique-commit inventory appears before Context Preflight, which appears before findings.
-2. `Requirements`, `Conventions`, `Impact`, `Tests`, and `Unknowns` are all present and non-empty or explicitly `none`.
+2. `Requirements`, `Conventions`, `Impact`, `Tests`, `Unknowns` and `Past lessons` are all present and non-empty or explicitly `none`.
 3. Every Impact/Tests `[seed:...]` SHA/path/symbol-or-`@file` exists in the dispatched unique-commit inventory; a sync-merged seed is invalid.
 4. Every returned requirement, convention, Unknown, and finding-context source ID exists in the dispatched inventories; all available requirements and conventions are covered; all unavailable/conflicting requirements appear under Unknowns. `Requirements: none` or `Conventions: none` is valid only when its inventory is empty.
 5. Every finding whose `[context:<source-id>]` is unavailable/conflicting is `[status:Unverified]`.
 6. Every finding's `[commit:<sha>]` exists in the dispatched unique-commit inventory.
+7. The `Past lessons` line has every dispatched `[lesson:<id> state:<state>]` with the same ID and state, and no other. It is `none` only when no lesson was dispatched, and `absent` only when the inventory is `absent`.
+8. No finding restates a point the inventory lists as rejected.
 
 A valid return reports `Review status: COMPLETE`. An invalid return reports `Review status: INCOMPLETE`, includes a fenced validator result naming every failed check, and keeps delegated findings reference-only with context-dependent claims unverified.
 
@@ -61,9 +63,13 @@ Requirement source inventory
 
 Convention source inventory
 - <source-id>: locator=<repository path> content=<compact relevant convention excerpt>
+
+Past lesson inventory
+- L<n>: state=<adopted|candidate> type=<correctness|convention|preference> lesson=<title, when it applies, what to check>
+- rejected: <a point argued down before>
 ```
 
-Read available user scope, PR/Jira requirements, active-plan criteria, repository-local AGENTS/rules, and relevant project patterns. Add no network authority; record unavailable remote context instead. If `.agents/review-lessons.md` exists in the main checkout (`$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")` — the repository root itself unless the review runs in a worktree), read it as past review evidence, NOT as convention: its `Adopted` entries rank below every written project rule and never override one, `Candidates` are context only, and `Rejected points` must not be re-raised as findings. Its absence is recorded as absent — never a reason to collect, which is `/review-lessons`, the only network-touching step in that loop. Use code-graph support when available, falling back to repository search and language-native tools. Keep discovery relevant to the unique changed surfaces rather than auditing the whole repository.
+Read available user scope, PR/Jira requirements, active-plan criteria, repository-local AGENTS/rules, and relevant project patterns. Add no network authority; record unavailable remote context instead. If `.agents/review-lessons.md` exists in the main checkout (`$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")` — the repository root itself unless the review runs in a worktree), read it as past review evidence, NOT as convention: its `Adopted` entries rank below every written project rule and never override one, `Candidates` are context only, and `Rejected points` must not be re-raised as findings. The file names its entries by title, so number the ones that apply to the changed surfaces `L1`, `L2`, … for this review only. When the file does not exist, the inventory is the word `absent` — never a reason to collect, which is `/review-lessons`, the only network-touching step in that loop. Use code-graph support when available, falling back to repository search and language-native tools. Keep discovery relevant to the unique changed surfaces rather than auditing the whole repository.
 
 Present the result before findings:
 
@@ -74,7 +80,7 @@ Context Preflight
 - Impact: [seed:<unique-sha>:<changed-path>:<changed-symbol|@file>] <impacted target>, or none
 - Tests: [seed:<unique-sha>:<changed-path>:<changed-symbol|@file>] <test path or observable>, or none
 - Unknowns: [source:<source-id> status:unavailable|conflict] <detail>, or none
-- Past lessons: [lesson:<id> state:adopted|candidate type:correctness|convention|preference] <point>, or none
+- Past lessons: [lesson:<id> state:adopted|candidate type:correctness|convention|preference] <point>, or none, or absent
 ```
 
 Use canonical `@file` for config, documentation, assets, deletions, or any file-level change without a language symbol. Impacted targets and related tests may be outside the diff, but every seed must be in the unique-commit inventory. Never seed discovery from a branch-wide diff or sync-merged surface. Surface conflicting requirements without resolving them silently.
