@@ -109,54 +109,49 @@ trap 'rm -f "$TEMPLATE_EXPANDED" "$CFG_TMP"' EXIT
 sed "s|tmux-__UID__|tmux-$(id -u)|g" "$TEMPLATE" > "$TEMPLATE_EXPANDED"
 TEMPLATE="$TEMPLATE_EXPANDED"
 
-# pager is an external binary the platform bootstraps build, and a build can be
-# skipped (no Go toolchain), so declaring [mcp_servers.pager] unconditionally
-# makes every Codex session on such a machine try to spawn a missing command. Mirror the Claude surface,
-# which registers it only when the binary is present. Stripping the template
-# alone is not enough — the deep merge keeps target-only keys, so an entry a
-# previous deploy wrote would survive; DEL_KEYS removes it from the result too.
+# Both managed MCP servers use stdio. A URL entry belongs to a different
+# transport and must survive until its owner explicitly resolves the conflict.
+check_mcp_transport() {
+    yq -e -p toml '
+        [.mcp_servers.pager, .mcp_servers.gaebu] |
+        map(has("url") or has("http_headers") or has("env_http_headers") or has("bearer_token_env_var")) |
+        any | not
+    ' "$1" >/dev/null || {
+        echo "ERROR: invalid TOML or conflicting pager/gaebu transport. Rename the HTTP server or remove its HTTP settings before deploying stdio." >&2
+        exit 1
+    }
+}
+
 # Codex 0.163 ignores experimental_network. Remove previously deployed copies too:
 # omitting it from the template alone leaves it in the deep-merged user config.
 DEL_KEYS='.experimental_network, .UserPromptSubmit, .PreToolUse, .PostToolUse, .PreCompact, .SessionStart, .Stop, .PermissionRequest'
-if ! command -v pager &>/dev/null; then
-    if command -v yq &>/dev/null; then
-        yq -i -p toml -o toml 'del(.mcp_servers.pager)' "$TEMPLATE_EXPANDED"
-        DEL_KEYS="$DEL_KEYS, .mcp_servers.pager"
-        echo "Skipped [mcp_servers.pager] (pager not installed)"
-    else
-        echo "warn: pager absent and yq missing — [mcp_servers.pager] left declared" >&2
+for server in pager gaebu; do
+    if ! command -v "$server" &>/dev/null; then
+        if command -v yq &>/dev/null; then
+            yq -i -p toml -o toml "del(.mcp_servers.$server)" "$TEMPLATE"
+            DEL_KEYS="$DEL_KEYS, .mcp_servers.$server"
+            echo "Skipped [mcp_servers.$server] ($server not installed)"
+        else
+            echo "warn: $server absent and yq missing — [mcp_servers.$server] left declared" >&2
+        fi
     fi
-fi
-# gaebu is likewise optional (github.com/iMUngHee/gaebu): same treatment.
-if ! command -v gaebu &>/dev/null; then
-    if command -v yq &>/dev/null; then
-        yq -i -p toml -o toml 'del(.mcp_servers.gaebu)' "$TEMPLATE_EXPANDED"
-        DEL_KEYS="$DEL_KEYS, .mcp_servers.gaebu"
-        echo "Skipped [mcp_servers.gaebu] (gaebu not installed)"
-    else
-        echo "warn: gaebu absent and yq missing — [mcp_servers.gaebu] left declared" >&2
-    fi
-fi
+done
 
-if [ ! -f "$TARGET_CFG" ]; then
-    cat "$TEMPLATE" > "$CFG_TMP"
-    mv "$CFG_TMP" "$TARGET_CFG"
-    echo "Wrote ~/.codex/config.toml from template (first deploy)"
-else
+if [ -f "$TARGET_CFG" ]; then
     if ! command -v yq &>/dev/null; then
-        echo "ERROR: yq required for config.toml deep merge (brew install yq)"
+        echo "ERROR: yq required for config.toml deep merge (brew install yq)" >&2
         exit 1
     fi
-    if yq eval-all -p toml -o toml \
+    check_mcp_transport "$TARGET_CFG"
+    yq eval-all -p toml -o toml \
         "select(fileIndex == 0) * select(fileIndex == 1) | del($DEL_KEYS)" \
-        "$TARGET_CFG" "$TEMPLATE" > "$CFG_TMP"; then
-        mv "$CFG_TMP" "$TARGET_CFG"
-    else
-        echo "ERROR: failed to merge config.toml with template" >&2
-        exit 1
-    fi
-    echo "Merged config.toml (template keys enforced; user keys preserved)"
+        "$TARGET_CFG" "$TEMPLATE" > "$CFG_TMP"
+else
+    cat "$TEMPLATE" > "$CFG_TMP"
 fi
+if command -v yq &>/dev/null; then check_mcp_transport "$CFG_TMP"; fi
+mv "$CFG_TMP" "$TARGET_CFG"
+echo "Deployed config.toml (template keys enforced; user keys preserved)"
 
 # ── 5. Skills overlay → ~/.agents/skills/ ──
 # Prune only retired repo-owned names. Removing live links before recreating

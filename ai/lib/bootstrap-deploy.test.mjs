@@ -282,3 +282,34 @@ test("Codex keeps existing instructions on missing manifest sources", async () =
   assert.equal(await readFile(join(f.home, ".codex/AGENTS.md"), "utf8"), "prior");
   assert.deepEqual((await readdir(join(f.home, ".codex"))).sort(), ["AGENTS.md", "config.toml"]);
 });
+
+for (const binary of ["pager", "gaebu"]) {
+  test(`Codex manages ${binary} by availability without replacing a URL transport`, async () => {
+    const f = await fixture("codex");
+    const file = join(f.home, ".codex/config.toml");
+    const mock = `
+      command() {
+        if [ "$1" = -v ]; then
+          case "$2" in
+            ${binary}) return 0 ;;
+            pager|gaebu) return 1 ;;
+          esac
+        fi
+        builtin command "$@"
+      }
+      export -f command
+    `;
+    await writeFile(file, '[mcp_servers.pager]\ncommand = "pager"\n[mcp_servers.gaebu]\ncommand = "gaebu"\n');
+    f.run(mock);
+    const other = binary === "pager" ? "gaebu" : "pager";
+    const merged = await readFile(file, "utf8");
+    assert.ok(merged.includes("[mcp_servers." + binary + "]"));
+    assert.ok(!merged.includes("[mcp_servers." + other + "]"));
+    const prior = `[mcp_servers.${binary}]\nurl = "https://fixture.invalid"\n`;
+    await writeFile(file, prior);
+    const failure = f.invoke(mock);
+    assert.notEqual(failure.status, 0);
+    assert.match(failure.stderr, /transport/);
+    assert.equal(await readFile(file, "utf8"), prior);
+  });
+}
