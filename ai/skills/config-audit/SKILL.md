@@ -23,6 +23,7 @@ ai/lib/verify-no-residual-tokens.sh               # tokens left in AGENTS.md, un
 
 Report what they print under the matching check below; the rest is read by hand.
 `references/skill-authoring.md` defines what the first command measures.
+`references/code-quality-eval.md` is for changing the wording of `ai/rules/code-quality.md`, not for an audit.
 
 ## Checks (tool-agnostic)
 
