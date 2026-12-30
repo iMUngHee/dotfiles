@@ -146,7 +146,7 @@ test("PM skill contracts forward pre-prompt session metadata for persist and sel
     assert.match(source, /PM_SESSION_TOOL/);
     assert.match(source, /PM_SESSION_ID/);
   }
-  assert.match(design, /PM_SESSION_TOOL[^\n]*PM_SESSION_ID[^\n]*pm"? persist/);
-  assert.match(roadmap, /PM_SESSION_TOOL[^\n]*PM_SESSION_ID[^\n]*pm"? select/);
+  assert.match(design, /PM_SESSION_TOOL[^\n]*PM_SESSION_ID[^\n]*"\$pm" persist/);
+  assert.match(roadmap, /PM_SESSION_TOOL[^\n]*PM_SESSION_ID[^\n]*"\$pm" select/);
   assert.match(roadmap, /session_binding: unbound \(<typed reason>\); do not retry (?:persist|select)/);
 });
