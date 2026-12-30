@@ -27,8 +27,11 @@ combined_pattern+='|sk-[0-9a-zA-Z]{20,}'
 combined_pattern+='|(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}'
 combined_pattern+='|((password|passwd|secret|api_key|apikey|access_token)[[:space:]]*[:=][[:space:]]*['"'"'""]?[A-Za-z0-9/+=_-]{16,})'
 
-if printf '%s' "$prompt" | grep -qE "$combined_pattern"; then
-  match=$(printf '%s' "$prompt" | grep -oE "$combined_pattern" | head -1)
+# Not a pipe: grep -q stops at the first match, and on a long prompt the writer
+# then dies of SIGPIPE, which pipefail turns into "no match".
+if grep -qE "$combined_pattern" <<< "$prompt"; then
+  match=$(grep -m 1 -oE "$combined_pattern" <<< "$prompt")
+  match="${match%%$'\n'*}"
   if [[ "$match" == ?sk-* ]]; then match="${match:1}"; fi
   masked="${match:0:8}..."
   echo "[codex prompt-guard] Blocked: detected potential secret (${masked})." >&2

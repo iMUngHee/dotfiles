@@ -307,6 +307,8 @@ for (const [tool, blocks] of Object.entries(guardBlocks)) {
     for (const text of [key(""), key("ant-api03"), key("proj"), `KEY=${key("proj")}`, `"${key("ant-api03")}"`, `first\n${key("ant-api03")}`]) {
       assert.equal(blocks(`use ${text} here`), true, `${text.slice(0, 14)}...`);
     }
+    // Enough text after the key that a grep which stops at the first match leaves its writer behind.
+    assert.equal(blocks(`${key("proj")}\n${`${"x".repeat(80)}\n`.repeat(15000)}`), true, "a key at the top of a long prompt");
     for (const text of ["open task-management-dashboard-redesign-v2", "the risk-assessment-for-the-next-quarter", "sk-learn is a library"]) {
       assert.equal(blocks(text), false, text);
     }
