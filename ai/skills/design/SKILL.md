@@ -10,13 +10,9 @@ Design and plan implementation for the given task.
 
 Task: $ARGUMENTS (if empty, ask the user)
 
-## Modes
-
-`$ARGUMENTS` selects the mode. When the **sole** argument is exactly one of these reserved tokens, run that mode instead of the normal plan flow:
-
-- **`handoff`** → package the in-flight plan's mid-execution state into a paste-ready kickoff prompt for a fresh session/agent, then copy it to the clipboard. Read-only — writes nothing. See **Handoff mode** below.
-- **`continue`** → resume the plan bound to THIS session, find the first unchecked step, and pick up implementation from there. See **Continue mode** below.
-- **anything else (or empty)** → a task description; run the normal plan flow (Steps 1-7). A task whose description merely *contains* `handoff`/`continue` among other words is NOT a mode — only the bare single token dispatches.
+When the argument is exactly `handoff` or `continue`, read `references/resume.md` and follow it
+instead of the steps below. Any other argument, also one that contains these words, is a task
+description.
 
 ## System — role in the pm-* loop
 
@@ -254,36 +250,6 @@ Report the archiver's output (moved / skipped). Add `--dry-run` to preview witho
 - `base_branch`, `base_commit`, `branch`, and `worktree` are required execution fields
   on every new draft/active plan. Surgical lifecycle updates must preserve them.
 - Inline `#` comments in frontmatter are NOT used (natural-language triggers replace them).
-
-## Handoff mode (`/design handoff`)
-
-Package the current session-bound plan so a fresh session or another agent can resume it with full context. **Writes nothing** — the canonical plan and its execution mapping remain the durable source of truth; the ephemeral binding is intentionally recreated by explicit select in the receiving session. This is the mid-execution counterpart to `pm next` (which kicks off a *backlog item* before implementation); handoff kicks off an *in-flight plan* mid-implementation, and Continue mode is its consumer.
-
-1. Run read-only `resolve-session` with the exact injected tool/id. Unbound,
-   missing, or terminal → report no in-flight plan and stop. A routing error is reported
-   verbatim. Use the returned `execution_root` for all subsequent reads.
-2. Branch on the plan's frontmatter `status`:
-   - **`done` / `dropped`** (stale pointer) → report "not an in-flight plan (already terminal)" and stop; do not hand off.
-   - **`draft`** (unapproved) → hand off, but put "⚠ this plan is still `draft` (unapproved) — reply `승인` in the fresh session before implementing" at the top of the prompt.
-   - **`active`** → normal handoff.
-   - **any other / unknown status** → report "invalid plan status" and stop (the lifecycle only creates draft/active/done/dropped; this is a guard).
-3. Extract from the plan: `id` / `title` / `status`, Goal, Verifiable Success Criteria, Risks, and the `## Implementation Steps` split into **done (`- [x]`)** and **remaining (`- [ ]`)**. If zero steps remain, put "all steps complete — run `/verify` then `/retro` in the fresh session" in the prompt instead of a resume pointer.
-4. For a pm-loop plan (`pm_loop: true`), pull the owning task's memory via `"$pm" get <id>` (id == plan slug). **On `"$pm" get` failure / item-not-found (linkage drift)** → note that fact and continue with a plan-only handoff (do not stop). Skip this step for a standalone (`pm_loop: false`) plan.
-5. Emit a paste-ready kickoff prompt containing the mapping and rooted resume commands:
-   `codex -C <execution_root>` and `cd <execution_root> && claude`, plus `/design continue`.
-6. Copy the prompt to the clipboard (`pbcopy`; `wl-copy`/`xclip` on Linux), then tell the user to paste it into the fresh session and stop. **If clipboard access fails, do NOT claim it was copied** — print the prompt inline (fenced) and tell the user to copy it manually.
-
-## Continue mode (`/design continue`)
-
-Resume the in-flight plan in THIS session.
-
-1. Run `resolve-session` with the exact injected tool/id; re-anchor the session to its
-   `execution_root`. Unbound/missing or a routing error stops with the exact remediation.
-   Never consult main launcher state or continue from main.
-2. Branch on frontmatter `status`: `draft` → unapproved, so request `승인` (a draft plan is not implementable per the Rules) and stop / `done` · `dropped` (stale pointer) → report and stop / any other · unknown → report "invalid plan status" and stop.
-3. `active`:
-   - **Unchecked `- [ ]` steps remain** → summarize the done steps, locate the first unchecked step, and resume implementation from there (honor the existing Rules: check each step off with `pm plan-step check` as it lands; implement only against the active plan).
-   - **No unchecked steps remain** (all `- [x]`) → implementation is complete. Do NOT create new work or re-run steps. Route the user to `/verify` then `/retro` to close it, and stop (the `done` transition is /retro-exclusive per the Rules).
 
 ## Status Update Triggers (post-creation)
 
