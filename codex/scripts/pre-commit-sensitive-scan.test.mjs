@@ -80,6 +80,41 @@ test("ticket identifiers in staged filenames remain warnings", async (t) => {
   assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
 });
 
+// Commits the first content, then stages the second over it.
+async function change(t, before, after, filename = "notes.md") {
+  const f = await fixture(t, before, filename);
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"], { cwd: f.root });
+  await writeFile(join(f.root, filename), after);
+  execFileSync("git", ["add", "--", filename], { cwd: f.root });
+  return f;
+}
+
+test("a ticket on a line the commit leaves alone passes", async (t) => {
+  const f = await change(t, `${ticket}\nold\n`, `${ticket}\nnew\n`, `${ticket}.md`);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("removing a ticket passes", async (t) => {
+  const result = (await change(t, `${ticket}\nkept\n`, "kept\n")).run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+for (const line of [ticket, `++ ${ticket}`, `@@ ${ticket}`]) {
+  test(`a ticket on an added line of a tracked file warns: ${line.slice(0, 2)}`, async (t) => {
+    const result = (await change(t, "old\n", `old\n${line}\n`)).run();
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
+  });
+}
+
+test("a token on a line the commit leaves alone still fails", async (t) => {
+  const token = "AKIA" + "A".repeat(16);
+  const result = (await change(t, `${token}\nold\n`, `${token}\nnew\n`)).run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /token-like secret/);
+});
+
 test("ordinary hyphenated names containing sk pass", async (t) => {
   const result = (await fixture(t, "task-" + "management-dashboard-v2")).run();
   assert.equal(result.status, 0, result.stdout + result.stderr);

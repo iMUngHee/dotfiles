@@ -140,7 +140,7 @@ Repo-local artifacts use `.agents/plans`, `.agents/state`, and `.agents/tasks/` 
 
 `codex/DEVGUARD.md` is appended to generated `~/.codex/AGENTS.md` after shared `ai/` content. Use it for Codex-specific invocation paths only; shared policy stays in `ai/`.
 
-Before each `git commit` in 대협-owned repos, run `~/.config/codex/scripts/pre-commit-sensitive-scan.sh`. It checks staged paths and the complete staged text of each file, lines that were there before included. A Git read failure stops the scan. Surface any `FAIL` or `WARN` before committing.
+Before each `git commit` in 대협-owned repos, run `~/.config/codex/scripts/pre-commit-sensitive-scan.sh`. It checks staged paths and the complete staged text of each file, lines that were there before included. Only the ticket warning is limited to added lines and new paths. A Git read failure stops the scan. Surface any `FAIL` or `WARN` before committing.
 
 The names `SHA-256`, `UTF-16` and `UTF-32` are excluded from ticket warnings
 before the first match is selected. Actual ticket identifiers later in the same

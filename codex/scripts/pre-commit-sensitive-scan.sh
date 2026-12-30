@@ -85,6 +85,12 @@ scan_text() {
 
   match=$(printf '%s\n' "$text" | grep -Eo -- '-----BEGIN (RSA |DSA |EC |OPENSSH |PGP )?PRIVATE KEY-----' | head -1 || true)
   [[ -z "$match" ]] || report_fail "$file" "private key block" "$match"
+}
+
+scan_tickets() {
+  local file="$1"
+  local text="$2"
+  local match
 
   # Filter exact algorithm and encoding names before selecting a ticket.
   match=$(printf '%s\n' "$text" | grep -Eo '\b[A-Z][A-Z0-9]+-[0-9]{2,}\b' | grep -Exv 'SHA-256|UTF-(16|32)' | head -1 || true)
@@ -93,10 +99,13 @@ scan_text() {
 
 count=0
 while IFS= read -r -d '' header; do
-  IFS=' ' read -r _ mode _ blob _ <<<"$header"
+  IFS=' ' read -r old_mode mode old_blob blob status <<<"$header"
+  old_mode=${old_mode#:}
   IFS= read -r -d '' file
   count=$((count + 1))
   scan_text "$file" "$file"
+  # A ticket that was already committed is not this commit's to report.
+  [[ "$status" != A ]] || scan_tickets "$file" "$file"
   [[ "$mode" != 160000 ]] || continue # A gitlink points to a commit in another repository.
 
   # grep -q can close a pipe early and make a successful git show fail with SIGPIPE.
@@ -107,6 +116,14 @@ while IFS= read -r -d '' header; do
   if LC_ALL=C grep -Iq . "$tmp/blob"; then
     content=$(cat "$tmp/blob")
     scan_text "$file" "$content"
+    if [[ "$status" != A && "$old_mode" != 160000 ]]; then
+      if ! git diff --no-ext-diff --no-textconv --no-color -U0 "$old_blob" "$blob" >"$tmp/diff"; then
+        echo "FAIL SensitiveInfo: git diff could not compare $file"
+        exit 1
+      fi
+      content=$(LC_ALL=C sed -n '/^@@/,$ s/^+//p' "$tmp/diff")
+    fi
+    scan_tickets "$file" "$content"
   elif [[ $? -ne 1 ]]; then
     echo "FAIL SensitiveInfo: could not check the file type of $file"
     exit 1
