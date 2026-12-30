@@ -149,7 +149,7 @@ Machine-only entries — internal hosts, MCP servers carrying local patches — 
 
 `motion-design` is text only and gives `video` its craft: staging, easing, choreography. Upstream has no release tags, so it is pinned to a commit. It suggests connecting LottieFiles' hosted Creator MCP when someone asks for a file; `video` exports on this machine instead.
 
-`statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. On macOS mise only pins toolchains: it is not activated in the shell, and fnm owns node.
+`statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. It also draws a Lean 4 proof, for Lean `v4.34.1` only, and installs that release when none is present; elaborating a proof runs the package's own code. On macOS mise only pins toolchains: it is not activated in the shell, and fnm owns node.
 
 `bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and the diagram router falls back to Mermaid. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 
@@ -177,8 +177,8 @@ codex mcp remove rea
 
 Use a supported Ghidra release, a full JDK 21 or newer and the JADX MCP JAR
 from REA's Android guide. Check each path with `rea config --get NAME`.
-Review old `*.rea.backup*` files privately. They can contain entire client
-configurations with tokens.
+Old `*.rea.backup*` files next to `~/.claude.json` and `~/.codex/config.toml`
+are full copies with tokens, and some are readable by every user. Delete them.
 
 Start a new session for the change to take effect. Use `rea --help` for
 one-shot commands. When a task needs a persistent MCP connection, start just
@@ -201,3 +201,10 @@ delete it and sync again. On Windows the links need Developer Mode.
 The vendor manifest installs archify outside the skill directories as a release.
 Use an exact release tag to pin the engine.
 
+## Decisions
+
+`design` and `retro` run [growth.mjs](skills/project-bootstrap/scripts/growth.mjs), which names the check a growing repository needs next. It reads these lines, so keep their form.
+
+- growth:main-gate installed at 250 (2026-12-31), full check 15 min: the commit hook runs the suites of an agent's change, and CI runs all of them on main
+- growth:review installed at 1628 (2026-12-31): a session that did not write the change reviews it before it lands
+- growth:stronger-tests declined at 10 (2026-12-31): a settings repository has little state to protect
