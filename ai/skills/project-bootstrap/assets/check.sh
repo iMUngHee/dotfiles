@@ -206,6 +206,11 @@ scan_patterns() {
 			setup=1
 			continue
 		fi
+		if [ -e "$tmp/hits.$id" ]; then
+			echo "$patterns:$row: duplicate id $id"
+			setup=1
+			continue
+		fi
 		: >"$tmp/hits.$id"
 		if [ "$rmode" = ratchet ]; then
 			echo "$id" >>"$tmp/ratchet-ids"

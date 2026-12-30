@@ -407,6 +407,25 @@ test("base on the default branch", async (t) => {
   });
 });
 
+for (const mode of ["ratchet", "ban"]) {
+  test(`duplicate pattern id across ratchet and ${mode} preserves the baseline`, (t) => {
+    const g = ratchetRepo(t);
+    const baseline = g.at("scripts/check-data/ratchet/leg.txt");
+    const before = fs.readFileSync(baseline, "utf8");
+    g.put("src/new.txt", "LEGACY(new)\n");
+    g.put("scripts/check-data/banned-patterns.tsv", tsv(
+      ["leg", "LEGACY", "-", "ratchet", "-", "old style", "use the new API"],
+      ["leg", "NOMATCH", "-", mode, "-", "other", "fix it"],
+    ));
+    const scan = g.run();
+    const write = g.run(["--write-baselines"]);
+    assert.notEqual(write.status, 0, out(write));
+    assert.equal(fs.readFileSync(baseline, "utf8"), before);
+    assert.notEqual(scan.status, 0, out(scan));
+    assert.match(out(scan), /banned-patterns\.tsv:3: duplicate id leg/);
+  });
+}
+
 test("banned patterns: scan errors fail instead of matching nothing", async (t) => {
   await t.test("an invalid pattern fails the check and leaves baselines alone", (t) => {
     const g = ratchetRepo(t);

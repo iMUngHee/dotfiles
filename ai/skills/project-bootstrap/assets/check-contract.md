@@ -24,6 +24,8 @@ After a full or fast run passes on a clean working tree, the gate appends `<mode
 
 ## Banned patterns
 
+Use a unique ID for each row across both modes. A duplicate fails the check and prevents baseline writes.
+
 `scripts/check-data/banned-patterns.tsv`, tab-separated, `#` comments, columns: `id`, `ere` (a `git grep -E` pattern), `allow` (comma-separated shell globs where `*` also matches `/`, or `-`), `mode` (`ban` or `ratchet`), `deadline` (`YYYY-MM-DD` or `-`), `reason`, `fix`. The search covers tracked files and untracked files git does not ignore, outside `scripts/check-data/`. A failure prints `path:line`, the id, the reason and the fix. Each matching line is decided by the first rule that applies:
 1. Inside an `allow` path: exempt. A permanent structural exception, such as an API allowed only inside the framework that wraps it. An inline exception there is redundant and only warns.
 2. Past `deadline`: fail, whatever the inline exception or baseline says. Use this for removing a deprecated API by a date.
