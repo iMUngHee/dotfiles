@@ -169,6 +169,11 @@ async function isPaneOpen($: Engine): Promise<boolean> {
   return (await $.ui.panes()).some(one => one.id === PANE)
 }
 
+/** Whether a person can see the pane: one behind another tab, or not yet placed, is open but reads nothing. */
+async function isPaneShown($: Engine): Promise<boolean> {
+  return (await $.ui.panes()).some(one => one.id === PANE && one.isShown && one.isPlaced)
+}
+
 /**
  * Moves the baseline to `newest` when that is later. Answers the baseline in
  * force (`next`) and the one before this refresh (`prior`), from which a room
@@ -223,7 +228,7 @@ async function refreshOnce($: Engine): Promise<void> {
   if ('error' in inbound) return failed(inbound.error)
   const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id!))
   if ('error' in rows) return failed(rows.error)
-  const isSeen = await isPaneOpen($)
+  const isSeen = await isPaneShown($)
   // A room on screen reads its mail as it lands.
   const shownRoom = isSeen ? await read($, room) : null
   // The band counts live peers too, so `who` runs on every refresh (~13 ms measured).
@@ -278,15 +283,15 @@ function soon($: Engine): void {
   })
 }
 
-/** /pager and a click on the band's name: open the pane on the chats, and count the look as seen. */
+/** /pager and a click on the band's name: open the pane on the chats, and count the look as seen once it is placed. */
 async function openPane($: Engine): Promise<void> {
   // A pane opened anew starts on the chats; one already up stays in its room.
   if (!(await isPaneOpen($))) await update($, room, () => null)
-  await $.ui.open({ id: PANE, title: 'pager', focus: true })
-  // Clear the badge now; the next refresh moves the stored baseline (the pane is open).
+  const { isPlaced } = await $.ui.open({ id: PANE, title: 'pager', focus: true })
+  // Clear the badge now; the next refresh moves the stored baseline (the pane is shown).
   const state = await read($, pager)
   const sessionId = await $.session.id()
-  if (state.sessionId === sessionId && state.newCount > 0) {
+  if (isPlaced && state.sessionId === sessionId && state.newCount > 0) {
     await update($, pager, prev => ({ ...prev, newCount: 0 }))
   }
   soon($)

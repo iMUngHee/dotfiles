@@ -63,6 +63,7 @@
 | /pager chats | no conversation at all | bold `No conversations yet.`, then dim `Messages <name> sends or receives show up here.` (the header keeps the live count) | a message appears on the next refresh |
 | /pager chats | a peer without messages | not listed | its first message lists it |
 | /pager chats | unread in a room | an unread chip with the count on its row; the total in the header | opening the room clears it |
+| /pager | open behind another tab, or not yet placed | nothing is read: the band badge and the room's unread count keep growing | the first refresh once the pane is on screen |
 | /pager room | no messages with the peer | `No messages with <peer> yet.` | — |
 | /pager room | more than 60 messages, or more unfolded text than a drawing holds | the newest 60 that fit 80,000 characters of bodies, `<N> earlier messages not shown` above them; the newest message and the bottom bar always stay | fold (`e`) to bring the older back; `pager export` |
 | /pager room | unread at open | a `new` divider before the first unread message; the window opens with it at the top; those messages and any arriving while the room is open are whole | leaving the room clears the divider |
@@ -74,9 +75,9 @@
 ## Interaction Model
 
 - **`/pm` tabs:** digit hotkeys `1`–`3` or a click; the shown tab persists for the session.
-- **Band controls:** `steps` and `graph` set the tab and open `/pm` with focus; the pager name opens `/pager` and clears the band badge. `/pager` opened anew starts on the chats; opened while it is up, it stays where it is.
+- **Band controls:** `steps` and `graph` set the tab and open `/pm` with focus; the pager name opens `/pager` and clears the band badge once the pane is placed. `/pager` opened anew starts on the chats; opened while it is up, it stays where it is.
 - **Chats:** `j` / `k` move the cursor bar down / up; `o` opens the room under it; a click (or Tab, Enter) on a name opens that room. The cursor holds until moved and follows the room last opened.
-- **Room:** `b` (the bottom bar's `‹ chats`, or a click on the header's) returns to the chats; the arrows and page keys scroll the pane (the engine's); `e` unfolds every folded message at once and, when none is left folded, folds them all again; a message's own fold control (a click) unfolds or folds just that one. Tab starts at the header's `‹ chats`, so the folds have `e` rather than a Tab path. Opening a room brings its first unread message (the `new` divider) to the top, or its end when nothing is unread, and clears its unread count; while it is open, mail into it stays read and whole.
+- **Room:** `b` (the bottom bar's `‹ chats`, or a click on the header's) returns to the chats; the arrows and page keys scroll the pane (the engine's); `e` unfolds every folded message at once and, when none is left folded, folds them all again; a message's own fold control (a click) unfolds or folds just that one. Tab starts at the header's `‹ chats`, so the folds have `e` rather than a Tab path. Opening a room brings its first unread message (the `new` divider) to the top, or its end when nothing is unread, and clears its unread count; while it is on screen, mail into it is read as it lands, and whole.
 - **Picking a graph node:** terminal and desktop — click a node, drag to move it, focus the drawing and use the arrows; a resting pointer underlines the node under it. The pick shows the node's detail line; a task hub's detail names the task.
 - **Moving around the graph:** the graph lives on a canvas larger than the pane when the backlog is big (it grows with the node count). Drag empty space or shift+arrows to pan; `+` / `-` change the spacing (zoom levels 0.25–2; text keeps its size); `0` fits every node. The wheel scrolls the pane, not the canvas: a Client receives no wheel events.
 - **Feedback:** every move, open and fold redraws at once; nothing waits on I/O.

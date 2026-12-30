@@ -59,6 +59,9 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
     messages: [] as Message[],
     isInstalled: true,
     panes: [] as string[],
+    /** Whether the open pane is the tab on screen, and whether the surface has placed it. */
+    isShown: true,
+    isPlaced: true,
     runs: [] as (Args<'process.run'> | Args<'process.spawn'>)[],
     /** How many characters of the export arrive at a time. */
     pieceSize: 37,
@@ -73,11 +76,11 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: w.sessionId }))
   on('ui.panes', () => ({
-    value: w.panes.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
+    value: w.panes.map(id => ({ id, title: id, isShown: w.isShown, isFocused: false, isPlaced: w.isPlaced })),
   }))
   on('ui.open', ($, e) => {
     if (!w.panes.includes(e.id)) w.panes.push(e.id)
-    return { value: { isPlaced: true as const } }
+    return { value: w.isPlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'narrow' as const } }
   })
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -242,6 +245,62 @@ describe('band', () => {
     w.messages.push(MAIL(21))
     await w.clock.advance(POLL)
     expect(await bandText($)).toBe('✉ wogi  ← buni 39m  mail 21')
+  })
+
+  test('mail behind another tab stays new, in the band and in its room, until the pane is shown again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+
+    w.isShown = false
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi   1 new   ← buni 49m  mail 11')
+    await ui.press({ key: 'back' })
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+
+    w.isShown = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 49m  mail 11')
+    // The list on screen reads the band's count; a room is read by opening it.
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+  })
+
+  test('a room behind another tab reads its mail once it is on screen again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+    w.isShown = false
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+
+    w.isShown = true
+    await w.clock.advance(POLL)
+    await ui.press({ key: 'back' })
+    expect(textOf(await ui.drawn())).not.toContain('unread')
+  })
+
+  test('/pager on a surface that places no pane leaves the mail new', async ($, on) => {
+    const w = world(on)
+    await started($, w)
+    w.messages.push(MAIL(20))
+    await w.clock.advance(POLL)
+
+    w.isPlaced = false
+    w.isShown = false
+    await $.command.run(COMMAND)
+    expect(await bandText($)).toContain(' 1 new ')
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain(' 1 new ')
+
+    w.isPlaced = true
+    w.isShown = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).not.toContain('new')
   })
 
   test('the baseline is the store\'s: a reload under the same session keeps it', async ($, on) => {
