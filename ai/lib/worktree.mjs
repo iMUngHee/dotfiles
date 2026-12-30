@@ -894,7 +894,7 @@ export async function planCommandRoot({ root = process.cwd(), plan, id }) {
   }
   const entry = listGitWorktrees(main).find((item) => samePath(item.path, expected));
   if (!entry || !await exists(join(expected, ".git"))) {
-    throw new Error(`the plan's worktree is missing: ${expected}; bring it back with \`pm worktree ensure --id ${owner.id} --base ${owner.base_branch} --base-commit ${owner.base_commit}\``);
+    throw new Error(`the plan's worktree is missing: ${expected}; bring it back with \`pm worktree ensure --id ${owner.id} --base ${owner.base_branch} --base-commit ${owner.base_commit} --branch ${owner.branch} --path ${owner.worktree}\``);
   }
   if (entry.branch !== owner.branch) {
     throw new Error(`execution root mismatch: ${expected} is on ${entry.branch ?? "no branch"}, but the plan runs on ${owner.branch}`);

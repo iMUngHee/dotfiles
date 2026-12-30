@@ -15,8 +15,8 @@ export async function initRepo(root: string): Promise<void> {
 }
 
 /** Does what /design does before `pm persist`: a worktree, then the staged plan. */
-export async function reservePlan(root: string, id: string, o: { body?: string; pmLoop?: boolean } = {}) {
-  const worktree = await ensureManagedWorktree({ root, id, base: "main" });
+export async function reservePlan(root: string, id: string, o: { body?: string; pmLoop?: boolean; branch?: string; worktree?: string } = {}) {
+  const worktree = await ensureManagedWorktree({ root, id, base: "main", branch: o.branch, worktree: o.worktree });
   const content = `---\nid: ${id}\nstatus: draft\npm_loop: ${o.pmLoop ?? true}\nbase_branch: main\nbase_commit: ${worktree.base_commit}\nbranch: ${worktree.branch}\nworktree: ${worktree.worktree}\n---\n${o.body ?? `# ${id}\n`}`;
   await stagePlan({ root, id, content });
   return { plan: `.agents/plans/2026-06-22-${id}.md`, content, cwd: worktree.execution_root as string };

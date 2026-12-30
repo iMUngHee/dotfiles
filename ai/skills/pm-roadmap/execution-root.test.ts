@@ -53,7 +53,7 @@ for (const standalone of [false, true]) {
 
 test("a missing plan worktree is named with the command that brings it back", async (t) => {
   const { root } = await fixture(t);
-  const mine = await reservePlan(root, "mine");
+  const mine = await reservePlan(root, "mine", { branch: "topic/mine", worktree: ".agents/worktrees/elsewhere" });
   await runCli(mine.cwd, ["persist", "TKA", "mine", mine.plan]);
   await rm(mine.cwd, { recursive: true });
   const message = await runCli(root, ["approve", "TKA", "mine"]).then(() => "approved", (error: Error) => error.message);
@@ -62,5 +62,5 @@ test("a missing plan worktree is named with the command that brings it back", as
   assert.ok(named, message);
   assert.equal((await runCli(root, named.split(" "))).code, 0);
   assert.equal((await runCli(root, ["approve", "TKA", "mine"])).code, 0);
-  assert.equal(execFileSync("git", ["branch", "--show-current"], { cwd: mine.cwd, encoding: "utf8" }).trim(), "agent/mine");
+  assert.equal(execFileSync("git", ["branch", "--show-current"], { cwd: mine.cwd, encoding: "utf8" }).trim(), "topic/mine");
 });
