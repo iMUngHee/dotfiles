@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import test, { after } from "node:test";
 
 // Every fixture root and HOME this file creates, removed once all tests have run.
@@ -14,8 +13,7 @@ after(async () => {
 
 // claude/scripts/sync-back.sh derives its repo root from its own location, so each
 // fixture gets a copy of the script under <root>/claude/scripts/ and runs that copy.
-const here = dirname(fileURLToPath(import.meta.url));
-const repo = dirname(dirname(here));
+const repo = join(import.meta.dirname, "../../..");
 const script = join(repo, "claude", "scripts", "sync-back.sh");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 

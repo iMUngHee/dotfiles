@@ -4,10 +4,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { env as processEnv, execPath } from "node:process";
-import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../../..");
 const isWindows = process.platform === "win32";
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -28,8 +27,8 @@ const suitesFor = (...paths) => {
 
 const tracked = execFileSync("git", ["-c", "core.quotePath=false", "ls-files"], { cwd: repo, encoding: "utf8" }).split("\n").filter(Boolean);
 // These run for every script, so they say nothing about a script being tested.
-const self = "ai/lib/repo-suites.test.mjs";
-const FOR_EVERY_SCRIPT = [self, "ai/lib/bash-3.test.mjs"];
+const self = "ai/lib/tests/repo-suites.test.mjs";
+const FOR_EVERY_SCRIPT = [self, "ai/tests/bash-3.test.mjs"];
 
 // ── The table against the repository ───────────────────────────────────────────
 
@@ -57,10 +56,10 @@ test("every script, source and setting selects a suite or is listed as untested"
 
 // Names a test uses for the files of its own fixture that also exist here.
 const FIXTURE_NAMES = {
-  "ai/lib/bootstrap-backup.test.mjs": ["claude/scripts/bootstrap.sh", "codex/scripts/bootstrap.sh", "notifier/linux/build.sh", "notifier/macos/build.sh"],
-  "ai/lib/bootstrap-deploy.test.mjs": ["ai/AGENTS.manifest", "ai/PERSONAL.md", "claude/CLAUDE.md", "claude/settings.json", "codex/DEVGUARD.md", "notifier/linux/build.sh", "notifier/macos/build.sh"],
-  "ai/lib/git-hooks.test.mjs": ["ai/scripts/bootstrap.sh", "ai/scripts/sync-back.sh", "ai/scripts/vendor.sh"],
-  "ai/lib/sync-back-settings.test.mjs": ["ai/lib/repo-suites.sh", "claude/settings.json", "codex/scripts/pre-commit-sensitive-scan.sh"],
+  "ai/scripts/tests/bootstrap-backup.test.mjs": ["claude/scripts/bootstrap.sh", "codex/scripts/bootstrap.sh", "notifier/linux/build.sh", "notifier/macos/build.sh"],
+  "ai/scripts/tests/bootstrap-deploy.test.mjs": ["ai/AGENTS.manifest", "ai/PERSONAL.md", "claude/CLAUDE.md", "claude/settings.json", "codex/DEVGUARD.md", "notifier/linux/build.sh", "notifier/macos/build.sh"],
+  "ai/tests/git-hooks.test.mjs": ["ai/scripts/bootstrap.sh", "ai/scripts/sync-back.sh", "ai/scripts/vendor.sh"],
+  "ai/scripts/tests/sync-back-settings.test.mjs": ["ai/lib/repo-suites.sh", "claude/settings.json", "codex/scripts/pre-commit-sensitive-scan.sh"],
 };
 
 test("a test runs when a file it names changes", () => {
@@ -102,14 +101,21 @@ test("the table names only suites and files that exist", () => {
   assert.deepEqual(stale, []);
 });
 
+test("a project bootstrap asset selects all its skill tests", () => {
+  const skill = "ai/skills/project-bootstrap";
+  const tests = tracked.filter((path) => path.startsWith(skill + "/tests/") && path.endsWith(".test.mjs"));
+  assert.ok(tests.length > 0);
+  assert.deepEqual(suitesFor(skill + "/assets/check.sh"), [...FOR_EVERY_SCRIPT, ...tests].sort());
+});
+
 test("a change selects its own suites and no other", () => {
   assert.deepEqual(suitesFor("ai/evals/run.mjs"), ["ai/evals/grade.test.mjs", self]);
   assert.deepEqual(suitesFor("ai/evals/cases/sample/prompt.txt"), ["ai/evals/grade.test.mjs", self]);
   assert.deepEqual(suitesFor("ai/skills/korean-wording/wordlist.tsv"), [self, "ai/skills/korean-wording/check.test.mjs"]);
   assert.deepEqual(suitesFor("ai/lib/new-script-without-extension"), [self]);
-  assert.deepEqual(suitesFor("ai/lib/vendor.test.mjs"), [self, "ai/lib/vendor.test.mjs"]);
-  assert.deepEqual(suitesFor("ai/lib/no-longer-here.test.mjs", "ai/skills/no-longer-here/notes.md"), [self, "go:ai/lib/frontmatter"]);
-  assert.deepEqual(suitesFor("claude/mods/pm-band/hooks/plan.ts"), [self, "go:ai/lib/frontmatter", "plugin:claude/mods/pm-band"]);
+  assert.deepEqual(suitesFor("ai/scripts/tests/vendor.test.mjs"), [self, "ai/scripts/tests/vendor.test.mjs"]);
+  assert.deepEqual(suitesFor("ai/lib/tests/no-longer-here.test.mjs", "ai/skills/no-longer-here/notes.md"), [self, "go:ai/tests/frontmatter"]);
+  assert.deepEqual(suitesFor("claude/mods/pm-band/hooks/plan.ts"), [self, "go:ai/tests/frontmatter", "plugin:claude/mods/pm-band"]);
   assert.deepEqual(suitesFor("README.md", "windows/README.md"), []);
 });
 

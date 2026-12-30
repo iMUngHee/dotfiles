@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { BASH, PASSING_CONFIG, esc, gateRepo, out, tsv, vars, withRemote } from "./project-bootstrap-fixture.mjs";
+import { BASH, PASSING_CONFIG, esc, gateRepo, out, tsv, vars, withRemote } from "./fixture.mjs";
 
 test("gate collects every failure with its hint, selects fast checks and lists without running", (t) => {
   const g = gateRepo(t, {

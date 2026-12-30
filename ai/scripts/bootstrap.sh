@@ -186,7 +186,7 @@ if [ -e "$ROOT_DIR/.git" ] && [ -d "$ROOT_DIR/githooks" ]; then
         # for a checkout under a directory with a space (C:/Users/First Last),
         # with any ' in it written as '\'' (O'Brien). sed rather than ${//}:
         # bash 3.2 and 5 disagree on quotes inside a replacement.
-        # ai/lib/git-filter-machine-local.test.mjs registers the same form.
+        # ai/tests/git-filter-machine-local.test.mjs registers the same form.
         filter_cmd="'$(printf '%s' "$ROOT_DIR/lib/git-filter-machine-local.sh" | sed "s/'/'\\\\''/g")'"
         git -C "$ROOT_DIR" config filter.machine-local.clean "$filter_cmd"
         # required, because git's default on a failing clean filter is to store

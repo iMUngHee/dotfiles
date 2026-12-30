@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
 // Every fixture root this file creates, removed once all tests have run.
@@ -18,7 +17,7 @@ after(async () => {
 // (~/.claude/.settings-repo-managed.json) tells it apart from an entry that was
 // deployed and then removed in the UI.
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../../..");
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 
 async function fixture({ repoSettings, deployed, record }) {

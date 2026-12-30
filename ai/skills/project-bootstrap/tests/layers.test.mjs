@@ -6,9 +6,9 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { BASH, esc, gateAsset, gateRepo, out, vars } from "./project-bootstrap-fixture.mjs";
+import { BASH, esc, gateAsset, gateRepo, out, vars } from "./fixture.mjs";
 
-const layersAsset = new URL("../skills/project-bootstrap/assets/check-layers.sh", import.meta.url);
+const layersAsset = new URL("../assets/check-layers.sh", import.meta.url);
 
 // Prints `from<TAB>to` for each import in src/**/*.js: a relative import is
 // resolved to a canonical repository path, anything else becomes ext:<name>.

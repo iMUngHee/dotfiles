@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import test from "node:test";
-import { RULES_CONFIG, esc, gateRepo, out, tsv, vars } from "./project-bootstrap-fixture.mjs";
+import { RULES_CONFIG, esc, gateRepo, out, tsv, vars } from "./fixture.mjs";
 
 test("rule tags", async (t) => {
   const rules = (t, body) => {

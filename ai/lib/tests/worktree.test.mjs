@@ -23,10 +23,10 @@ import {
   wireManagedStore,
   writeCurrentCAS,
   pruneManagedWorktree,
-} from "./worktree.mjs";
-import { acquireLock, releaseLock } from "../skills/backlog/src/store.ts";
-import * as ops from "../skills/backlog/src/ops.ts";
-import { acquireOwnerLock, inspectOwnerLock, releaseOwnerLock } from "./owner-lock.mjs";
+} from "../worktree.mjs";
+import { acquireLock, releaseLock } from "../../skills/backlog/src/store.ts";
+import * as ops from "../../skills/backlog/src/ops.ts";
+import { acquireOwnerLock, inspectOwnerLock, releaseOwnerLock } from "../owner-lock.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -288,7 +288,7 @@ test("raw CLI executes through a symlinked runtime parent exactly once", async (
   const aliasRoot = await mkdtemp(join(tmpdir(), "worktree-cli-alias-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   t.after(() => rm(aliasRoot, { recursive: true, force: true }));
-  const runtimePath = fileURLToPath(new URL("./worktree.mjs", import.meta.url));
+  const runtimePath = fileURLToPath(new URL("../worktree.mjs", import.meta.url));
   const aliasDir = join(aliasRoot, "runtime");
   await symlink(dirname(runtimePath), aliasDir, "dir");
   const output = execFileSync(process.execPath, [
@@ -304,7 +304,7 @@ test("stage-plan reads the plan from standard input on every platform", async (t
   const { root } = await fixture();
   t.after(() => rm(root, { recursive: true, force: true }));
   await ensureManagedWorktree({ root, id: "stdin-plan", base: "main" });
-  const runtimePath = fileURLToPath(new URL("./worktree.mjs", import.meta.url));
+  const runtimePath = fileURLToPath(new URL("../worktree.mjs", import.meta.url));
   // Windows has no /dev/stdin to open, so both spellings must mean the process's own input.
   for (const [spelling, content] of [["/dev/stdin", "---\nid: stdin-plan\n---\nfirst\n"], ["-", "---\nid: stdin-plan\n---\nsecond\n"]]) {
     const output = execFileSync(process.execPath, [

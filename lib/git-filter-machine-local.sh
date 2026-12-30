@@ -29,7 +29,7 @@
 # out of the installed omarchy-display-text-size rather than copying them, so
 # an Omarchy update that changes either is noticed instead of silently
 # producing a different size: smudge then leaves the line alone and says why on
-# stderr. ai/lib/git-filter-machine-local.test.mjs checks the installed script
+# stderr. ai/tests/git-filter-machine-local.test.mjs checks the installed script
 # still has that shape. With no shell.toml (macOS, or a machine where the
 # slider was never moved) smudge passes the file through, as `cat` used to.
 # Smudge never fails: the filter is `required`, so a failing smudge would

@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { delimiter, join } from "node:path";
 import test, { after } from "node:test";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const filter = join(repo, "lib", "git-filter-machine-local.sh");
 // The filter lives in this repo's root lib/, which not every checkout carrying
-// ai/lib has (the VM's checkout copies ai/ but has no lib/). There the suite
+// ai/ has (the VM's checkout copies ai/ but has no lib/). There the suite
 // reports each case as skipped instead of failing on a missing script.
 const absent = !existsSync(filter) && "lib/git-filter-machine-local.sh is not in this checkout";
 const filterTest = (name, ...rest) => (absent ? test(name, { skip: absent }, () => {}) : test(name, ...rest));

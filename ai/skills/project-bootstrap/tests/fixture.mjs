@@ -6,8 +6,8 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-export const gateAsset = new URL("../skills/project-bootstrap/assets/check.sh", import.meta.url);
-const hookAsset = new URL("../skills/project-bootstrap/assets/pre-push", import.meta.url);
+export const gateAsset = new URL("../assets/check.sh", import.meta.url);
+const hookAsset = new URL("../assets/pre-push", import.meta.url);
 // /bin/bash is 3.2 on macOS; the assets must run there. Native Windows Node
 // cannot spawn that path, so it gets Git's bash.exe.
 export const BASH = process.platform === "win32"

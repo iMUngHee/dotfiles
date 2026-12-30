@@ -69,7 +69,7 @@ same filter puts the size back from the slider's record in
 `~/.config/omarchy/shell.toml`, using the px-to-pt formula it reads out of the
 installed `omarchy-display-text-size`. If that formula ever changes, the smudge
 leaves the stored 16 in place and says so, and
-`ai/lib/git-filter-machine-local.test.mjs` fails until the filter is updated.
+`ai/tests/git-filter-machine-local.test.mjs` fails until the filter is updated.
 The smudge is registered by bootstrap, which the post-merge hook runs after a
 pull, so the pull that first brings it in still checks files out with the old
 `cat`. That only matters if the same pull also changes `ghostty/config`; then

@@ -27,41 +27,39 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 table() {
   cat <<'TABLE'
 ai/evals/grade.test.mjs <- ai/evals/*
-ai/lib/agent-definitions.test.mjs <- claude/agents/*.md
-ai/lib/always-read.test.mjs <- AGENTS.md ai/AGENTS.manifest ai/PERSONAL.md ai/guardrails.md ai/rules/*.md ai/skills/*/SKILL.md claude/CLAUDE.md claude/rules/* claude/skills/*/SKILL.md codex/DEVGUARD.md codex/skills/*/SKILL.md
-ai/lib/bash-3.test.mjs <- *.sh githooks/* ai/skills/backlog/pm ai/skills/project-bootstrap/assets/pre-push
-ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
-ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
-ai/lib/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
-ai/lib/git-filter-machine-local.test.mjs <- lib/git-filter-machine-local.sh
-ai/lib/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh codex/scripts/pre-commit-sensitive-scan.sh
-ai/lib/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
-ai/lib/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
-ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs
-ai/lib/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
-ai/lib/project-bootstrap.test.mjs ai/lib/project-bootstrap-audit.test.mjs ai/lib/project-bootstrap-gate.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
-ai/lib/project-bootstrap-layers.test.mjs ai/lib/project-bootstrap-rules.test.mjs ai/lib/project-bootstrap-growth.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
-ai/lib/project-bootstrap-growth.test.mjs <- ai/skills/design/SKILL.md ai/skills/retro/SKILL.md
-ai/lib/publish-guard.test.mjs <- ai/lib/publish-guard.sh ai/lib/publish-guard.mjs ai/lib/publish-rules.txt ai/lib/shell-commands.mjs codex/hooks/publish-guard.sh
-ai/lib/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
-ai/lib/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
-ai/lib/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/* ai/skills/design/SKILL.md
-ai/lib/session-routing-consumers.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/guardrails.md ai/skills/*/SKILL.md
-ai/lib/session-routing-consumers.test.mjs <- claude/CLAUDE.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/rules/claude-subagent-trust.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
-ai/lib/shell-env.test.mjs <- lib/shell-env.sh zsh/.zshenv
-ai/lib/stop-hooks.test.mjs <- ai/lib/repo-suites.sh claude/hooks/stop-handler.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh claude/settings.json
-ai/lib/stop-hooks.test.mjs <- codex/hooks/stop-gate.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
-ai/lib/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/AGENTS.manifest
-ai/lib/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
-ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
-ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/src/*.ts ai/skills/backlog/package.json
-ai/scripts/harness-stats.test.mjs <- ai/scripts/harness-stats.mjs ai/scripts/vendor.manifest
+ai/lib/tests/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
+ai/lib/tests/publish-guard.test.mjs <- ai/lib/publish-guard.sh ai/lib/publish-guard.mjs ai/lib/publish-rules.txt ai/lib/shell-commands.mjs codex/hooks/publish-guard.sh
+ai/lib/tests/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/* ai/skills/design/SKILL.md
+ai/lib/tests/session-routing-consumers.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/guardrails.md ai/skills/*/SKILL.md
+ai/lib/tests/session-routing-consumers.test.mjs <- claude/CLAUDE.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/rules/claude-subagent-trust.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
+ai/lib/tests/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/src/*.ts ai/skills/backlog/package.json
+ai/scripts/tests/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
+ai/scripts/tests/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
+ai/scripts/tests/harness-stats.test.mjs <- ai/scripts/harness-stats.mjs ai/scripts/vendor.manifest
+ai/scripts/tests/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/AGENTS.manifest
+ai/scripts/tests/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
+ai/scripts/tests/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/src/*.ts ai/skills/retro/SKILL.md
 ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/browser/scripts/selection.js ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
+ai/skills/project-bootstrap/tests/growth.test.mjs <- ai/skills/design/SKILL.md ai/skills/retro/SKILL.md
 ai/skills/video/render.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest
+ai/tests/agent-definitions.test.mjs <- claude/agents/*.md
+ai/tests/always-read.test.mjs <- AGENTS.md ai/AGENTS.manifest ai/PERSONAL.md ai/guardrails.md ai/rules/*.md ai/skills/*/SKILL.md claude/CLAUDE.md claude/rules/* claude/skills/*/SKILL.md codex/DEVGUARD.md codex/skills/*/SKILL.md
+ai/tests/bash-3.test.mjs <- *.sh githooks/* ai/skills/backlog/pm ai/skills/project-bootstrap/assets/pre-push
+ai/tests/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
+ai/tests/git-filter-machine-local.test.mjs <- lib/git-filter-machine-local.sh
+ai/tests/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh codex/scripts/pre-commit-sensitive-scan.sh
+ai/tests/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
+ai/tests/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
+ai/tests/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs
+ai/tests/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
+ai/tests/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
+ai/tests/shell-env.test.mjs <- lib/shell-env.sh zsh/.zshenv
+ai/tests/stop-hooks.test.mjs <- ai/lib/repo-suites.sh claude/hooks/stop-handler.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh claude/settings.json
+ai/tests/stop-hooks.test.mjs <- codex/hooks/stop-gate.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
 codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
 codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
-go:ai/lib/frontmatter <- ai/lib/frontmatter/* claude/mods/* ai/*.md claude/*.md codex/*.md
+go:ai/tests/frontmatter <- ai/tests/frontmatter/* claude/mods/* ai/*.md claude/*.md codex/*.md
 npm:ai/skills/backlog <- ai/skills/backlog/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
 nvim:nvim/tests/file_ref_spec.lua <- nvim/*
@@ -80,7 +78,7 @@ list_suites() {
   {
     for path in "${paths[@]}"; do
       # The test of the table below finds a script that selects no suite.
-      [[ "$path" =~ ^(ai|claude|codex|githooks|lib)/ && "$path" != *.md ]] && printf '%s\n' ai/lib/repo-suites.test.mjs
+      [[ "$path" =~ ^(ai|claude|codex|githooks|lib)/ && "$path" != *.md ]] && printf '%s\n' ai/lib/tests/repo-suites.test.mjs
       # npm runs the tests under deps-tests/: they need installed packages.
       [[ "$path" == *.test.mjs && "$path" != */deps-tests/* ]] && printf '%s\n' "$path"
       if [[ "$path" =~ ^((ai|claude|codex)/skills/[^/]+)/ && -d "$ROOT/${BASH_REMATCH[1]}" ]]; then

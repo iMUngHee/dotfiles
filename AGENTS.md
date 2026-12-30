@@ -41,7 +41,7 @@ Never:
 - Commit a secret. [check: githooks/pre-commit]
 - Publish beyond the standing permission. [check: ai/lib/publish-guard.sh]
 - Let an agent commit when a suite failed or could not run. [check: githooks/pre-commit]
-- Let the text that every session reads grow past its limit. [check: ai/lib/always-read.test.mjs]
+- Let the text that every session reads grow past its limit. [check: ai/tests/always-read.test.mjs]
 - Edit a deployed copy instead of its source. [unchecked: pre-commit prints the settings that differ,
   the author reads it]
 - Write 대협's words or private project names into this public repository. [unchecked: the author

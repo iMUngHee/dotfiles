@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import test from "node:test";
 
-import { bindSession, ensureManagedWorktree } from "./worktree.mjs";
+import { bindSession, ensureManagedWorktree } from "../lib/worktree.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const repo = dirname(dirname(here));
+const repo = join(import.meta.dirname, "../..");
 const hooks = {
   claude: join(repo, "claude", "hooks", "inject-context.sh"),
   codex: join(repo, "codex", "hooks", "inject-context.sh"),

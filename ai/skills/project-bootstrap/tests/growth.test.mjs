@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { growth, LIMITS } from "../skills/project-bootstrap/scripts/growth.mjs";
-import { BASH, esc, gateRepo, out, TIERED_CONFIG, vars, withRemote } from "./project-bootstrap-fixture.mjs";
+import { growth, LIMITS } from "../scripts/growth.mjs";
+import { BASH, esc, gateRepo, out, TIERED_CONFIG, vars, withRemote } from "./fixture.mjs";
 
-const skill = new URL("../skills/project-bootstrap/", import.meta.url);
+const skill = new URL("../", import.meta.url);
 const command = fileURLToPath(new URL("scripts/growth.mjs", skill));
 const other = process.platform === "win32" ? "darwin" : "win32";
 
@@ -139,10 +139,10 @@ test("each device follows its own signal", async (t) => {
 });
 
 test("design and retro run the command where it is", () => {
-  for (const file of ["../skills/design/SKILL.md", "../skills/retro/SKILL.md"]) {
+  for (const file of ["../../design/SKILL.md", "../../retro/SKILL.md"]) {
     const [, called] = fs.readFileSync(new URL(file, import.meta.url), "utf8").match(/`node "\$HOME\/\.config\/(\S+growth\.mjs)"`/) ?? [];
     assert.ok(called, file);
-    assert.ok(fs.existsSync(new URL(`../../${called}`, import.meta.url)), called);
+    assert.ok(fs.existsSync(new URL(`../../../../${called}`, import.meta.url)), called);
   }
 });
 

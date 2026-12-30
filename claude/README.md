@@ -128,7 +128,7 @@ Formatting and suites share 300 seconds, within the 360-second hook registration
 
 A change made through Bash reaches no edit hook. `pre-commit` tests that one, from the staged content in a temporary checkout, so neither unstaged edits nor another session's files take part. Git runs no `pre-commit` for a clean merge or cherry-pick, or for a rebase; one finished by hand after a conflict does run it, except in a rebase.
 
-`ai/lib/repo-suites.sh` holds the connections: a test runs when it changes itself, when a file of its skill or mod changes, or when the table in that file names it. `ai/lib/repo-suites.test.mjs` fails when a script selects no suite or a test reads a file that does not select it, so a new script needs either a test or a stated reason there.
+`ai/lib/repo-suites.sh` holds the connections: a test runs when it changes itself, when a file of its skill or mod changes, or when the table in that file names it. `ai/lib/tests/repo-suites.test.mjs` fails when a script selects no suite or a test reads a file that does not select it, so a new script needs either a test or a stated reason there.
 
 ```bash
 echo claude/settings.json | ai/lib/repo-suites.sh list   # which suites a path selects

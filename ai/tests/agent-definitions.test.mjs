@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const verifier = await readFile(join(repo, "claude", "agents", "pre-commit-verifier.md"), "utf8");
 
 function patternAfter(label) {

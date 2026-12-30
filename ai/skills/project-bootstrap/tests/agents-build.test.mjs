@@ -1,5 +1,5 @@
 // assets/agents-build.mjs. The gate it ships beside is tested in
-// project-bootstrap-{gate,audit,rules,layers}.test.mjs: every gate case starts
+// {gate,audit,rules,layers}.test.mjs: every gate case starts
 // many processes, so node --test runs those files side by side.
 
 import assert from "node:assert/strict";
@@ -8,9 +8,9 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { esc } from "./project-bootstrap-fixture.mjs";
+import { esc } from "./fixture.mjs";
 
-const asset = new URL("../skills/project-bootstrap/assets/agents-build.mjs", import.meta.url);
+const asset = new URL("../assets/agents-build.mjs", import.meta.url);
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(tmpdir(), "project-bootstrap-"));

@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import test, { after } from "node:test";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const shellEnv = join(repo, "lib", "shell-env.sh");
 const zshenv = join(repo, "zsh", ".zshenv");
 // Like git-filter-machine-local.test.mjs: a checkout carrying ai/ without the

@@ -50,7 +50,7 @@ $Runtimes = @(
     @{ id = 'GoLang.Go';                      note = 'brew "go" - also builds notifier/send.go' },
     @{ id = 'Rustlang.Rustup';                note = 'brew "rustup"' },
     @{ id = 'Python.Python.3.13';             note = 'brew "python" - the WindowsApps python is a Store stub' },
-    @{ id = 'OpenJS.NodeJS';                  note = 'node - ai/lib/*.mjs tests and skill tooling need it' },
+    @{ id = 'OpenJS.NodeJS';                  note = 'node - ai/lib/tests/*.mjs tests and skill tooling need it' },
     # nvim-treesitter compiles every parser from C. macOS has clang from the
     # Command Line Tools and Linux has gcc, so the Brewfile never had to name a
     # compiler; Windows ships none, and the tree-sitter CLI is built for the

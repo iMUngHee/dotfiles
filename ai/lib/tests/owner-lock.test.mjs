@@ -10,7 +10,7 @@ import {
   inspectOwnerLock,
   reclaimOwnerLock,
   releaseOwnerLock,
-} from "./owner-lock.mjs";
+} from "../owner-lock.mjs";
 
 const DEAD_PID = 2_147_483_646;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,7 +107,7 @@ test("a delayed second reclaimer cannot remove a live replacement owner", async 
   const fastGate = join(root, "fast.go");
   const slowGate = join(root, "slow.go");
   const releaseGate = join(root, "release.go");
-  const moduleUrl = new URL("./owner-lock.mjs", import.meta.url).href;
+  const moduleUrl = new URL("../owner-lock.mjs", import.meta.url).href;
   const worker = String.raw`
     const { inspectOwnerLock, reclaimOwnerLock, acquireOwnerLock, releaseOwnerLock } = await import(process.env.MODULE_URL);
     const { stat } = await import("node:fs/promises");

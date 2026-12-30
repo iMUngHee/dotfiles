@@ -4,7 +4,6 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, syml
 import { env as environment } from "node:process";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
 // Every fixture root this file creates, removed once all tests have run.
@@ -13,7 +12,7 @@ after(async () => {
   await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../../..");
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "backup home "));

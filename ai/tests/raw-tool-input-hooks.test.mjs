@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { delimiter, join } from "node:path";
 import test, { after } from "node:test";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const root = mkdtempSync(join(tmpdir(), "raw-tool-input-hooks-"));
 // The hooks' /tmp; native Windows Node reads "/tmp" as C:\tmp, not Git Bash's mount.
 const hookTmp = process.platform === "win32"

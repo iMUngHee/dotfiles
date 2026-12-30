@@ -8,9 +8,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { closeSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const ROOT = path.resolve(import.meta.dirname, "../..");
 const IMAGE = "docker.io/library/bash:3.2";
 const PARSE = 'n=0; while IFS= read -r file; do n=$((n+1)); bash -n "$file" || bad=1; done; echo "$n"; exit "${bad:-0}"';
 

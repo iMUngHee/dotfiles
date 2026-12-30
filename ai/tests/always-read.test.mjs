@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import test from "node:test";
 
 // Every session of either tool starts by reading this text, whatever its task.
 // Raise a limit only for a line that is worth reading in every session.
 const LIMIT = { instructions: 4500, descriptions: 3000 };
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const files = (...patterns) => patterns.flatMap((pattern) => globSync(pattern, { cwd: repo }));
 const text = (path) => readFileSync(join(repo, path), "utf8");
 const shared = readFileSync(join(repo, "ai/AGENTS.manifest"), "utf8")

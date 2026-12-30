@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("./harness-stats.mjs", import.meta.url));
+const script = fileURLToPath(new URL("../harness-stats.mjs", import.meta.url));
 const day = ["2026-01-02", "2026-01-03"];
 const timestamp = "2026-01-01T15:00:00Z";
 const user = (content) => ({ timestamp, type: "user", message: { content } });

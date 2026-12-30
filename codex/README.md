@@ -28,7 +28,7 @@ Called from `ai/scripts/bootstrap.sh` (or directly).
    - appends `codex/DEVGUARD.md` as the Codex-only addendum
    - `AUTO-GENERATED` header — direct edits are lost
    - written with mode 0600, like `config.toml`
-   - `ai/lib/always-read.test.mjs` keeps the source text within this repository's budget. Codex itself does not cut this file
+   - `ai/tests/always-read.test.mjs` keeps the source text within this repository's budget. Codex itself does not cut this file
 
 2. **`~/.codex/config.toml`** deep-merged with `config.toml.template`:
    - template keys override; the retired `experimental_network` table and legacy top-level hook arrays are removed; other user/machine keys (trust levels, NUX counters, MCP servers of your own, etc.) survive

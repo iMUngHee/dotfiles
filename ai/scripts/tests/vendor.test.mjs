@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import test, { after } from "node:test";
 
 // Every fixture root this file creates, removed once all tests have run.
@@ -24,7 +24,7 @@ after(() => {
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../../..");
 const script = join(repo, "ai", "scripts", "vendor.sh");
 // Windows: the launchers in Git\bin and Git\cmd always put /mingw64/bin and /usr/bin
 // ahead of the PATH they were given, and the real git does the same when MSYSTEM is

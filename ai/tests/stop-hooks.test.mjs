@@ -3,10 +3,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, delimiter } from "node:path";
-import { fileURLToPath } from "node:url";
 import test, { after, describe } from "node:test";
 
-const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const repo = join(import.meta.dirname, "../..");
 const isWindows = process.platform === "win32";
 const HOOK = { claude: "stop-handler.sh", codex: "stop-gate.sh" };
 // The hooks' /tmp. Git Bash mounts it on the user's temp directory, while a

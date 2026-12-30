@@ -3,10 +3,9 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
-const lib = dirname(fileURLToPath(import.meta.url));
+const lib = dirname(import.meta.dirname);
 // The name holds no word that publish-guard.sh looks for.
 const root = realpathSync(mkdtempSync(join(tmpdir(), "guarded-")));
 after(() => rmSync(root, { recursive: true, force: true }));

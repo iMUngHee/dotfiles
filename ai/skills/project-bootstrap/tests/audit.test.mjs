@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
-import { RULES_CONFIG, gateRepo, out, tsv } from "./project-bootstrap-fixture.mjs";
+import { RULES_CONFIG, gateRepo, out, tsv } from "./fixture.mjs";
 
 const AUDIT_HEAD = "# id\tcategory\tcommand\treason\tfix\n";
 const CAST_CMD = "git grep -n -E 'as T' -- 'src/*.js'; test $? -le 1";

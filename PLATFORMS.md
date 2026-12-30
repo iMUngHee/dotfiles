@@ -31,7 +31,7 @@ Then check:
 
 ```bash
 bash ~/.config/ai/scripts/vendor.sh                      # every row ok / ok (pinned)
-node --test ~/.config/ai/lib/*.test.mjs                  # 0 fail; skips name their platform
+node --test ~/.config/ai/{lib/tests,scripts/tests,skills/project-bootstrap/tests,tests}/*.test.mjs                  # 0 fail; skips name their platform
 (cd ~/.config/ai/skills/backlog && npm ci && npm test) # typecheck + suite
 claude plugin test ~/.config/claude/mods/pm-band         # likewise pager-view and gaebu
 ```
@@ -92,7 +92,7 @@ an earlier include named is then unused and can be deleted. Check with
 - `/bin/bash` is 3.2 and the coreutils are BSD.
 - Some tests run only here and on Linux. They are skipped on Windows with the
   reason in the skip message (e.g. a backslash inside a filename in
-  `ai/lib/raw-tool-input-hooks.test.mjs`).
+  `ai/tests/raw-tool-input-hooks.test.mjs`).
 - The Codex `workspace-local-sockets` permission profile (`codex/config.toml.template`)
   exists for the notifier socket and the tmux socket. It is opt-in:
   `codex -c 'default_permissions="workspace-local-sockets"'`. On Codex 0.163.0
@@ -116,7 +116,7 @@ an earlier include named is then unused and can be deleted. Check with
   `MSYS=winsymlinks:nativestrict`, so without it a skill link fails loudly
   instead of silently becoming a copy.
 - Run the suites from Git Bash. They are also meant to pass from a plain
-  PowerShell; `ai/lib/vendor.test.mjs` is the one checked that way, with
+  PowerShell; `ai/scripts/tests/vendor.test.mjs` is the one checked that way, with
   `MSYSTEM` unset.
 - What Windows does differently, each found the hard way:
   - `Git\bin\bash.exe`, `sh.exe`, `git.exe` and `Git\cmd\git.exe` are
@@ -153,7 +153,7 @@ cannot run something; remove it in the commit that records the result.
 
 Everything here passed on Linux on 2026-12-30.
 
-- [ ] `node --test ~/.config/ai/lib/*.test.mjs ~/.config/codex/hooks/*.test.mjs
+- [ ] `node --test ~/.config/ai/{lib/tests,scripts/tests,skills/project-bootstrap/tests,tests}/*.test.mjs ~/.config/codex/hooks/*.test.mjs
       ~/.config/codex/scripts/*.test.mjs`, from Git Bash on Windows. On macOS this is also
       the first run of `repo-suites` and `git-hooks` with bash 3.2 and BSD `find`, of the
       project-bootstrap files, of the BSD `mv -h` fallback for skill links, of the BSD awk
@@ -174,7 +174,7 @@ Everything here passed on Linux on 2026-12-30.
       and `~/.claude/commands` are gone, your own settings stay, and the second deploy
       changes nothing. On Windows also check the path separators in
       `CLAUDE_CODE_PLUGIN_DIRS`.
-- [ ] Run `go test ./...` from `ai/lib/frontmatter` on macOS and Windows.
+- [ ] Run `go test ./...` from `ai/tests/frontmatter` on macOS and Windows.
 - [ ] `claude plugin test` for gaebu (39), pager-view (67) and pm-band (53), and `/clear`
       with all three loaded.
 - [ ] `ask-codex`, `ask-claude` and the status line, each once. On Windows check that they

@@ -15,7 +15,9 @@ ai/
 │   └── private/                # gitignored (sensitive references, internal scan rules)
 ├── skills/                     # Skills usable from any AI assistant
 │   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
+├── tests/                      # Checks spanning clients and repository directories, including the frontmatter Go module
 ├── scripts/
+│   ├── tests/                  # Bootstrap, sync, vendor and harness statistics
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
 │   ├── harness-stats.mjs       # Run node ai/scripts/harness-stats.mjs --help to compare local rework, questions and skill use
 │   ├── sync-back.sh            # Run by hand — copies Claude settings back into the repo, checks AGENTS.manifest; `--check` only reports
@@ -24,12 +26,14 @@ ai/
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (design, backlog, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the backlog store
-    ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in repo-suites.test.mjs
-    ├── frontmatter/            # YAML metadata, agent fields and mod command conflicts
-    ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
-    ├── project-bootstrap-fixture.mjs  # Throwaway repositories for the project bootstrap tests
+    ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in tests/repo-suites.test.mjs
+    ├── publish-guard.sh        # Publication checks backed by publish-guard.mjs, shell-commands.mjs and publish-rules.txt
+    ├── tests/                  # Engine, locking, publication, session and suite selection tests
     └── verify-no-residual-tokens.sh
 ```
+
+Put shared programs in `ai/lib/`. Keep their tests in `ai/lib/tests/`, script tests in `ai/scripts/tests/` and skill tests in the skill's `tests/` folder.
+Use `ai/tests/` for checks shared across directories. Run `git ls-files | bash ai/lib/repo-suites.sh run` from the repository root to select the same suites as CI.
 
 ## Token substitution
 
