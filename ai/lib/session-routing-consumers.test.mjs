@@ -89,7 +89,7 @@ test("statusline, pm-band and pre-commit contracts contain no checkout-current r
   const statuslineSource = await readFile(statusline, "utf8");
   const band = await readFile(join(repo, "claude", "mods", "pm-band", "hooks", "register.tsx"), "utf8");
   const verifier = await readFile(join(repo, "claude", "agents", "pre-commit-verifier.md"), "utf8");
-  const invocation = await readFile(join(repo, "claude", "memory", "claude-feedback_pre_commit_scan_invoke.md"), "utf8");
+  const invocation = await readFile(join(repo, "claude", "rules", "claude-subagent-trust.md"), "utf8");
   assert.doesNotMatch(statuslineSource, /resolve-session|\.agents\/state\/current\.txt/);
   assert.match(band, /'resolve-session'/);
   assert.match(band, /PM_SESSION_ID: sessionId/);
@@ -129,7 +129,7 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(roadmap, /launcher\/dashboard/);
   assert.match(roadmap, /session-routing block/);
 
-  for (const path of ["claude/DEVGUARD.md", "codex/DEVGUARD.md", "claude/README.md", "codex/README.md"]) {
+  for (const path of ["claude/CLAUDE.md", "codex/DEVGUARD.md", "claude/README.md", "codex/README.md"]) {
     const source = await readFile(join(repo, path), "utf8");
     assert.match(source, /session binding|session-bound|session routing/i, `${path} must document session routing`);
     assert.match(source, /launcher-only/, `${path} must document main launcher semantics`);
@@ -140,7 +140,7 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(guardrails, /Explicit non-plan task wording/);
   assert.match(guardrails, /plan execution or lifecycle action requires a validated session binding/i);
 
-  for (const path of ["claude/DEVGUARD.md", "codex/DEVGUARD.md"]) {
+  for (const path of ["claude/CLAUDE.md", "codex/DEVGUARD.md"]) {
     assert.doesNotMatch(
       await readFile(join(repo, path), "utf8"),
       /restored or compacted summaries are context only/,

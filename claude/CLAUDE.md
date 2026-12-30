@@ -2,8 +2,11 @@
 
 @PERSONAL.md
 @guardrails.md
-@DEVGUARD.md
 @MEMORY.md
+
+## Active Plan Context
+
+Obey the injected session-routing block — it carries the validated session binding. In an unbound session main `current.txt` is launcher-only; never infer plan, branch, or approval scope from it or from another session's selection.
 
 ## Hook-Enforced (Claude Code only)
 

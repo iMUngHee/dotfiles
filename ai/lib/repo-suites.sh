@@ -41,7 +41,7 @@ ai/lib/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hoo
 ai/lib/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
 ai/lib/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/* ai/skills/design/SKILL.md
 ai/lib/session-routing-consumers.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/guardrails.md ai/skills/*/SKILL.md
-ai/lib/session-routing-consumers.test.mjs <- claude/DEVGUARD.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/memory/*.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
+ai/lib/session-routing-consumers.test.mjs <- claude/CLAUDE.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/rules/claude-subagent-trust.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
 ai/lib/shell-env.test.mjs <- lib/shell-env.sh zsh/.zshenv
 ai/lib/stop-hooks.test.mjs <- ai/lib/repo-suites.sh claude/hooks/stop-handler.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh claude/settings.json
 ai/lib/stop-hooks.test.mjs <- codex/hooks/stop-gate.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
