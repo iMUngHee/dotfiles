@@ -146,6 +146,9 @@ if [ -f "$TARGET_CFG" ]; then
     yq eval-all -p toml -o toml \
         "select(fileIndex == 0) * select(fileIndex == 1) | del($DEL_KEYS)" \
         "$TARGET_CFG" "$TEMPLATE" > "$CFG_TMP"
+elif command -v yq &>/dev/null; then
+    # Use the same TOML serialization as a redeploy.
+    yq -p toml -o toml "del($DEL_KEYS)" "$TEMPLATE" > "$CFG_TMP"
 else
     cat "$TEMPLATE" > "$CFG_TMP"
 fi

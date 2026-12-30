@@ -199,6 +199,16 @@ test("Codex deploy removes retired network config while preserving local MCP ser
   }
 });
 
+test("first Codex config is byte stable on the next deploy", async () => {
+  const f = await fixture("codex");
+  const file = join(f.home, ".codex/config.toml");
+  await unlink(file);
+  f.run();
+  const first = await readFile(file, "utf8");
+  f.run();
+  assert.equal(await readFile(file, "utf8"), first);
+});
+
 test("Codex deploy prepares an opt-in socket profile with this machine's UID", async () => {
   const f = await fixture("codex");
   f.run();
