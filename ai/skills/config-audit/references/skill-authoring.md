@@ -1,6 +1,6 @@
 # Skill Authoring Measurement Contract
 
-Checked against the Claude Code skills documentation on 2026-07-20:
+Checked against the Claude Code skills documentation on 2026-12-30:
 
 https://code.claude.com/docs/en/skills
 
@@ -26,13 +26,18 @@ The reporter recognizes the current Claude Code skill fields below:
 | `disable-model-invocation` | Boolean |
 | `user-invocable` | Boolean |
 | `allowed-tools` | String or string list |
+| `disallowed-tools` | String or string list |
 | `model` | String |
 | `effort` | String |
 | `context` | String |
 | `agent` | String |
+| `background` | Boolean; only read with `context: fork` |
 | `hooks` | Mapping or list |
 | `paths` | String or string list |
 | `shell` | String |
+| `metadata` | Mapping |
+| `license` | String |
+| `compatibility` | String |
 
 Claude Code treats these fields as optional, with `description` recommended. The local catalog expects `name`, `description`, and `disable-model-invocation` to be explicit so invocation intent is reviewable. Missing explicit local fields are warnings, not parse failures.
 
@@ -82,6 +87,7 @@ All sizes are Unicode character counts, not byte counts or tokenizer estimates.
 | Claude manual-only characters | Combined text excluded by `disable-model-invocation: true` |
 | Codex description characters | `description` in the effective Codex deployment scope |
 | Body lines | Markdown body lines after frontmatter |
+| Body characters | Trimmed Markdown body after frontmatter; only diagnosed, not listed |
 | Nested skills | Nested `SKILL.md` files under deployed top-level skill roots |
 
 The Codex total is a deterministic deployment inventory. It is not labeled as exact prompt tokens or proof that every installed Codex version consumes every field identically. Runtime samples are compared separately and any mismatch is reported rather than guessed away.
@@ -105,6 +111,7 @@ The reporter emits raw totals and ranked contributors. It intentionally has no 3
 - Intentional overlay shadowing
 - More than 1,536 combined Claude listing characters under the documented default cap
 - More than 500 body lines under the documented skill-body recommendation
+- More than 20,000 body characters: after a compaction Claude Code re-attaches only the first 5,000 tokens of a skill, so rules further down are lost for the rest of the session
 
 Warnings do not change the process exit code. Any failure produces exit code 1. Invalid CLI arguments or an analysis failure produce exit code 2.
 

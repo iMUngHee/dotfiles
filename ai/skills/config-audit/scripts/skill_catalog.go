@@ -20,6 +20,9 @@ import (
 const (
 	claudeListingCap = 1536
 	skillBodyLineCap = 500
+	// After a compaction Claude Code re-attaches the first 5,000 tokens of a skill, about this
+	// many characters of English.
+	skillBodyCharCap = 20000
 )
 
 var (
@@ -28,6 +31,8 @@ var (
 		"arguments": {}, "disable-model-invocation": {}, "user-invocable": {},
 		"allowed-tools": {}, "model": {}, "effort": {}, "context": {},
 		"agent": {}, "hooks": {}, "paths": {}, "shell": {},
+		"disallowed-tools": {}, "background": {}, "metadata": {}, "license": {},
+		"compatibility": {},
 	}
 	requiredLocalFields = []string{"name", "description", "disable-model-invocation"}
 	resourcePrefixes    = []string{"references/", "scripts/", "assets/"}
@@ -270,6 +275,13 @@ func (c *catalog) parseSkill(path, tier, topDirectory string) (skillRecord, erro
 			Suggestion: "Move conditional detail into an explicitly referenced supporting file.",
 		})
 	}
+	if bodyChars := len([]rune(strings.TrimSpace(body))); bodyChars > skillBodyCharCap {
+		c.addDiagnostic(diagnostic{
+			Severity: "warn", Code: "skill-body-chars", Path: relativePath,
+			Message:    fmt.Sprintf("SKILL.md body is %d characters; Claude Code can drop what follows the first %d after a compaction", bodyChars, skillBodyCharCap),
+			Suggestion: "Put the rules first and move conditional detail into an explicitly referenced supporting file.",
+		})
+	}
 	c.diagnoseResources(body, path, relativePath)
 
 	return skillRecord{
@@ -383,17 +395,20 @@ func (c *catalog) diagnoseFields(metadata map[string]any, relativePath string) {
 
 func validFieldType(field string, value any) bool {
 	switch field {
-	case "name", "description", "when_to_use", "argument-hint", "model", "effort", "context", "agent", "shell":
+	case "name", "description", "when_to_use", "argument-hint", "model", "effort", "context", "agent", "shell", "license", "compatibility":
 		_, ok := value.(string)
 		return ok
-	case "disable-model-invocation", "user-invocable":
+	case "disable-model-invocation", "user-invocable", "background":
 		_, ok := value.(bool)
 		return ok
-	case "arguments", "allowed-tools", "paths":
+	case "arguments", "allowed-tools", "disallowed-tools", "paths":
 		if _, ok := value.(string); ok {
 			return true
 		}
 		return stringSlice(value)
+	case "metadata":
+		_, ok := value.(map[string]any)
+		return ok
 	case "hooks":
 		switch value.(type) {
 		case map[string]any, []any:
