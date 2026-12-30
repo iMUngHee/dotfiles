@@ -45,7 +45,7 @@ Each call keeps the headless rules (read-only, `gtimeout 600`, stdin).
 ## Headless hard rules
 
 - Pass the question only through stdin. Claude substitutes skill arguments before Bash parses commands, so even double quotes allow command substitution.
-- **`--sandbox read-only`** — ask semantics. `codex exec` default is `workspace-write` so this MUST be explicit. If the user's instruction genuinely requires writes, surface the conflict and stop — do not silently escalate.
+- **`--sandbox read-only`** — ask semantics. without the flag `codex exec` takes `sandbox_mode` from `~/.codex/config.toml`, which this config sets to `danger-full-access`, so it MUST be explicit. If the user's instruction genuinely requires writes, surface the conflict and stop — do not silently escalate.
 - **No `--model`** — Codex uses configured/built-in default. `best` alias is rejected on ChatGPT accounts.
 - **`--ephemeral`** — no Codex-side session persistence.
 - **`--skip-git-repo-check`** — works outside git repos, avoids spurious prompts.

@@ -12,7 +12,7 @@ Enable the native lints and lint groups that enforce the adopted conventions, in
 | --- | --- | --- |
 | Formatter that can check without writing | fast | `cargo fmt --check`, `prettier --check`, `files=$(gofmt -l .) && test -z "$files"` (require success and empty output), `ruff format --check` |
 | Linter with warnings as errors | fast | `cargo clippy -- -D warnings`, `eslint --max-warnings 0`, `golangci-lint run`, `ruff check` |
-| Lint suppression that must carry a reason | fast | Rust `#[expect(lint, reason = "...")]`, ESLint `eslint-comment/require-description`, `//nolint:name // reason` |
+| Lint suppression that must carry a reason | fast | Rust `#[expect(lint, reason = "...")]`, ESLint `@eslint-community/eslint-comments/require-description`, `//nolint:name // reason` |
 | Ban with a message: forbid an API, import or type and say what to use instead | fast | clippy `disallowed-methods`/`disallowed-types` with `reason`, ESLint `no-restricted-imports`/`no-restricted-syntax` with `message`, ruff `flake8-tidy-imports.banned-api` with `msg`, golangci `forbidigo`/`depguard` |
 | Strict type checking | fast | `tsc --noEmit` with `strict`, `pyright --project <config>` with `"typeCheckingMode": "strict"` in the config, `mypy --strict` |
 | Import boundaries between layers | fast | dependency-cruiser, eslint-plugin-boundaries, import-linter, `go list -deps`, `cargo metadata` |

@@ -114,7 +114,7 @@ The reporter emits raw totals and ranked contributors. It intentionally has no 3
 - More than 500 body lines under the documented skill-body recommendation
 - More than 20,000 body characters: after a compaction Claude Code re-attaches only the first 5,000 tokens of a skill, so rules further down are lost for the rest of the session
 
-Warnings do not change the process exit code. Any failure produces exit code 1. Invalid CLI arguments or an analysis failure produce exit code 2.
+Warnings do not change the process exit code. Any failure produces exit code 1. Invalid CLI arguments or an analysis failure produce exit code 2. `go run .` turns both into 1; for the second it prints `exit status 2` on stderr.
 
 ## Resource checks
 

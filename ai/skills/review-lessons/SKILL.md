@@ -254,7 +254,7 @@ Then, on each run:
 
 **Length.** Cap Adopted at 12 and Candidates at 15. Over the cap, compress from the weakest
 evidence upward — `dormant` first, then oldest `Last evidence`, then single-reviewer one-offs
-— to the one-line form. `Rejected points` are one line each by construction and are not capped;
+— to the one-line form. `Rejected points` are two lines each by construction and are not capped;
 they are the cheapest and most easily re-derived mistakes in the file.
 
 Age is a signal to re-check, not an expiry rule.
