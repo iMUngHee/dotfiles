@@ -67,9 +67,9 @@ Against the [base](#base): a row the base lists may not change its command or di
 
 ## Pre-push
 
-The hook stops the push if `git status` fails.
+The hook stops the push if `git status` fails, including during a pass lookup.
 
-The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds and runs `check.sh --fast` when it does not. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
+The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds, runs `check.sh --fast` on exit 1 (no matching pass) and stops on other errors. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
 
 ## Layer policy
 

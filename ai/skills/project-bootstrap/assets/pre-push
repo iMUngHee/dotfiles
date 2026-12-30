@@ -32,5 +32,8 @@ done
 if scripts/check.sh --passed; then
 	echo "pre-push: HEAD already passed scripts/check.sh here; skipping the fast check"
 	exit 0
+elif [ "$?" -ne 1 ]; then
+	echo "pre-push: could not check the pass record" >&2
+	exit 2
 fi
 exec scripts/check.sh --fast

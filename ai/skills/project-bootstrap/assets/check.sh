@@ -902,7 +902,7 @@ export CHECK_RESOLVED_BASE=$gate_base CHECK_BASE_ERROR
 
 if [ "$mode" = passed ]; then
 	# A run without a base never compared growth, so it never counts.
-	[ -n "$gate_base" ] && clean && grep -qE "^(fast|full) $(pass_key)\$" "$passes" 2>/dev/null
+	[ -n "$gate_base" ] && clean && [ -f "$passes" ] && grep -qE "^(fast|full) $(pass_key)\$" "$passes"
 	exit
 fi
 
