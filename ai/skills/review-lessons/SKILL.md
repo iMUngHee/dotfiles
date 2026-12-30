@@ -44,30 +44,15 @@ Recording a `LOCAL` entry touches no network: after these checks it goes straigh
 A collection run also needs `gh auth status` to succeed, then does §2–§5. When `gh` is
 unauthenticated, still record the LOCAL entries and report the collection as skipped.
 
-Derive every identifier from the remote rather than hardcoding it — this skill lives in a
-public repository and must carry no organisation-specific host, slug, account, or PR number,
-including in examples and error text:
-
-```bash
-host=$(gh repo view --json url --jq '.url | split("/")[2]')
-owner=$(gh repo view --json owner --jq .owner.login)
-name=$(gh repo view --json name --jq .name)
-me=$(gh api --hostname "$host" user --jq .login)
-```
-
-`gh api` defaults to the public host, so `--hostname "$host"` is required on every call —
-without it an enterprise host returns 404 for every path.
-
-`gh repo view` resolves the repo the way `gh` itself does. On a fork that is the upstream
-default; if the PRs you want are on the fork, say which repo was targeted in the output
-header so the sample is explainable.
+This skill lives in a public repository, so it carries no organisation-specific host, slug,
+account, or PR number, including in examples and error text. §3 derives them from the remote.
 
 ## 2. Sample
 
 Stated in the output so the sample can be reproduced:
 
-- PRs authored by the current user: `gh pr list --author @me --state all`
-  (use `--author @me` — a literal login may not match, depending on the host)
+- PRs authored by the current user, in the repository that `gh repo view` resolves. On a fork
+  that is the upstream default, so name the repository in the output header
 - Ordered by creation date, newest first; open, merged and closed PRs all count
 - Scan **40 PRs**, target **20 distinct feedback threads**
 - Hitting the PR cap first is a normal outcome. Report the shortfall; do not widen silently
@@ -75,28 +60,15 @@ Stated in the output so the sample can be reproduced:
 Count threads, not comments: one contested point with a long reply chain, or one reviewer
 splitting a single concern across several lines, would otherwise dominate the sample.
 
-## 3. Fetch — one batched GraphQL query
-
-REST needs three calls per PR. GraphQL aliases fetch every PR in a **single** request, and
-returns review threads pre-grouped instead of leaving you to reassemble them from
-`in_reply_to_id`. A 40-PR query is roughly 11 KB of query text and stays well inside limits.
-
-Build the query with `jq`, not a shell loop. **In zsh an unquoted `$var` does not word-split**,
-so `for n in $nums` silently iterates once with the whole string as `n` and produces a query
-covering a single PR. Generating the text in `jq` avoids the shell's splitting rules entirely:
+## 3. Fetch
 
 ```bash
-q=$(gh pr list --author @me --state all --limit 40 --json number \
-  | jq -r --arg o "$owner" --arg n "$name" '
-      "query { repository(owner: \"\($o)\", name: \"\($n)\") { "
-      + ([.[].number | "p\(.): pullRequest(number: \(.)) { number title createdAt
-          reviewThreads(first:30){nodes{isResolved comments(first:10){nodes{author{login __typename} path body}}}}
-          reviews(first:20){nodes{author{login __typename} body state}}
-          comments(first:30){nodes{author{login __typename} body}} }"] | join(" "))
-      + " } }"')
-
-gh api --hostname "$host" graphql -f query="$q"
+out=$(mktemp) && node ~/.config/ai/skills/review-lessons/collect.mjs > "$out" && echo "$out"
 ```
+
+The printed path holds `repository`, `me` and `pullRequests`, with every page of the three
+sources. No path means the collection failed: report the reason it printed and leave the
+existing lessons file as it is. An empty `pullRequests` is a finished collection of 0 PRs.
 
 Three sources, because a point can land in any of them:
 
@@ -114,7 +86,7 @@ feedback received".
 | Author | Treatment |
 |---|---|
 | `author.__typename == "Bot"` | **Exclude.** Feeding AI-authored review back into an AI turns its own output into a norm |
-| The PR author (`$me`) | Not feedback. Evidence of how the point was **resolved** |
+| The PR author (`me`) | Not feedback. Evidence of how the point was **resolved** |
 | Anyone else | The feedback itself |
 
 Use `__typename`, not a login pattern. A bot's REST `login` may end in `[bot]` while the same
