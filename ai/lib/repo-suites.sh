@@ -38,6 +38,7 @@ ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mj
 ai/lib/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
 ai/lib/project-bootstrap.test.mjs ai/lib/project-bootstrap-audit.test.mjs ai/lib/project-bootstrap-gate.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
 ai/lib/project-bootstrap-layers.test.mjs ai/lib/project-bootstrap-rules.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
+ai/lib/publish-guard.test.mjs <- ai/lib/publish-guard.sh ai/lib/publish-guard.mjs ai/lib/publish-rules.txt ai/lib/shell-commands.mjs codex/hooks/publish-guard.sh
 ai/lib/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
 ai/lib/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
 ai/lib/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/* ai/skills/design/SKILL.md

@@ -1,0 +1,13 @@
+# What publish-guard.mjs lets an agent publish without asking 대협.
+#
+# owner <account>
+#   A push, release, issue or pull request goes through when every repository it
+#   writes to belongs to this GitHub account.
+# hold push <owner/repo> <date> <대협's words>
+#   No push to this repository for now. Delete the line to end the hold.
+
+owner iMUngHee
+
+hold push iMUngHee/dotfiles 2026-12-30 pushes come later
+hold push iMUngHee/gaebu 2026-12-30 pushes come later
+hold push iMUngHee/meolli 2026-12-30 pushes come later
