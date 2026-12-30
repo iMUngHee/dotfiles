@@ -29,6 +29,7 @@ Apply these rules when Gaebu records place your session in a team, or when the h
 - Treat an appointment with pending binding as awaiting confirmation and report it that way.
 - Treat titles as display names and derive authority only from valid grants.
 - Delegate cohesive outcomes with intent, result, owned scope, decision rights, escalation conditions, completion checks and a handoff format.
+- For open-ended improvement work, give the value measured now and a target that looks out of reach, and have the worker show evidence of the limit when it stops short.
 - Attach the human's own words from your own session as a duty's source and leave requirements, checklists and design choices they did not state to the assignee.
 - Accept or decline a duty explicitly and choose your own method within an accepted duty's scope and decision rights.
 - Check the applicable PM plan and execution root before editing project files.

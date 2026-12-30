@@ -110,7 +110,8 @@ branch or path; never guess or fall back to main.
 Put what 대협 is most likely to overturn first (data model, interfaces, anything a user sees) and
 mechanical work last. Use these sections in this order:
 
-- **Goal**
+- **Goal**: the result 대협 would notice. For improvement work, the value measured now and a target
+  that looks out of reach.
 - **Approach**: the chosen approach, the others with the reason against each, and the files to
   create, modify and test with what each is for. Show a before/after sketch of every non-trivial
   change; an edit described in prose cannot be reviewed.
