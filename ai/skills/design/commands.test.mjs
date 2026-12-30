@@ -120,6 +120,8 @@ test("a plan of a backlog item is saved, bound, approved and closed", async (t) 
   f.ok(fill(command(retro, " complete <KEY> ", "--status done"), closing), worktree.execution_root);
   assert.match(await read(), /^status: done$/m);
   assert.match(f.ok('"$pm" validate'), /0 errors/);
+  assert.equal(JSON.parse(f.ok(fill(command(retro, " worktree validate"), closing))).ok, true);
+  assert.equal(JSON.parse(f.ok(fill(command(retro, " worktree prune "), closing))).removed, true);
 });
 
 test("a cancelled standalone plan ends as dropped and leaves no worktree", async (t) => {
@@ -130,4 +132,11 @@ test("a cancelled standalone plan ends as dropped and leaves no worktree", async
   assert.match(await read(), /^status: dropped$/m);
   assert.equal(JSON.parse(f.ok(fill(command(design, " worktree prune "), values))).removed, true);
   assert.match(f.ok('"$pm" validate'), /0 errors/);
+});
+
+test("work done without a plan is recorded as done", async (t) => {
+  const f = await setup(t);
+  f.ok('"$pm" task create APP --title App\n"$pm" add small "Small fix" --task APP');
+  f.ok(fill(command(retro, " close "), { "<KEY>": "APP", "<id>": "small", "<what was done>": "Fixed the typo" }));
+  assert.match(f.ok('"$pm" recent'), /Fixed the typo/);
 });

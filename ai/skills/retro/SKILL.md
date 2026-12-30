@@ -122,6 +122,10 @@ pm="$HOME/.config/ai/skills/pm-roadmap/pm"
   A standalone plan has no backlog item to carry a `Reason`, so `--reason` is ignored
   here — record why it was abandoned in `## Post-Implementation Notes`. This journals the plan-only transition and performs the same exact all-worktree
   pointer cleanup. Never edit status or current directly.
+- **A backlog item that never had a plan**:
+  ```bash
+  "$pm" close <KEY> <id> --status done --reason "<what was done>"
+  ```
 
 **Harvest durable decisions → task memory**: for each decision/gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
 ```bash
@@ -136,7 +140,15 @@ This upserts (by title) `.agents/tasks/<KEY>/memory.md` through ops (lock + atom
 
 Skip entirely when the session produced neither code nor critique.
 
-After applying, if either close transaction ran, run the invariant checker once (`pm validate`) and report its output — a read-only self-check of the just-written plan/task state.
+After a close, check the plan/task state and the worktrees once, and report the output:
+```bash
+"$pm" validate
+"$pm" worktree validate --all
+```
+`--all` lists in `warnings` the worktrees that finished plans left behind. Once a plan's branch is merged, offer to remove its worktree from the main checkout; the branch stays, and a worktree with uncommitted changes is refused. Do not offer it before the merge.
+```bash
+"$pm" worktree prune --plan <plan-path>
+```
 
 ## Rules
 
