@@ -52,7 +52,7 @@ async function fixture() {
   return { home, root, env, run };
 }
 
-test("bootstrap backs up settings while excluding runtime locks and scratch directories", async () => {
+test("bootstrap backs up settings without transcripts, runtime locks and scratch directories", async () => {
   const { home, run } = await fixture();
   for (const tool of [".claude", ".codex"]) {
     const source = join(home, tool);
@@ -65,6 +65,11 @@ test("bootstrap backs up settings while excluding runtime locks and scratch dire
       await mkdir(join(source, runtime));
       await writeFile(join(source, runtime, "session.lock"), "runtime only\n");
     }
+    for (const folder of ["projects", "sessions", "archived_sessions", "packages"]) {
+      await mkdir(join(source, folder));
+      await writeFile(join(source, folder, "session.jsonl"), "transcript\n");
+    }
+    await writeFile(join(source, "thread_history_1.sqlite-wal"), "transcript index\n");
   }
   run(["--no-cleanup-backups"], `
     stat() { if [ "$1" = -c ]; then printf 1; return 1; fi; printf 700; }
@@ -78,6 +83,7 @@ test("bootstrap backs up settings while excluding runtime locks and scratch dire
     assert.deepEqual((await readdir(saved)).sort(), [".hidden-setting", "settings.json"]);
     assert.equal(await readFile(join(saved, "settings.json"), "utf8"), "fixture settings\n");
     assert.equal(await readFile(join(saved, ".hidden-setting"), "utf8"), "fixture hidden setting\n");
+    assert.equal(await readFile(join(home, tool, "projects", "session.jsonl"), "utf8"), "transcript\n");
   }
 });
 

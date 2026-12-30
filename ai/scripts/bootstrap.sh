@@ -60,6 +60,9 @@ echo "Root:   $ROOT_DIR"
 # and top-level *.lock files. Windows refuses to copy the open files; these
 # coordinate running processes and must not be restored as settings.
 #
+# Transcripts with the project memories beside them, their indexes, logs and
+# Codex's own program files are gigabytes that a deploy never touches.
+#
 # cp has no exclude, so the entries are enumerated instead of copying the
 # directory whole.
 backup_dir() {
@@ -88,6 +91,8 @@ backup_dir() {
         [ -e "$entry" ] || [ -L "$entry" ] || continue
         case "${entry##*/}" in
             tmp | .tmp | thread-writer-locks | project-metadata-locks | *.lock) continue ;;
+            projects | sessions | archived_sessions | packages) continue ;;
+            thread_history_*.sqlite* | logs_*.sqlite*) continue ;;
         esac
         cp -a "$entry" "$dest/"
     done
