@@ -188,6 +188,28 @@ test("release switches a shallow tag install to a pinned SHA it lacks and report
   assert.equal(r.status, `ok (pinned), upstream moved ${moved.slice(0, 12)}`);
 });
 
+test("a fetch waits for git's automatic maintenance, so the checkout never races it", () => {
+  const f = fixture();
+  const up = f.upstream("eng", [{ tag: "v1.0.0" }]);
+  const pinned = f.commit(up.dir, {});
+  const trace = join(f.root, "trace.json");
+  // A commit the server lacks takes both full-history fallbacks: unshallow first, then a plain fetch.
+  const absent = "1".repeat(40);
+  for (const ref of ["v1.0.0", absent, absent, pinned]) {
+    f.manifest([`eng release ${up.url} ${ref} - -`]);
+    const r = f.run(["sync", "eng"], { GIT_TRACE2_EVENT: trace });
+    assert.equal(r.status, ref === absent ? 1 : 0, r.stdout + r.stderr);
+  }
+  const maintenance = readFileSync(trace, "utf8")
+    .split("\n")
+    .filter((line) => line.includes('"child_start"') && line.includes('"maintenance"'));
+  assert.ok(maintenance.length >= 4, `expected one run per fetch, got ${maintenance.length}`);
+  assert.deepEqual(
+    maintenance.filter((line) => line.includes('"--detach"')),
+    [],
+  );
+});
+
 test("name@ref overrides the manifest ref for one sync", () => {
   const f = fixture();
   const up = f.upstream("eng", [{ tag: "v1.0.0" }, { tag: "v1.2.0" }]);

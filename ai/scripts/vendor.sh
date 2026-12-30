@@ -503,19 +503,25 @@ check_git() { # <name> <kind> <source> <ref> <dest>
 
 # Fetch <ref> (a tag or a SHA) into the clone. A tag is fetched with force, so a
 # tag moved upstream replaces the local one instead of being refused.
+#
+# A fetch ends with git's automatic maintenance, which by default moves to the
+# background and can delete a pack the next checkout is opening. The checkout then
+# succeeds but prints hundreds of "packfile ... index unavailable" errors, so the
+# fetch waits for maintenance here.
 fetch_ref() { # <dir> <ref>
     local dir="$1" ref="$2"
+    local fetch=(git -C "$dir" -c gc.autoDetach=false fetch -q)
     if is_sha "$ref"; then
         # GitHub serves a commit by SHA; a server that refuses falls back to full history.
-        if ! git -C "$dir" fetch -q --depth 1 origin "$ref" 2>/dev/null; then
+        if ! "${fetch[@]}" --depth 1 origin "$ref" 2>/dev/null; then
             if [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = true ]; then
-                git -C "$dir" fetch -q --unshallow --tags origin || return 1
+                "${fetch[@]}" --unshallow --tags origin || return 1
             else
-                git -C "$dir" fetch -q --tags origin || return 1
+                "${fetch[@]}" --tags origin || return 1
             fi
         fi
     else
-        git -C "$dir" fetch -q --depth 1 origin "+refs/tags/$ref:refs/tags/$ref"
+        "${fetch[@]}" --depth 1 origin "+refs/tags/$ref:refs/tags/$ref"
     fi
 }
 
