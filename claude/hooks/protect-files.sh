@@ -148,12 +148,22 @@ check_command() {
     scan="${scan//$a/__allowlisted__}"
   done
 
+  # Two code forms name no file: an environment object (`process.env.HOME`, but
+  # not `config/process.env`) and a jq field inside an expression (`[.key,`,
+  # `| .key`, `[].key`). Matched case-sensitively, unlike the patterns below.
+  # If sed fails, the unfiltered text is checked. Kept in step with codex/hooks.
+  local filtered
+  if filtered=$(printf '%s\n' "$scan" | LC_ALL=C sed -E \
+    -e 's/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this)\.env|cmd\.Env)/\1_/g' \
+    -e 's/(\[\]|[[({|,] *)\.key/\1_/g'); then
+    scan=$filtered
+  fi
+
   # Extension patterns need a trailing word boundary in command text: a bare
   # substring match blocks ordinary code like `d.keys()`. A real extension ends
   # the token, so require a non-word character or end-of-string.
-  # Known limit: `jq ".key"` is still blocked, since a closing quote is as valid
-  # a boundary as a real filename end. Accepted — every observed false positive
-  # was `.keys()`, and loosening further starts missing actual key files.
+  # Known limit: `jq ".key"` is still blocked, since a quote surrounds a real
+  # filename just as well.
   for p in "${EXT_PATTERNS[@]}"; do
     local re='\'"$p"'([^[:alnum:]_]|$)'
     if [[ "$scan" =~ $re ]]; then

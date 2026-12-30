@@ -123,6 +123,17 @@ check_command() {
     scan="${scan//$a/__allowlisted__}"
   done
 
+  # Two code forms name no file: an environment object (`process.env.HOME`, but
+  # not `config/process.env`) and a jq field inside an expression (`[.key,`,
+  # `| .key`, `[].key`). Matched case-sensitively, unlike the patterns below.
+  # If sed fails, the unfiltered text is checked. Kept in step with claude/hooks.
+  local filtered
+  if filtered=$(printf '%s\n' "$scan" | LC_ALL=C sed -E \
+    -e 's/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this)\.env|cmd\.Env)/\1_/g' \
+    -e 's/(\[\]|[[({|,] *)\.key/\1_/g'); then
+    scan=$filtered
+  fi
+
   # Match Claude's extension boundary rule: os.environ and Object.keys() are
   # code identifiers, not sensitive filenames. An exact .key property remains
   # conservatively blocked because its boundary also looks like a file's.
