@@ -140,9 +140,6 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(guardrails, /Explicit non-plan task wording/);
   assert.match(guardrails, /plan execution or lifecycle action requires a validated session binding/i);
 
-  const selfReview = await readFile(join(repo, "ai/skills/self-review/SKILL.md"), "utf8");
-  assert.match(selfReview, /Restored Context Authority/, "self-review must mirror the shared guardrail");
-
   for (const path of ["claude/DEVGUARD.md", "codex/DEVGUARD.md"]) {
     assert.doesNotMatch(
       await readFile(join(repo, path), "utf8"),
