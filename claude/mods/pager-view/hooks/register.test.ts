@@ -68,6 +68,7 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
     /** How many characters of the export arrive at a time. */
     pieceSize: 37,
     exportFails: false,
+    listingFails: false,
     exportHangs: false,
     /** Set to hold the next export until the test lets it go. */
     hold: null as null | Promise<void>,
@@ -103,23 +104,25 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
       const name = w.names[String(session)]
       return exited(0, `host:    claude\nsession: ${session} (via flag)\n${name ? `name:    ${name}\n` : ''}`)
     }
-    if (sub === 'ls') {
-      const mine = w.messages.filter(m => m.to === w.names[String(session)])
-      if (mine.length === 0) return exited(0, 'nothing here\n')
-      return exited(
-        0,
-        ['ID    INBOX  FROM  STATE      BODY', ...mine.map(m => `#${m.id}  ${m.to}  ${m.from}  delivered  ${m.body}`)].join('\n'),
-      )
-    }
     if (sub === 'who') {
       return exited(0, w.who)
     }
     return exited(2, '', 'unexpected')
   })
-  // `pager export` is read as a stream: the store's rows in pieces that cut lines apart.
+  // `pager ls` and `pager export` are read as streams, in pieces that cut lines apart.
   on('process.spawn', async function* ($, e) {
     w.runs.push(e)
     if (!w.isInstalled) throw new Error('spawn pager ENOENT')
+    if (e.argv[1] === 'ls') {
+      expect(e.argv.slice(2, 4)).toEqual(['-json', '--session'])
+      const mine = w.messages.filter(m => m.to === w.names[String(e.argv[4])])
+      const listing = JSON.stringify(mine.map(m => ({ id: m.id, alias: m.to, sender_label: m.from, body: m.body })))
+      const half = Math.floor(listing.length / 2)
+      yield { stream: 'stdout' as const, text: listing.slice(0, half) }
+      if (w.listingFails) yield { stream: 'stderr' as const, text: 'pager: store locked\n' }
+      else yield { stream: 'stdout' as const, text: listing.slice(half) }
+      return { value: { code: w.listingFails ? 1 : 0, signal: null } }
+    }
     const held = w.hold
     const text = w.messages
       .map(m =>
@@ -188,6 +191,70 @@ async function boxes(ui: { findAll: (query: { type: string }) => Promise<Found[]
 async function chips(ui: { findAll: (query: { type: string }) => Promise<Found[]> }, text: string): Promise<Found[]> {
   return (await ui.findAll({ type: 'Text' })).filter(one => one.text === text && one.props.backgroundColor !== undefined)
 }
+
+/** How many times each pager subcommand ran since the last look. */
+function runsOf(w: ReturnType<typeof world>): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const one of w.runs.splice(0)) counts[String(one.argv[1])] = (counts[String(one.argv[1])] ?? 0) + 1
+  return counts
+}
+
+const MINUTE = 60_000
+const REPLY = (id: number): Message => ({ id, to: 'buni', from: 'wogi', fromSession: 'sid-a', body: `reply ${id}` })
+
+describe('polling', () => {
+  test('a pane that is closed, or behind another tab, costs a listing a poll and one whole read a minute', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    runsOf(w)
+    await w.clock.advance(MINUTE)
+    expect(runsOf(w)).toEqual({ ls: 12, whoami: 1, export: 1, who: 1 })
+
+    await opened($, w)
+    w.isShown = false
+    runsOf(w)
+    await w.clock.advance(MINUTE)
+    expect(runsOf(w)).toEqual({ ls: 12, whoami: 1, export: 1, who: 1 })
+  })
+
+  test('mail received while the pane is closed shows at the next poll; mail sent, within the minute or when the pane opens', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain('mail 11')
+
+    w.messages.push(REPLY(12))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain('mail 11')
+    await w.clock.advance(MINUTE)
+    expect(await bandText($)).toContain('→ buni 49m  reply 12')
+
+    w.messages.push(REPLY(13))
+    const ui = await opened($, w)
+    expect(textOf(await ui.drawn())).toContain('you: reply 13')
+    // On screen every poll reads the whole store, so what is sent shows as fast as what is received.
+    w.messages.push(REPLY(14))
+    await w.clock.advance(POLL)
+    expect(textOf(await ui.drawn())).toContain('you: reply 14')
+  })
+
+  test('a listing that fails marks the band, and the next poll reads everything again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.listingFails = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 50m  mail 10 ?')
+
+    w.listingFails = false
+    w.messages.push(REPLY(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  → buni 49m  reply 11')
+  })
+})
 
 describe('band', () => {
   test('mail that came before the first look is not new; mail after it is', async ($, on) => {
@@ -361,7 +428,10 @@ describe('band', () => {
     w.hold = new Promise(resolve => {
       release = resolve
     })
+    w.messages.push(MAIL(51))
+    runsOf(w)
     await w.clock.advance(POLL)
+    expect(runsOf(w).export).toBe(1)
     w.names['sid-b'] = ''
     w.hold = null
     await $.session.load({ id: 'sid-b' })
@@ -378,7 +448,10 @@ describe('band', () => {
     w.hold = new Promise(resolve => {
       release = resolve
     })
+    w.messages.push(MAIL(51))
+    runsOf(w)
     await w.clock.advance(POLL)
+    expect(runsOf(w).export).toBe(1)
     w.sessionId = 'sid-b'
     w.names['sid-b'] = ''
     w.hold = null

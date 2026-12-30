@@ -34,13 +34,12 @@ session: sid-a (via flag)
 name:    wogi
 `
 
-// The table `pager ls --session` prints, a long body cut and one wrapped.
-const LS = `ID    INBOX  FROM  STATE      BODY
-#149  wogi   buni  delivered  [buni → wogi] first …
-#152  review buni  delivered  [buni → review] second
-#160  wogi   lopu  waiting    [lopu → wogi] third line
-      continues here
-`
+// What `pager ls -json --session` prints, the fields that matter here.
+const LS = JSON.stringify([
+  { id: 149, alias: 'wogi', sender_label: 'buni', state: 'delivered', body: 'first' },
+  { id: 152, alias: 'review', sender_label: 'buni', state: 'delivered', body: 'second' },
+  { id: 160, alias: 'wogi', sender_label: 'lopu', state: 'waiting', body: '#161 third line\n#162 continues here' },
+])
 
 const row = (over: Record<string, unknown>) => JSON.stringify({ v: 1, origin: 'agent', ...over })
 
@@ -83,18 +82,17 @@ describe('pager', () => {
     expect(nameOf(ok('name:    wogi  claude  live\n'))).toBe('wogi')
   })
 
-  test('inbound ids come from the ls ID column only, across every name', () => {
-    expect([...(inboundOf(ok(LS)) as Set<number>)]).toEqual([149, 152, 160])
-    expect(inboundOf(ok('nothing here\n'))).toEqual(new Set())
-    expect(inboundOf(ok('ID? what\n#1 x'))).toEqual({ error: 'unexpected ls output' })
-    expect(inboundOf({ exitCode: 0, stdout: LS, stderr: '', isStdoutTruncated: true })).toEqual({
-      error: 'output truncated',
-    })
+  test('inbound ids come from the listing, across every name; anything else in its place is an error', () => {
+    expect([...(inboundOf(LS) as Set<number>)]).toEqual([149, 152, 160])
+    expect(inboundOf('[]\n')).toEqual(new Set())
+    for (const text of ['', LS.slice(0, -5), '{"id":1}', '[null]', '[{"id":"1"}]']) {
+      expect(inboundOf(text)).toEqual({ error: 'unexpected ls output' })
+    }
   })
 
   test('the conversation is inbound by id plus what this session sent, oldest first', () => {
     const rows = rowsOf(EXPORT)
-    const inbound = inboundOf(ok(LS)) as Set<number>
+    const inbound = inboundOf(LS) as Set<number>
     const entries = conversationOf(rows, inbound, 'sid-a')
 
     expect(entries.map(e => [e.id, e.direction, e.peer])).toEqual([

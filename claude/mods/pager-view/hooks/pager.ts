@@ -48,22 +48,20 @@ export function nameOf(run: Run): string | null | Failure {
   return name
 }
 
-/**
- * `pager ls --session <id>`: the ids of the messages addressed to this session,
- * under any of its names. Only the ID column (`#<n>`) is read.
- */
-export function inboundOf(run: Run): Set<number> | Failure {
-  const failure = failureOf(run)
-  if (failure) return { error: failure }
-  const lines = run.stdout.split('\n').filter(line => line.trim() !== '')
-  if (lines.length === 0 || (lines.length === 1 && lines[0]!.trim() === 'nothing here')) {
-    return new Set()
+/** `pager ls -json --session <id>`: the ids of the messages addressed to this session, under any of its names. */
+export function inboundOf(text: string): Set<number> | Failure {
+  const unexpected = { error: 'unexpected ls output' }
+  let rows: unknown
+  try {
+    rows = JSON.parse(text)
+  } catch {
+    return unexpected
   }
-  if (!/^ID\s+INBOX\b/.test(lines[0]!)) return { error: 'unexpected ls output' }
+  if (!Array.isArray(rows)) return unexpected
   const ids = new Set<number>()
-  for (const line of lines.slice(1)) {
-    const m = /^#(\d+)\s/.exec(line)
-    if (m) ids.add(Number(m[1]))
+  for (const row of rows as ({ id?: unknown } | null)[]) {
+    if (typeof row?.id !== 'number') return unexpected
+    ids.add(row.id)
   }
   return ids
 }

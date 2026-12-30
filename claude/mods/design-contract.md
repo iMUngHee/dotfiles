@@ -132,6 +132,7 @@
 ## Performance & Formatting
 
 - Times: a sender line `HH:MM` local, a day separator `MM-DD`; ages `now`, `<n>m`, `<n>h`, `<n>d` from the refresh's `now`.
+- While `/pager` is on screen everything in it and in the band is at most 5 seconds old. Otherwise mail received still shows within 5 seconds, and mail sent, ages, the live count and a new name within a minute; opening `/pager` reads everything at once.
 - Rows, unread counts and `earlier messages` are counted over the whole conversation; only bodies are limited. A room keeps and draws its newest 60 messages; folded messages draw at most 8 lines; a body is capped at 6,000 characters; the graph at 120 nodes (`+N more`); backlog titles at 200 characters (the engine refuses a drawing over 100,000 characters of text).
 
 ## Do / Don't

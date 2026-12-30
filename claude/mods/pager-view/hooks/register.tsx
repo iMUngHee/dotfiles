@@ -36,6 +36,13 @@ import type { Exported, Failure, Room, Run } from './pager'
 
 export const PANE = 'pager'
 const POLL_MS = 5_000
+/**
+ * How old the last whole read may grow while nobody has the pane on screen. Until
+ * then a poll only lists the ids received: that costs 4 ms, an export 34 ms for a
+ * 6 MB store (2026-12-30), and a listing misses nothing but the mail this session
+ * sent, a peer coming or going, and a new name.
+ */
+const WHOLE_READ_MS = 60_000
 const REFRESH_DEBOUNCE_MS = 300
 // How often the session id is compared, well inside POLL_MS; see watchSession.
 const SESSION_WATCH_MS = 1_000
@@ -92,49 +99,72 @@ async function run($: Engine, argv: string[]): Promise<Run> {
 }
 
 /**
- * The rows of `pager export` that `isKept` wants, read as a stream. The command
- * dumps the whole database and takes no filter, so `$.process.run` would stop at
- * its 4 MiB stdout cap (near 2,200 messages at ~1.9 KB each) and fail every
- * refresh from then on; a stream holds only this session's share.
+ * Runs `argv` and hands its stdout to `take` piece by piece, until `take` answers
+ * a failure; answers why the run failed, or null. `$.process.run` stops at 4 MiB
+ * of stdout and both readers below can pass that: an export holds every session's
+ * mail, and a listing whole bodies.
  */
-async function exported($: Engine, isKept: (row: Exported) => boolean): Promise<Exported[] | Failure> {
-  const child = $.process.spawn({ argv: ['pager', 'export'] })
+async function streamed(
+  $: Engine,
+  argv: string[],
+  take: (text: string) => Failure | null,
+): Promise<Failure | null> {
+  const child = $.process.spawn({ argv })
   // Closing the stream before its end rejects `result`.
   child.result.catch(() => {})
-  const reading = (async (): Promise<Exported[] | Failure> => {
-    const rows: Exported[] = []
-    let rest = ''
+  const reading = (async (): Promise<Failure | null> => {
     let stderr = ''
     for await (const piece of child) {
       if (piece.stream === 'stderr') {
         stderr = (stderr + piece.text).slice(-2_000)
         continue
       }
-      const lines = (rest + piece.text).split('\n')
-      rest = lines.pop() ?? ''
-      for (const line of lines) {
-        const row = rowOf(line)
-        if (row === null) continue
-        if ('error' in row) return row
-        if (isKept(row)) rows.push(row)
-      }
+      const failure = take(piece.text)
+      if (failure !== null) return failure
     }
     const { code } = await child.result
-    if (code !== 0) return { error: stderr.trim().split('\n').at(-1) || `exit ${code}` }
-    const last = rowOf(rest)
-    if (last !== null && 'error' in last) return last
-    if (last !== null && isKept(last)) rows.push(last)
-    return rows
+    return code === 0 ? null : { error: stderr.trim().split('\n').at(-1) || `exit ${code}` }
   })().catch((error: unknown): Failure => ({ error: error instanceof Error ? error.message : String(error) }))
   // A spawn has no timeout of its own, and a child that writes nothing never wakes the loop.
   let timer = { cancel: () => {} }
   const expiry = new Promise<Failure>(resolve => {
-    timer = $.clock.after(RUN_TIMEOUT_MS, () => resolve({ error: 'pager export timed out' }))
+    timer = $.clock.after(RUN_TIMEOUT_MS, () => resolve({ error: `${argv.slice(0, 2).join(' ')} timed out` }))
   })
-  const outcome = await Promise.race([reading, expiry])
+  const failure = await Promise.race([reading, expiry])
   timer.cancel()
-  if (!Array.isArray(outcome)) void child.return(undefined as never).catch(() => {})
-  return outcome
+  if (failure !== null) void child.return(undefined as never).catch(() => {})
+  return failure
+}
+
+/** The rows of `pager export` that `isKept` wants; the command itself takes no filter. */
+async function exported($: Engine, isKept: (row: Exported) => boolean): Promise<Exported[] | Failure> {
+  const rows: Exported[] = []
+  const keep = (lines: readonly string[]): Failure | null => {
+    for (const line of lines) {
+      const row = rowOf(line)
+      if (row === null) continue
+      if ('error' in row) return row
+      if (isKept(row)) rows.push(row)
+    }
+    return null
+  }
+  let rest = ''
+  const failure = await streamed($, ['pager', 'export'], text => {
+    const lines = (rest + text).split('\n')
+    rest = lines.pop() ?? ''
+    return keep(lines)
+  })
+  return failure ?? keep([rest]) ?? rows
+}
+
+/** The ids of the messages this session has received. */
+async function received($: Engine, sessionId: string): Promise<Set<number> | Failure> {
+  let text = ''
+  const failure = await streamed($, ['pager', 'ls', '-json', '--session', sessionId], piece => {
+    text += piece
+    return null
+  })
+  return failure ?? inboundOf(text)
 }
 
 // Module state: a reload starts it over, as it does $.clock timers. `generation`
@@ -163,6 +193,8 @@ let isDirty = false
 let pending: { cancel: () => void } | null = null
 // The id watchSession last saw.
 let sessionSeen = ''
+// The ids received as of the last whole read; see isUpToDate.
+let inboundRead: ReadonlySet<number> | null = null
 
 async function isPaneOpen($: Engine): Promise<boolean> {
   return (await $.ui.panes()).some(one => one.id === PANE)
@@ -206,9 +238,26 @@ async function storedSeen($: Engine, sessionId: string): Promise<Record<string, 
   return isSeenMap(stored) ? stored : {}
 }
 
+/**
+ * Whether the last whole read still stands: nobody has the pane on screen, that
+ * read is under WHOLE_READ_MS old, and nothing was received since. A session with
+ * no name yet, or whose last read failed, has nothing that could stand.
+ */
+async function isUpToDate($: Engine, sessionId: string): Promise<boolean> {
+  const last = await read($, pager)
+  const known = inboundRead
+  if (known === null || last.sessionId !== sessionId || last.name === null || last.error !== null) return false
+  // Counted at the next poll, so the view never grows older than the limit.
+  if ((await $.clock.now()) + POLL_MS > last.now + WHOLE_READ_MS) return false
+  if (await isPaneShown($)) return false
+  const inbound = await received($, sessionId)
+  return !('error' in inbound) && inbound.size === known.size && [...inbound].every(id => known.has(id))
+}
+
 async function refreshOnce($: Engine): Promise<void> {
   const started = generation
   const sessionId = await $.session.id()
+  if (await isUpToDate($, sessionId)) return
   const isStale = async () => started !== generation || sessionId !== (await $.session.id())
   const settle = async (next: (prev: PagerState) => PagerState) => {
     if (await isStale()) return
@@ -223,14 +272,14 @@ async function refreshOnce($: Engine): Promise<void> {
   if (name !== null && typeof name === 'object') return failed(name.error)
   if (name === null) return settle(() => ({ ...EMPTY, sessionId }))
 
-  const inbound = inboundOf(await run($, ['pager', 'ls', '--session', sessionId]))
+  const inbound = await received($, sessionId)
   if ('error' in inbound) return failed(inbound.error)
   const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id!))
   if ('error' in rows) return failed(rows.error)
   const isSeen = await isPaneShown($)
   // A room on screen reads its mail as it lands.
   const shownRoom = isSeen ? await read($, room) : null
-  // The band counts live peers too, so `who` runs on every refresh (~13 ms measured).
+  // The band counts live peers too, so `who` runs on every whole read (~13 ms measured).
   const who = peersOf(await run($, ['pager', 'who']))
   if ('error' in who) return failed(who.error)
   const now = await $.clock.now()
@@ -244,6 +293,7 @@ async function refreshOnce($: Engine): Promise<void> {
   const seen = seenOf(before, conversation, prior, shownRoom)
   if (JSON.stringify(seen) !== JSON.stringify(before)) await $.store.set(seenKey(sessionId), seen)
   const last = conversation.at(-1)
+  inboundRead = inbound
   await settle(() => ({
     sessionId,
     name,
