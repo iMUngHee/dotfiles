@@ -143,8 +143,8 @@ Repo-local artifacts use `.agents/plans`, `.agents/state`, and `.agents/tasks/` 
 Before each `git commit` in 대협-owned repos, run `~/.config/codex/scripts/pre-commit-sensitive-scan.sh`. It checks staged paths and the complete staged text of each file, lines that were there before included. A Git read failure stops the scan. Surface any `FAIL` before committing.
 
 Internal hostnames, emails and tickets are looked for only where the untracked
-`codex/scripts/sensitive-patterns.local` names them, because public identifiers such as
-`RUSTSEC-2026` have the same shape as a ticket. Run the regression suite with
+`codex/scripts/sensitive-patterns.local` of the main checkout names them, because public
+identifiers such as `RUSTSEC-2026` have the same shape as a ticket. Run the regression suite with
 `node --test codex/scripts/pre-commit-sensitive-scan.test.mjs`.
 
 ## Hooks

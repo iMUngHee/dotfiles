@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -53,6 +53,35 @@ for (const [kind, text] of [["hostname", "wiki.corp.example"], ["email", "a.b@co
     }
   });
 }
+
+test("a linked worktree's scan uses the main checkout's untracked patterns", async (t) => {
+  const main = await mkdtemp(join(tmpdir(), "sensitive-main-"));
+  const [linked, other] = [`${main}-linked`, `${main}-other`];
+  t.after(() => Promise.all([main, linked, other].map((path) => rm(path, { recursive: true, force: true }))));
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const scripts = join("codex", "scripts");
+  await mkdir(join(main, scripts), { recursive: true });
+  await copyFile(source, join(main, scripts, "pre-commit-sensitive-scan.sh"));
+  git(main, "init", "-b", "main");
+  git(main, "add", ".");
+  git(main, "commit", "-m", "scan");
+  git(main, "worktree", "add", linked);
+  await writeFile(join(main, scripts, "sensitive-patterns.local"), patterns);
+  await mkdir(join(other, scripts), { recursive: true });
+  git(other, "init", "-b", "main");
+  await writeFile(join(other, scripts, "sensitive-patterns.local"), "INTERNAL_TICKET_RE='never'\n");
+
+  const scanner = join(linked, scripts, "pre-commit-sensitive-scan.sh").replaceAll("\\", "/");
+  for (const cwd of [linked, other]) {
+    await writeFile(join(cwd, "notes.md"), "ACME-7\n");
+    git(cwd, "add", "notes.md");
+    // git runs a hook with GIT_DIR naming the repository being committed.
+    const env = { ...process.env, GIT_DIR: git(cwd, "rev-parse", "--absolute-git-dir").trim() };
+    const result = spawnSync(bash, [scanner], { cwd, encoding: "utf8", env });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /internal ticket \(ACME-7\)/);
+  }
+});
 
 for (const filename of ["검증.md", 'quote"notes.md', "line\nnotes.md"]) {
   test(`token detection reads a quoted staged path: ${JSON.stringify(filename)}`, {

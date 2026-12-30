@@ -11,10 +11,15 @@ set -euo pipefail
 INTERNAL_HOSTNAME_RE=""
 INTERNAL_EMAIL_RE=""
 INTERNAL_TICKET_RE=""
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [[ -f "$SCRIPT_DIR/sensitive-patterns.local" ]]; then
+patterns="$(cd "$(dirname "$0")" && pwd)/sensitive-patterns.local"
+# A linked worktree holds no ignored files, so its commits use the main checkout's.
+# A hook runs with GIT_DIR set, which would answer for the repository being committed.
+if [[ ! -f "$patterns" ]] && common=$(env -u GIT_DIR git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  patterns="$(dirname "$common")/codex/scripts/sensitive-patterns.local"
+fi
+if [[ -f "$patterns" ]]; then
   # shellcheck source=/dev/null
-  source "$SCRIPT_DIR/sensitive-patterns.local"
+  source "$patterns"
 fi
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then

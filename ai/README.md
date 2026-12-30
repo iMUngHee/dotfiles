@@ -214,6 +214,6 @@ Use an exact release tag to pin the engine.
 
 `design` and `retro` run [growth.mjs](skills/project-bootstrap/scripts/growth.mjs), which names the check a growing repository needs next. It reads these lines, so keep their form.
 
-- growth:main-gate installed at 250 (2026-12-31), full check 15 min: the commit hook runs the suites of an agent's change, and CI runs all of them on main
+- growth:main-gate installed at 250 (2026-12-31), full check 20 min: the commit hook runs the suites of an agent's change, and CI runs all of them on main
 - growth:review installed at 1628 (2026-12-31): a session that did not write the change reviews it before it lands
 - growth:stronger-tests declined at 10 (2026-12-31): a settings repository has little state to protect
