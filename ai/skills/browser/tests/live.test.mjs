@@ -38,7 +38,7 @@ const server = createServer((req, res) => {
         ctx.canvas.width = 1024;
         ctx.canvas.height = 700;
         ctx.fillStyle = "red";
-        const pixels = ctx.createImageData(1024, 640);
+        const pixels = ctx.createImageData(64, 64);
         const colors = new Uint32Array(pixels.data.buffer);
         function draw() {
           for (let i = 0; i < colors.length; i++) colors[i] = 0xff000000 | Math.random() * 0xffffff;
@@ -191,9 +191,14 @@ test("a decision that changes at pointer delivery never reaches the button", asy
 });
 
 test("screen input remains possible during continuous animation", async t => {
+  // Slower than the frames arrive. If old frames queued up, the one behind the
+  // click would be stale after 60 calls.
   const live = await run(t, `image => {
     if (document.querySelector("output").textContent === "CANVAS") return {done:true};
-    if (image.data[4 * (image.width * 80 + 150)] > 200) return {key:"red",click:[150,80]};
+    globalThis.calls = (globalThis.calls || 0) + 1;
+    const end = performance.now() + 20;
+    while (performance.now() < end);
+    if (calls > 60 && image.data[4 * (image.width * 80 + 150)] > 200) return {key:"red",click:[150,80]};
   }`, "/animate", "--screen");
   assert.equal((await live.finish()).reason, "done");
 });

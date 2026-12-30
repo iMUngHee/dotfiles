@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { executableFor, headlessHost, desktopBrowser, profileFor } from "../scripts/selection.js";
+import { executableFor, headlessHost, desktopBrowser, profileFor, attachmentProfile, welcomeArgs } from "../scripts/selection.js";
 
 const script = fileURLToPath(new URL("../browser.js", import.meta.url));
 
@@ -265,7 +265,9 @@ for (const [mode, options, flag] of [
     `);
     const invoke = (...args) => spawnSync(process.execPath, [script, "--devtools", ...args], {
       cwd: dir, encoding: "utf8",
-      env: { ...process.env, AI_VENDOR_DIR: dir, BROWSER_EXECUTABLE: process.execPath, BROWSER_PROFILE_DIR: join(dir,"profile") },
+      env: { ...process.env, AI_VENDOR_DIR: dir, BROWSER_EXECUTABLE: process.execPath, BROWSER_PROFILE_DIR: join(dir,"profile"),
+        // Without the user's own Brave Origin, whose choice on the welcome page a lasting profile follows.
+        HOME: dir, XDG_CONFIG_HOME: dir, LOCALAPPDATA: dir },
     });
     const opened = invoke(...options);
     assert.equal(opened.status, 0, opened.stderr);
@@ -285,6 +287,23 @@ for (const [mode, options, flag] of [
     assert.throws(() => readFileSync(join(dir, "args")), { code: "ENOENT" });
   });
 }
+
+test("a lasting profile skips Brave Origin's welcome page only after the user has chosen there", t => {
+  const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "browser-welcome-")) };
+  t.after(() => rmSync(env.XDG_CONFIG_HOME, { recursive: true, force: true }));
+  const args = () => welcomeArgs(false, "linux", env);
+  const own = attachmentProfile("brave", "linux", env);
+  const chosen = value => writeFileSync(join(own, "Local State"), value);
+  assert.deepEqual(args(), []);
+  mkdirSync(own, { recursive: true });
+  for (const state of ["", "{}", '{"brave":{"origin":{"free_tier_accepted":false}}}']) {
+    chosen(state);
+    assert.deepEqual(args(), []);
+  }
+  chosen('{"brave":{"origin":{"free_tier_accepted":true}}}');
+  assert.deepEqual(args(), ["--skip-origin-startup-dialog"]);
+  assert.deepEqual(welcomeArgs(true, "linux", { XDG_CONFIG_HOME: "/nonexistent" }), ["--skip-origin-startup-dialog"]);
+});
 
 test("Safari attach lists existing tabs without opening a window", () => {
   const { run, opened } = safari();

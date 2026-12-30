@@ -6,7 +6,7 @@ const { join } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { parseArgs } = require("node:util");
-const { executableFor } = require("./selection.js");
+const { executableFor, welcomeArgs } = require("./selection.js");
 
 function address(id) {
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) throw new Error("Use the run ID printed by run.");
@@ -129,7 +129,7 @@ async function run(url, args, { whale, headless, vendor }) {
   const { puppeteer } = await loadBrowser();
   const browser = await puppeteer.launch({
     executablePath: executableFor(process.platform, process.env, whale), pipe: true, headless,
-    args: ["--disable-component-update", "--skip-origin-startup-dialog"],
+    args: ["--disable-component-update", ...welcomeArgs(true)],
     defaultViewport: { width: 1024, height: 768, deviceScaleFactor: 1 },
     timeout: 15000, protocolTimeout: 4000, handleSIGINT: false, handleSIGTERM: false,
   });

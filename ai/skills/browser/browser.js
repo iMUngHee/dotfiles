@@ -9,7 +9,7 @@ const { approvalNotice, approvalWait } = require("./scripts/approval.js");
 const { vendor, devtools, client } = require("./scripts/devtools.js");
 const { chunk, read, report } = require("./scripts/read.js");
 const { group, overview, locationFor } = require("./scripts/tabs.js");
-const { desktopBrowser, executableFor, headlessHost, profileFor, attachmentProfile } = require("./scripts/selection.js");
+const { desktopBrowser, executableFor, headlessHost, profileFor, attachmentProfile, welcomeArgs } = require("./scripts/selection.js");
 
 const usage = [
   "Usage: node browser.js [--browser safari|whale|chromium] open URL [--headless] [--temporary] [--brief]",
@@ -342,10 +342,9 @@ async function main(args) {
           start.push("--browserUrl", url.origin);
         } else {
           if (temporary) {
-            // Brave records the startup choice in the profile. Only disposable profiles may skip it.
-            start.push("--isolated", "--idleTimeout", temporary.seconds + "s",
-              "--chromeArg=--disable-component-update", "--chromeArg=--skip-origin-startup-dialog");
+            start.push("--isolated", "--idleTimeout", temporary.seconds + "s", "--chromeArg=--disable-component-update");
           } else start.push("--userDataDir", profile);
+          start.push(...welcomeArgs(temporary, process.platform, process.env).map(arg => "--chromeArg=" + arg));
           start.push(headless ? "--headless" : "--no-headless");
           if (headless) start.push("--chromeArg=--window-size=1440,900");
           if (executable) start.push("--executablePath", executable);

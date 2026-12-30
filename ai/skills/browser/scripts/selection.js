@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { accessSync, constants, statSync } = require("node:fs");
+const { accessSync, constants, readFileSync, statSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
 
@@ -93,4 +93,19 @@ function attachmentProfile(name, platform, env) {
   if (platform === "darwin") return join(homedir(), "Library/Application Support", mac);
 }
 
-module.exports = { headlessHost, desktopBrowser, executableFor, profileFor, attachmentProfile };
+// On a new profile Brave Origin may open its welcome page instead of a blank tab. DevTools ignores chrome://
+// tabs and then waits 30 seconds for the first one. The switch skips the page, but also records the free tier
+// as accepted. A profile that is thrown away always gets it, a lasting one only after the user has made that
+// choice in their own Brave Origin. Other browsers ignore it.
+function welcomeArgs(temporary, platform, env) {
+  const skip = ["--skip-origin-startup-dialog"];
+  if (temporary) return skip;
+  try {
+    const state = JSON.parse(readFileSync(join(attachmentProfile("brave", platform, env), "Local State"), "utf8"));
+    return state.brave.origin.free_tier_accepted === true ? skip : [];
+  } catch {
+    return [];
+  }
+}
+
+module.exports = { headlessHost, desktopBrowser, executableFor, profileFor, attachmentProfile, welcomeArgs };
