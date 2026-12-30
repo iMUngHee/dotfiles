@@ -9,7 +9,7 @@ cd my-video
 ```
 
 Follow the generated instructions. Port `seek(t)` to Rust SVG with `t` in seconds.
-Match dimensions, duration, 30 fps, viewBox, layers, easing and licensed fonts.
+Match dimensions, duration and 30 fps. Preserve the viewBox, layer order, easing and licensed fonts.
 Leave controls in HTML.
 
 Run `cargo run --release -- render`. Compare frame N to the HTML PNG at N/30 seconds.

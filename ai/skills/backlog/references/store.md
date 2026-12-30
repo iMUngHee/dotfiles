@@ -41,5 +41,5 @@ before replacement. Main selects the launcher, worktrees select execution. Share
 C10 warns on duplicate Order in a task. C16 rejects shared nonterminal worktrees and main execution.
 
 C17 means a writer would lose text outside a block in backlog, history, memory or inbox,
-including a heading superseded by another `# `. Writes stop until a human [repairs it](../SKILL.md#editing).
+including a heading superseded by another `# `. Writers refuse the affected document until a human [repairs the stranded text](../SKILL.md#editing).
 Fix other errors through [pm](commands.md).

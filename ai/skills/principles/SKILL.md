@@ -30,7 +30,7 @@ and personal details.
 - Open `## Principles` with “When options both work, choose by these and name the line that decided.
   When 대협 overturns a choice, change the line in the same work.”
   Give trade-offs (`X over Y` and when to reverse), defaults when unspecified and prohibitions.
-  End each prohibition with `[check: <file that rejects it>]` or `[unchecked: <who checks what>]`.
+  End each prohibition with `[check: <file that rejects it>]`. Use `[unchecked: <who checks what>]` only when no automated check can decide it.
 
 Show 대협 the lines and evidence. Give the reserved cases without answers or recommendations to two
 fresh sessions, one with the file and one without. Drop lines that changed no answer if unnecessary.
@@ -39,7 +39,7 @@ Look for omissions where both missed. Repeat only after substantive edits.
 ## Use
 
 - Decide covered cases and cite the deciding line. For uncovered ones, act and disclose reversible
-  choices. Ask before irreversible ones.
+  choices. Ask and wait for approval before irreversible ones.
 - Test ideas against the goals. For survivors, read the primary source or try the cheapest disposable
   experiment that could disprove them before building.
 - When 대협 reverses a choice, narrow, reverse or remove the rule now. If it already covered the case,

@@ -1,13 +1,13 @@
 ---
 name: ask-codex
-description: "Ask Codex CLI for a read-only second opinion only on explicit request. Skip direct answers, trivial lookups, unshareable context and work inside another skill."
+description: "Ask Codex CLI for a read-only second opinion only when the user explicitly requests it. Skip while another skill is in progress, for direct answers or trivial lookups, or if required context cannot be shared."
 argument-hint: "<free-form instruction for Codex>"
 allowed-tools: ["Bash(timeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)", "Bash(gtimeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)"]
 disable-model-invocation: false
 ---
 
-The explicit request authorizes sending Codex the question and only the repository context and
-visible conversation summary it needs. Don't ask again. Preserve wording where allowed.
+Only the user's explicit request to consult Codex authorizes sending it the question and the minimum necessary repository context and visible conversation summary.
+Don't ask again. Preserve wording where allowed.
 Exclude sensitive values, login details and restricted material even from the question.
 Report policy blocks or a need for writes and stop. Never bypass either.
 

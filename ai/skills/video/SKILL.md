@@ -1,11 +1,11 @@
 ---
 name: video
-description: "Make requested videos or animations, or show timing or order in motion. Otherwise use text or stills. Export HTML to MP4 or PNG."
+description: "Make requested videos or animations. Otherwise animate only if text or stills cannot convey timing, order or transitions. Export HTML to MP4 or PNG."
 argument-hint: "<scene.html> <output.mp4 | output.png> [seconds for PNG]"
 disable-model-invocation: false
 ---
 
-Honor explicit requests. For explanations animate only timing, order or transitions.
+Honor explicit requests for video, animation or frame export. Otherwise animate only when text or a still cannot adequately explain timing, order or transitions.
 Use or build an HTML scene showing cause and effect. Label compressed time. Keep the playable
 preview for explanations and export requested files.
 

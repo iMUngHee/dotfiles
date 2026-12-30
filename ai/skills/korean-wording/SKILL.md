@@ -1,6 +1,6 @@
 ---
 name: korean-wording
-description: "Write or check Korean UI, docs, comments, CLI text, commits, issues and PRs. Maintain the wording list. Skip PR structure and publishing."
+description: "Write or review Korean UI copy, docs, comments, CLI text, commits, issues and PRs for terminology and meaning. Maintain the wording list. Skip PR structure and publishing."
 argument-hint: "[file or text to review] | add <expression>"
 allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
@@ -17,7 +17,7 @@ Established terms in any language and precise meaning outrank suggestions.
 - Read headings, prose and output in Korean. Check actors, storage and relationship direction.
   Cut redundant modifiers. Try different final sounds in variables and rephrase broken particles.
 - Verify identifiers, values, scope, order, negation, uncertainty and causality against the source.
-  Keep natural wording. Never invent diagnoses, sample values or promises in factual reports.
+  Keep natural wording. Never add a diagnosis, example value or promise to a factual report.
 
 Run `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>`. Use `-` for stdin,
 `--scope docs` for documents and `--scope <project>` for project rows. Always include `global`.

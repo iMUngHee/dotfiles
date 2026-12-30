@@ -9,8 +9,9 @@ Use [pm](../SKILL.md#running-pm). For stores older than `.agents/tasks/` see PLA
 - `get <id>` joins the note, plan goal and next step, task memory and recent completed siblings.
   `recent [--limit N]` combines non-archived closed histories by date (default 20).
 - `next` offers candidates without selecting one or including inbox items. `next <id>` prints a kickoff prompt.
-  Then ask where to run it. Here, use [session-aware select](../SKILL.md#session-binding) for a linked plan
-  or `/design <id>` and bind on persist. Resume at the next unchecked step. For handoff copy the prompt
+  Ask where to run it and wait for the user's choice.
+  To continue here, use [session-aware select](../SKILL.md#session-binding) for a linked plan. Only if no plan exists, run `/design <id>` and bind on persist.
+  Resume at the next unchecked step. For handoff copy the prompt
   with `pbcopy`, Linux `wl-copy` or `xclip`, or Git Bash `clip.exe`, then stop.
 - `validate` checks [invariants](store.md#invariants-validate) after retro. Errors exit 1.
 

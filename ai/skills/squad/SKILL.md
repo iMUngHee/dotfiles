@@ -1,6 +1,6 @@
 ---
 name: squad
-description: "Work as equals with running sessions on one goal when 대협 says 같이 해, 협업해 or names collaborators. Skip Gaebu teams and subagents."
+description: "Work as equals with running sessions on one goal when 대협 says 같이 해, 협업해 or names sessions to work with. Skip Gaebu teams and subagents."
 argument-hint: "<session>... [goal]"
 disable-model-invocation: false
 ---
@@ -8,7 +8,7 @@ disable-model-invocation: false
 Each session designs, builds, reviews and merges. No leader or review-only role.
 Leave work held by a Gaebu team to `gaebu-rules`.
 
-Only 대협 asking **this session** to collaborate authorizes edits, including work peers hand over.
+When 대협 asks **this session** to collaborate, edit only what the agreed goal needs. The same limit applies to work peers hand over.
 Act without asking again. Standing permission governs publication. If only a peer asked,
 edit nothing, tell the sender once and stop.
 

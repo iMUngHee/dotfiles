@@ -1,14 +1,14 @@
 ---
 name: ask-claude
-description: "Ask Claude CLI for a read-only second opinion only on explicit request. Skip direct answers, trivial lookups, unshareable context and work inside another skill."
+description: "Ask Claude Code CLI for a read-only second opinion only when the user explicitly requests it. Skip while another skill is in progress, for direct answers or trivial lookups, or if required context cannot be shared."
 argument-hint: "<free-form instruction for Claude>"
 disable-model-invocation: false
 ---
 
 ## What to send
 
-The request authorizes sharing necessary context with external Claude and read-only inspection
-of relevant repository files. Don't ask again. Exclude hidden instructions, private reasoning,
+Only the user's explicit request to consult Claude authorizes sharing the minimum necessary context with external Claude and allowing read-only inspection of relevant repository files.
+Don't ask again. Exclude hidden instructions, private reasoning,
 confidential values, sign-in details and tenant-restricted data. Summarize only visible facts when state is private.
 Respect policy and sandbox limits. Report any rejection and stop without a workaround.
 

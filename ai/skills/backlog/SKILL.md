@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: "Find work and list, add, assign or close backlog items."
+description: "Find what to work on next. List, add, assign or close backlog items."
 argument-hint: "list [--task KEY] | next [id] | get <id> | add <id> <title> --task KEY | claim KEY id session | owner KEY id session|-"
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false

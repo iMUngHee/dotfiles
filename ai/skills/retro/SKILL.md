@@ -39,7 +39,7 @@ For routine work, say so and just close.
   report the line specified in the file it points to.
 
 A request to finish covers recording results and closing verified, landed work. Use existing authority
-to commit, merge and publish. Honor holds and checks. Dropping a plan requires explicit permission.
+to commit, merge and publish. Honor holds and checks. Drop a plan only with 대협's explicit permission.
 
 File follow-ups and durable decisions directly unless 대협 asked to choose. Then show the list
 and wait for the choice before applying it.
@@ -107,14 +107,17 @@ After closing, run both once and report their output. Worktrees left by finished
 "$pm" worktree validate --all
 ```
 
-After merge, remove the worktree and branch you created without asking. Keep both while awaiting merge.
-On explicit drop, remove only the worktree without asking. From the main checkout, inspect ignored files first.
-Pruning destroys them, so move out anything a build or install cannot recreate.
+Work from the main checkout. Cleanup without asking applies only to the worktree and branch this session created for this plan.
+
+- For `done`, keep both the worktree and branch until you verify that the plan's commits are merged into its `base_branch`. Only then prune the worktree and delete the branch.
+- On explicit drop, prune only the worktree this session created for the plan. Always keep the branch, even if merged.
+
+Before pruning, inspect ignored files. Pruning destroys them, so move out anything a build or install cannot recreate.
 
 ```bash
 git -C <worktree> status --short --ignored
 "$pm" worktree prune --plan <plan-path>
 ```
 
-Pruning refuses dirty or shared worktrees. Once merged into the base branch, use `git branch -d <branch>`.
+Pruning refuses dirty or shared worktrees. Only for a merged `done` plan, use `git branch -d <branch>` after pruning.
 Respect holds and refusals. Never force either operation.

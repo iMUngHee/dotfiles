@@ -2,7 +2,7 @@
 
 Monitor `node "$browser" run URL POLICY.js --headless --seconds 30 --limit 100` in foreground (default limits, omit `--headless` to watch). The temporary profile closes on exit. Opening allows 10 seconds. Commands on the open page get 4.
 
-Use the first JSON line's ID with `node "$browser" status ID` or `node "$browser" halt ID`. Ctrl+C or Escape stops. Pointer motion, wheel and touch signal handoff. Check final JSON for cause, attempts (`actions`) and discarded decisions. Halt may overlap input. Delivery can fail or go unacknowledged.
+Use the first JSON line's ID with `node "$browser" status ID` or `node "$browser" halt ID`. Stop with Ctrl+C or Escape. Reserve Escape for stopping and never return it as a policy action. Pointer motion, wheel and touch signal handoff. Check final JSON for cause, attempts (`actions`) and discarded decisions. Halt may overlap input. Delivery can fail or go unacknowledged.
 
 Write or review a trusted local synchronous function. It reads DOM or 2D canvas without mutation in the main frame's isolated world.
 
