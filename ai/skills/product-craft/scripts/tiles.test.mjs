@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,13 +78,16 @@ test("cropping preserves colour interpretation chunks", () => {
   assert.deepEqual(output.colorChunks, [{ type: "gAMA", data: gamma }]);
 });
 
-test("CLI grid and region outputs keep exact source pixels at edge tiles", async () => {
+for (const viaLink of [false, true]) test(`CLI grid and region outputs keep exact source pixels at edge tiles${viaLink ? " via a directory link" : ""}`, async () => {
   const dir = await mkdtemp(join(tmpdir(), "craft-tiles-"));
   try {
     const pixels = Buffer.from(Array.from({ length: 3 * 2 * 4 }, (_, i) => i * 9));
     const input = join(dir, "input image.png");
     await writeFile(input, fixture(3, 2, 6, [0, ...pixels.subarray(0, 12), 0, ...pixels.subarray(12)]));
-    const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("tiles.mjs", import.meta.url)), input, ...args], { encoding: "utf8" });
+    const source = fileURLToPath(new URL(".", import.meta.url));
+    const scripts = viaLink ? join(dir, "linked scripts") : source;
+    if (viaLink) await symlink(source, scripts, "junction");
+    const run = (...args) => spawnSync(process.execPath, [join(scripts, "tiles.mjs"), input, ...args], { encoding: "utf8" });
     const grid = run(join(dir, "grid"), "--tile", "2x1");
     assert.equal(grid.status, 0, grid.stderr);
     const report = JSON.parse(grid.stdout);
@@ -100,6 +103,7 @@ test("CLI grid and region outputs keep exact source pixels at edge tiles", async
     const bad = run(join(dir, "bad"), "--tile", "0x1");
     assert.notEqual(bad.status, 0);
     assert.match(bad.stderr, /positive/);
+    if (viaLink) await rm(scripts);
     assert.deepEqual((await readdir(dir)).sort(), ["grid", "input image.png", "region"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
