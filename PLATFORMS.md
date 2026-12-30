@@ -54,7 +54,8 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
   (`node_modules`).
 - The pm engine no longer reads a backlog in the form it had before June 2026
   (`.agents/ROADMAP.md`, `.agents/inbox.md`) and says so. To convert such a repository,
-  check out `45008de` of this config elsewhere and run its `pm-roadmap.ts migrate` there.
+  check out `45008de` of this config elsewhere and run its `pm-roadmap.ts migrate`, which
+  only previews, then `migrate --apply`.
 - The scripts that loaded MCP secrets from the OS store are gone. If an MCP server in
   `~/.codex/config.toml` runs through one, change its `command` first.
 
@@ -162,13 +163,15 @@ Everything here passed on Linux on 2026-12-30.
 - [ ] `(cd ~/.config/ai/skills/pm-roadmap && npm test)`, and the new launcher:
       `~/.config/ai/skills/pm-roadmap/pm list` in a repository with a backlog, from Git Bash
       on Windows.
+- [ ] On Windows, a kickoff prompt with Korean text copied through `clip.exe` from Git Bash
+      pastes without broken characters.
 - [ ] The first deploy over an old home, then a second one: the retired hooks, LSP plugins
       and `~/.claude/commands` are gone, your own settings stay, and the second deploy
       changes nothing. On Windows also check the path separators in
       `CLAUDE_CODE_PLUGIN_DIRS`.
 - [ ] `go test -v -run TestRepoFrontmatterParses .` from
       `~/.claude/skills/config-audit/scripts` passes through the symlink and does not skip.
-- [ ] `claude plugin test` for gaebu (39), pager-view (67) and pm-band (52), and `/clear`
+- [ ] `claude plugin test` for gaebu (39), pager-view (67) and pm-band (53), and `/clear`
       with all three loaded.
 - [ ] `ask-codex`, `ask-claude` and the status line, each once. On Windows check that they
       find Git Bash, and how far Codex's read-only sandbox can read.
