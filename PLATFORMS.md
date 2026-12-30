@@ -10,10 +10,10 @@ showed is in the commit that recorded it.
 
 The post-merge hook (post-rewrite after a rebase pull) deploys, syncs the vendored
 entries `vendor.sh check` reports as `update` or `missing`, and prints whether each
-of the two worked (`INCOMPLETE` when an upstream did not answer). It does not install pm-roadmap's
+of the two worked (`INCOMPLETE` when an upstream did not answer). It does not install backlog's
 packages and builds neither pager nor gaebu:
 
-- On a new machine, or after a pull that changes `ai/skills/pm-roadmap/package-lock.json`,
+- On a new machine, or after a pull that changes `ai/skills/backlog/package-lock.json`,
   run `npm ci` there first.
 - pager and gaebu, which the hooks call bare, come from the package layer
   (`~/.config/bootstrap.sh`, `windows/bootstrap.ps1`). On a machine that predates that
@@ -32,11 +32,11 @@ Then check:
 ```bash
 bash ~/.config/ai/scripts/vendor.sh                      # every row ok / ok (pinned)
 node --test ~/.config/ai/lib/*.test.mjs                  # 0 fail; skips name their platform
-(cd ~/.config/ai/skills/pm-roadmap && npm ci && npm test) # typecheck + suite
+(cd ~/.config/ai/skills/backlog && npm ci && npm test) # typecheck + suite
 claude plugin test ~/.config/claude/mods/pm-band         # likewise pager-view and gaebu
 ```
 
-`tsc -p claude/mods/<mod>` needs a TypeScript; `ai/skills/pm-roadmap/node_modules/.bin/tsc`
+`tsc -p claude/mods/<mod>` needs a TypeScript; `ai/skills/backlog/node_modules/.bin/tsc`
 works when none is installed.
 
 When a pull changes Codex hook definitions (matchers included), open the Codex TUI on
@@ -50,8 +50,9 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
 - Claude Code must be 2.1.345 or later by 2027-02-16, when auto mode stops working on
   older versions. Below 2.1.248 the built-in messages between sessions need a flag that
   `claude/settings.json` no longer sets.
-- `ai/skills/pm-context/` is gone from the repository. Delete what Git leaves there
-  (`node_modules`).
+- `ai/skills/pm-context/` is gone and `ai/skills/pm-roadmap/` is now `ai/skills/backlog/`.
+  Delete what Git leaves in the two old folders (`node_modules`) and reopen the sessions
+  that were running.
 - The pm engine no longer reads a backlog in the form it had before June 2026
   (`.agents/ROADMAP.md`, `.agents/inbox.md`) and says so. To convert such a repository,
   check out `45008de` of this config elsewhere and run its `pm-roadmap.ts migrate`, which
@@ -164,8 +165,8 @@ Everything here passed on Linux on 2026-12-30.
       written in the design and retro skills.
 - [ ] One commit by an agent that touches a skill with a test: it prints `PASSED`, and
       `git worktree list` is the same afterwards.
-- [ ] `(cd ~/.config/ai/skills/pm-roadmap && npm test)`, and the new launcher:
-      `~/.config/ai/skills/pm-roadmap/pm list` in a repository with a backlog, from Git Bash
+- [ ] `(cd ~/.config/ai/skills/backlog && npm test)`, and the new launcher:
+      `~/.config/ai/skills/backlog/pm list` in a repository with a backlog, from Git Bash
       on Windows.
 - [ ] On Windows, a kickoff prompt with Korean text copied through `clip.exe` from Git Bash
       pastes without broken characters.

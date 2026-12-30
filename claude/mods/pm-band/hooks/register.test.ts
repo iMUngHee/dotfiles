@@ -54,7 +54,7 @@ const item = (over: Partial<Item> & Pick<Item, 'key' | 'id'>): Item => ({
 
 const LISTING: Listing = {
   eligible: [
-    item({ key: 'CFG', id: 'demo', title: 'The demo plan', plan: PLAN_REL }),
+    item({ key: 'CFG', id: 'demo', title: 'The demo plan', owner: 'alpha', plan: PLAN_REL }),
     item({ key: 'CFG', id: 'later', title: 'After the demo', priority: 'P3' }),
   ],
   blocked: [
@@ -369,7 +369,11 @@ describe('register', () => {
     expect(w.opened.map(o => o.id)).toEqual([PANE])
     const list = w.runs.find(r => r.argv.includes('list') && r.argv.includes('--json'))
     // node runs tsx's entry: Windows cannot start node_modules/.bin/tsx without a shell.
-    expect(list?.argv.slice(0, 2)).toEqual(['node', `${HOME}/.config/ai/skills/pm-roadmap/node_modules/tsx/dist/cli.mjs`])
+    expect(list?.argv.slice(0, 3)).toEqual([
+      'node',
+      `${HOME}/.config/ai/skills/backlog/node_modules/tsx/dist/cli.mjs`,
+      `${HOME}/.config/ai/skills/backlog/src/cli.ts`,
+    ])
     const text = textOf(await ui.drawn())
     // The tab strip: the shown tab's segment of the rule is the heavy line (`1: steps` is 8 wide).
     expect(text).toContain(`stepsbackloggraph
@@ -442,7 +446,7 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
     await ui.press({ key: 'tab-backlog' })
     let text = textOf(await ui.drawn())
     expect(text).toContain('The backlog is empty.')
-    expect(text).toContain('/pm-roadmap')
+    expect(text).toContain('/backlog')
 
     await ui.press({ key: 'tab-graph' })
     text = textOf(await ui.drawn())
@@ -532,7 +536,7 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
 
     expect(text).toContain(`${'─'.repeat(11)}${'━'.repeat(10)}─`)
     expect(text).toMatch(/CFG ─+ 3/)
-    expect(text).toContain('▌  P2  demo  The demo plan')
+    expect(text).toContain('▌  P2  demo @alpha  The demo plan')
     expect(text).toContain('◌  P2  needs-demo  ⤷ needs demo  needs-demo')
     expect(text).toContain('   P3  later  After the demo')
     expect(text).toContain('inbox · 1 awaiting triage')
@@ -609,10 +613,10 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
     const dragged = rowsOf(await ui.drawn({ in: 'graph' }))
     expect(dragged[0]!.slice(2, 8)).toBe('◉ demo')
 
-    expect(textOf(await ui.drawn())).toContain('CFG/demo · [P2] The demo plan')
+    expect(textOf(await ui.drawn())).toContain('CFG/demo @alpha · [P2] The demo plan')
 
     await ui.key({ key: 'right', in: 'graph' })
-    expect(textOf(await ui.drawn())).not.toContain('CFG/demo · [P2] The demo plan')
+    expect(textOf(await ui.drawn())).not.toContain('CFG/demo @alpha · [P2] The demo plan')
   })
 
   test('a graph bigger than the region pans by dragging empty space or shift+arrows, zooms, and fits on 0', async ($, on) => {
@@ -837,7 +841,7 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
     await ui.pointer({ type: 'down', x, y, button: 'left', in: 'graph' })
     await ui.pointer({ type: 'up', x, y, button: 'left', in: 'graph' })
     await ui.advance(100)
-    expect(textOf(await ui.drawn())).toContain('CFG/demo · [P2] The demo plan')
+    expect(textOf(await ui.drawn())).toContain('CFG/demo @alpha · [P2] The demo plan')
 
     const mobile = await $.ui.mount({
       plugin: 'pm-band',

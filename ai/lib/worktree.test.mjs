@@ -24,8 +24,8 @@ import {
   writeCurrentCAS,
   pruneManagedWorktree,
 } from "./worktree.mjs";
-import { acquireLock, releaseLock } from "../skills/pm-roadmap/store.ts";
-import * as ops from "../skills/pm-roadmap/ops.ts";
+import { acquireLock, releaseLock } from "../skills/backlog/src/store.ts";
+import * as ops from "../skills/backlog/src/ops.ts";
 import { acquireOwnerLock, inspectOwnerLock, releaseOwnerLock } from "./owner-lock.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();

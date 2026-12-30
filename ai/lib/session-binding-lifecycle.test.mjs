@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ensureManagedWorktree, ensureSession, resolveSession, stagePlan } from "./worktree.mjs";
-import { runCli } from "../skills/pm-roadmap/pm-roadmap.ts";
+import { runCli } from "../skills/backlog/src/cli.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = dirname(dirname(here));
@@ -141,7 +141,7 @@ test("post-persist binding failure is typed, non-retriable, and never falls back
 
 test("PM skill contracts forward pre-prompt session metadata for persist and select", async () => {
   const design = await readFile(join(repo, "ai", "skills", "design", "SKILL.md"), "utf8");
-  const roadmap = await readFile(join(repo, "ai", "skills", "pm-roadmap", "SKILL.md"), "utf8");
+  const roadmap = await readFile(join(repo, "ai", "skills", "backlog", "SKILL.md"), "utf8");
   for (const source of [design, roadmap]) {
     assert.match(source, /PM_SESSION_TOOL/);
     assert.match(source, /PM_SESSION_ID/);

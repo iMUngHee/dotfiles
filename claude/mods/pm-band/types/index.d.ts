@@ -1,10 +1,11 @@
 export type Step = { n: number; text: string; isDone: boolean }
 
-/** One backlog item as `pm list --json` prints it (ai/skills/pm-roadmap/join.ts Candidate). */
+/** One backlog item as `pm list --json` prints it (ai/skills/backlog/src/join.ts Candidate). */
 export type Item = {
   key: string
   id: string
   title: string
+  owner?: string
   priority: string
   order: number
   plan: string | null

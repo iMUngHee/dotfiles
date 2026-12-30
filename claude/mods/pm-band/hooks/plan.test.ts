@@ -25,7 +25,7 @@ status: active
 ## Implementation Steps
 
 - [x] 1. 0단계: probe. PASS: validate
-- [x] 2. pm-roadmap \`list --json\`. PASS: npm test
+- [x] 2. backlog \`list --json\`. PASS: npm test
 - [ ] 3. pm-band plan.ts. PASS: tests
   - [ ] a nested note that pm does not count
 - [ ] 10. the last one
@@ -33,7 +33,7 @@ status: active
 ## Post-Implementation Notes
 `
 
-// ai/skills/pm-roadmap/ops.ts planStep, verbatim: the numbers pm checks off.
+// ai/skills/backlog/src/ops.ts planStep, verbatim: the numbers pm checks off.
 const PM_STEP = /^- \[[ x]\] (\d+)\./gm
 
 const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: '' })
@@ -55,7 +55,7 @@ describe('plan', () => {
 
     expect(steps.map(step => step.n)).toEqual(pm)
     expect(steps.map(step => step.isDone)).toEqual([true, true, false, false])
-    expect(steps[1]?.text).toBe('pm-roadmap `list --json`. PASS: npm test')
+    expect(steps[1]?.text).toBe('backlog `list --json`. PASS: npm test')
     expect(currentOf(steps)?.n).toBe(3)
     expect(currentOf(steps.map(step => ({ ...step, isDone: true })))).toBe(undefined)
   })

@@ -6,7 +6,7 @@ Both modes find the plan through the session-routing block of the current prompt
 PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" node "$HOME/.config/ai/lib/worktree.mjs" resolve-session --root "$(git rev-parse --show-toplevel)" --tool "<injected session tool>"
 ```
 
-`pm` is `$HOME/.config/ai/skills/pm-roadmap/pm`; set it in every command that uses it.
+`pm` is `$HOME/.config/ai/skills/backlog/pm`; set it in every command that uses it.
 
 ## Handoff mode (`/design handoff`)
 

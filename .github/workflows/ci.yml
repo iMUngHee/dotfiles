@@ -45,7 +45,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: |
-          for dir in ai/skills/pm-roadmap ai/skills/product-craft; do
+          for dir in ai/skills/backlog ai/skills/product-craft; do
             (cd "$dir" && npm ci --ignore-scripts)
           done
           (cd ai/skills/product-craft && npx playwright install --only-shell chromium)

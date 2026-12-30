@@ -957,7 +957,7 @@ async function ensureMappedCurrent({ result }) {
 export async function cancelProvisional({ root = process.cwd(), id }) {
   const main = mainCheckout(root);
   return withReservationLock(main, id, async ({ json, stage }) => {
-    const { withLock } = await import("../skills/pm-roadmap/store.ts");
+    const { withLock } = await import("../skills/backlog/src/store.ts");
     return withLock(main, "cancelProvisional", async () => {
       const raw = await readText(json);
       if (!raw) return { removed: false, reason: "not_found" };
@@ -993,7 +993,7 @@ export async function cancelProvisional({ root = process.cwd(), id }) {
 export async function pruneManagedWorktree({ root = process.cwd(), plan }) {
   if (!plan) throw new Error("terminal prune needs --plan");
   const main = mainCheckout(root);
-  const { withLock } = await import("../skills/pm-roadmap/store.ts");
+  const { withLock } = await import("../skills/backlog/src/store.ts");
   return withLock(main, "pruneManagedWorktree", async () => {
     const loaded = await loadPlan(main, plan);
     if (!["done", "dropped"].includes(loaded.fields.status)) {
@@ -1021,7 +1021,7 @@ export async function validateManagedWorktrees(root = process.cwd(), { all = fal
   const checkout = runGit(root, ["rev-parse", "--show-toplevel"]);
   const main = mainCheckout(root);
   return withReservationLock(main, "validate", async () => {
-    const { withLock } = await import("../skills/pm-roadmap/store.ts");
+    const { withLock } = await import("../skills/backlog/src/store.ts");
     return withLock(main, "validateManagedWorktrees", async () => {
       const issues = [];
       const warnings = [];

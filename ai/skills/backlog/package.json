@@ -1,0 +1,16 @@
+{
+  "name": "backlog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ./node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "npm run typecheck && node ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 tests/*.test.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

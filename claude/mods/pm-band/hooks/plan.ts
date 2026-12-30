@@ -13,7 +13,7 @@ export type Run = {
   isStdoutTruncated?: boolean
 }
 
-// The step grammar pm owns: ai/skills/pm-roadmap/ops.ts planStep counts
+// The step grammar pm owns: ai/skills/backlog/src/ops.ts planStep counts
 // /^- \[[ x]\] (\d+)\./gm over the whole file. Keep the two in step.
 const STEP_LINE = /^- \[([ x])\] (\d+)\.[ \t]*(.*)$/gm
 

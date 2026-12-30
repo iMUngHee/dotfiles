@@ -10,14 +10,14 @@ Analyze the recent work and close the loop — consolidate learnings into the ta
 
 Range: $ARGUMENTS (if empty, default to HEAD~5..HEAD)
 
-## System — role in the pm-* loop
+## How retro works with backlog and design
 
 `retro` is the **memory** owner + loop-closer of the project-management system:
 
 ```
-(retro · memory | pm-roadmap · backlog)  ──▶  design · plan
-        ▲____________________________________________│
-        retro: on a landed plan → close the pm-roadmap item, harvest follow-up workable units → backlog, harvest durable decisions → that task's MEMORY
+(retro · memory | backlog · items)  ──▶  design · plan
+        ▲______________________________________│
+        retro: on a landed plan → close the backlog item, harvest follow-up workable units → backlog, harvest durable decisions → that task's MEMORY
 ```
 
 So retro feeds **memory** and **backlog** back into the loop. The close is **one atomic transaction** — `pm complete`: plan → terminal status, the backlog item → `closed.md`, the plan's structured `## Deferred` block harvested into the task backlog, and the matching `current.txt` pointers cleared, all-or-nothing. Memory (durable per-task decisions/learnings) is **retro's domain — retro is its primary writer** — distinct from a plan's Post-Impl Notes. Stored per-task at `.agents/tasks/<KEY>/memory.md`, written through `pm memory <KEY> add` (lock + atomic write via ops) — **never hand-edited**.
@@ -92,7 +92,7 @@ Apply the authorized items. Keep any unresolved choice out of the close transact
 
 CLI setup (`<id>` = the plan's frontmatter `id`). Shell variables do not outlive one Bash call, so set `pm` in every command that uses it:
 ```bash
-pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+pm="$HOME/.config/ai/skills/backlog/pm"
 "$pm" get <id>   # resolves the owning task KEY; `"closed": false` in the output means the item is still open (linked path)
 ```
 

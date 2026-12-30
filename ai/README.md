@@ -22,8 +22,8 @@ ai/
 │   ├── vendor.sh               # Run by hand and after every pull — checks / syncs the vendored code in vendor.manifest, outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
-    ├── worktree.mjs            # Managed-worktree and session-binding engine (design, pm-roadmap, prompt hooks)
-    ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
+    ├── worktree.mjs            # Managed-worktree and session-binding engine (design, backlog, prompt hooks)
+    ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the backlog store
     ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in repo-suites.test.mjs
     ├── frontmatter/            # YAML metadata, agent fields and mod command conflicts
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
@@ -54,12 +54,17 @@ Shared skill artifacts use repo-local `.agents/plans`, `.agents/state`, and `.ag
 Three shared skills form one project-management system over those `.agents/` artifacts:
 
 ```
-(retro · memory | pm-roadmap · backlog)  ──▶  design · plan
-        ▲_________________________________________│
+(retro · memory | backlog · items)  ──▶  design · plan
+        ▲______________________________________│
         retro closes the loop: plan done → close backlog item, harvest defers + decisions
 ```
 
-`pm-roadmap` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads both and owns the plan. All `tasks/*` writes go through the `pm-roadmap` CLI (lock + atomic write). On Claude Code, `/pm` (the `pm-band` mod) shows the plan steps and the backlog.
+`backlog` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads both and owns the plan. All `tasks/*` writes go through the `pm` CLI (lock + atomic write). On Claude Code, `/pm` (the `pm-band` mod) shows the plan steps and the backlog.
+
+Run `~/.config/ai/skills/backlog/pm list` from a project. The launcher uses `src/cli.ts`.
+Run `npm test` in `ai/skills/backlog` for the tests in `tests/`. After upgrading, reopen
+existing sessions so they discover the new skill path. If the former skill directory
+contains only an untracked `node_modules/`, that dependency cache can be removed.
 
 ## Deploy model
 
@@ -88,7 +93,7 @@ each Claude import once and including native instructions.
 
 Both tools share `browser`, `product-craft`, `korean-wording`,
 `project-bootstrap`, `advanced-verification`, `principles`, `design`,
-`gaebu-rules`, `pm-roadmap`, `retro` and `video`. Claude adds `ask-codex` and Codex adds
+`gaebu-rules`, `backlog`, `retro` and `video`. Claude adds `ask-codex` and Codex adds
 `ask-claude`.
 
 Tool-specific skill directories use native prefixes for ownership:

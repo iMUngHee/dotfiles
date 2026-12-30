@@ -32,13 +32,13 @@ description.
 - Replies act on the plan bound to this session. In an unbound session treat them as conversation
   unless 대협 names a plan; never take one from main's `current.txt`.
 - Frontmatter is English, without `#` comments. The body may be Korean.
-- `pm` is `$HOME/.config/ai/skills/pm-roadmap/pm`. Shell variables do not outlive one Bash call, so
+- `pm` is `$HOME/.config/ai/skills/backlog/pm`. Shell variables do not outlive one Bash call, so
   set it in every command that uses it.
 
 ## Role in the pm loop
 
 ```
-(retro · memory | pm-roadmap · backlog)  ──▶  design · plan
+(retro · memory | backlog · items)  ──▶  design · plan
 ```
 
 A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. Check it against its success criteria before closing it with `/retro`.
@@ -176,7 +176,7 @@ Then save it, with the session tool and exact session id from the current prompt
 block. Never replace either value with a default or a cleaned-up form.
 
 ```bash
-pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+pm="$HOME/.config/ai/skills/backlog/pm"
 PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist <KEY> <id> ".agents/plans/YYYY-MM-DD-<id>.md" --title "<plan title>" &&
   "$pm" archive-plans
 ```
@@ -184,7 +184,7 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 A standalone plan takes this form of `persist`:
 
 ```bash
-pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+pm="$HOME/.config/ai/skills/backlog/pm"
 PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist --standalone --id <id> --plan ".agents/plans/YYYY-MM-DD-<id>.md" &&
   "$pm" archive-plans
 ```

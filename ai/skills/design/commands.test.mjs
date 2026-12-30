@@ -41,11 +41,11 @@ async function setup(t) {
   const [home, upstream, main] = ["home", "upstream", "main"].map((name) => join(root, name));
 
   // The deployed folders, with a `pm` that needs no installed packages.
-  await mkdir(join(home, ".config/ai/skills/pm-roadmap"), { recursive: true });
+  await mkdir(join(home, ".config/ai/skills/backlog"), { recursive: true });
   await symlink(join(ai, "lib"), join(home, ".config/ai/lib"), "junction");
   await writeFile(
-    join(home, ".config/ai/skills/pm-roadmap/pm"),
-    `#!/usr/bin/env bash\nexec "${execPath}" --no-warnings "${join(ai, "skills/pm-roadmap/pm-roadmap.ts")}" "$@"\n`,
+    join(home, ".config/ai/skills/backlog/pm"),
+    `#!/usr/bin/env bash\nexec "${execPath}" --no-warnings "${join(ai, "skills/backlog/src/cli.ts")}" "$@"\n`,
     { mode: 0o755 },
   );
 
@@ -59,7 +59,7 @@ async function setup(t) {
     git(cwd, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", text);
     return git(cwd, "rev-parse", "HEAD");
   };
-  const run = (code, cwd = main) => spawnSync("bash", ["-c", `pm="$HOME/.config/ai/skills/pm-roadmap/pm"\n${code}`], { cwd, env, encoding: "utf8" });
+  const run = (code, cwd = main) => spawnSync("bash", ["-c", `pm="$HOME/.config/ai/skills/backlog/pm"\n${code}`], { cwd, env, encoding: "utf8" });
   const ok = (code, cwd) => {
     const result = run(code, cwd);
     assert.equal(result.status, 0, `${code}\n${result.stdout}${result.stderr}`);

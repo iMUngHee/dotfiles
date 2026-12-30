@@ -51,13 +51,13 @@ async function pathsOf($: Engine): Promise<Paths> {
   // Windows: HOME is only set by a shell profile, so a session started without one
   // (the desktop app) has USERPROFILE alone.
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
-  const pm = `${home}/.config/ai/skills/pm-roadmap`
+  const pm = `${home}/.config/ai/skills/backlog`
   return {
     resolver: `${home}/.config/ai/lib/worktree.mjs`,
     // tsx's own entry run by node, not node_modules/.bin/tsx: on Windows that is a
     // shell script and its .cmd twin, and neither starts without a shell.
     tsx: `${pm}/node_modules/tsx/dist/cli.mjs`,
-    pm: `${pm}/pm-roadmap.ts`,
+    pm: `${pm}/src/cli.ts`,
   }
 }
 
@@ -537,7 +537,7 @@ function emptyOf($: Engine, e: RenderInput<'Pane'>, title: string, hint: string)
   )
 }
 
-const EMPTY_HINT = 'Items show up here once pm adds them (/pm-roadmap); untriaged ones wait in the inbox.'
+const EMPTY_HINT = 'Items show up here once pm adds them (/backlog); untriaged ones wait in the inbox.'
 
 /** The backlog and graph tabs before or without a listing: outside a repository, failed, or still reading. */
 function unlistedOf($: Engine, e: RenderInput<'Pane'>, list: BacklogState): RenderElement {
@@ -597,6 +597,7 @@ function backlogBody(
                 {row.isCurrent ? <Text color="claude">▌</Text> : row.isBlocked ? '◌' : ' '}{' '}
                 {chipOf(row.priority)}{' '}
                 <Text bold={row.isCurrent}>{row.id}</Text>
+                {row.owner ? ` @${row.owner}` : ''}
                 {/* What blocks the item before its title: the row is cut at the edge, and the
                     reason is the short, telling part. */}
                 {row.blockedBy !== undefined ? (
@@ -632,7 +633,7 @@ function detailOf(list: BacklogState, pick: string | null): string | null {
   const chosen = [...list.listing.eligible, ...list.listing.blocked].find(item => item.id === pick)
   if (!chosen) return `task ${pick.replace(/^#/, '')}`
   const needs = chosen.dependsOn.length > 0 ? ` · needs ${chosen.dependsOn.join(', ')}` : ''
-  return `${chosen.key}/${chosen.id} · [${chosen.priority}] ${chosen.title}${needs}`
+  return `${chosen.key}/${chosen.id}${chosen.owner ? ` @${chosen.owner}` : ''} · [${chosen.priority}] ${chosen.title}${needs}`
 }
 
 function graphBody(

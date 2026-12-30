@@ -208,7 +208,7 @@ test("hook adapters contain no topology or lifecycle mutation commands", async (
   for (const path of Object.values(hooks)) {
     const source = await readFile(path, "utf8");
     assert.doesNotMatch(source, /\b(?:git\s+worktree\s+(?:add|remove|move)|ln\s+-s|mkdir|rm|mv|cp)\b/);
-    assert.doesNotMatch(source, /pm-roadmap\.ts\s+(?:persist|approve|complete|plan-step|select)/);
+    assert.doesNotMatch(source, /cli\.ts\s+(?:persist|approve|complete|plan-step|select)/);
     assert.match(source, /ensure-session --root/);
     assert.doesNotMatch(source, /ensure-current --root/);
     assert.doesNotMatch(source, /(?:\bdefault\b|\$PPID)/);

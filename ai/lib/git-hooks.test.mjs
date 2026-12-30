@@ -207,13 +207,13 @@ test("an agent's commit is refused when it holds a secret", () => {
 
 test("an agent's commit is refused when a suite could not run", () => {
   const f = commitFixture();
-  const roadmap = join(dirname(f.skill), "../pm-roadmap");
+  const roadmap = join(dirname(f.skill), "../backlog");
   mkdirSync(roadmap);
   writeFileSync(join(roadmap, "notes.md"), "its packages are not installed\n");
   f.run("add", "-A");
   const refused = f.commit({ CLAUDECODE: "1" });
   assert.equal(refused.committed, false, refused.output);
-  assert.match(refused.output, /^SKIPPED npm:ai\/skills\/pm-roadmap: /m);
+  assert.match(refused.output, /^SKIPPED npm:ai\/skills\/backlog: /m);
   assert.match(refused.output, /refused: a suite failed or could not run/);
 });
 
