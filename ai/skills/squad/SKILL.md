@@ -42,7 +42,7 @@ pm="$HOME/.config/ai/skills/backlog/pm"
 
 ## Repeat in order
 
-1. Run requested reviews. Try to break the change. Mail its owner findings or approval for that commit.
+1. For each requested review run the change and try to break it. Mail its owner findings or approval for that commit.
 2. Fix findings and return to the same reviewer. On approval, update from main, check, merge and
    `close`. Updating from main alone needs no new review. If several items become available,
    claim one and mail a session for each other item.
