@@ -1,6 +1,6 @@
 ---
 name: product-craft
-description: "Design and build modern pages, apps, dashboards, desktop and mobile UIs, terminal UIs and decks. Use for new or substantial UI changes, redesigns, UX/UI audits and design-contract.md. Start with real references and a stretch goal. Check the result with measurements, real content and a fresh reviewer. Skip edits without UX/UI decisions, PR review and feature verification."
+description: "Design and build pages, dashboards, apps, desktop, mobile and terminal UIs and decks. Use for visual fixes, new UI, redesigns, UX/UI audits and design-contract.md. Check the whole product for the problem an example shows. Skip edits without UI decisions, PR review and feature verification."
 argument-hint: "[audit] [surface request]"
 disable-model-invocation: false
 ---
@@ -13,39 +13,39 @@ expect, and nothing on screen is misaligned, clipped, or inconsistent.
 
 Task: $ARGUMENTS (if empty, infer the surface and outcome from the request)
 
-Three habits produce generic, gap-ridden surfaces. Each step below exists to break one:
+## Scope before depth
 
-- **Designing from principles instead of from a reference.** A finished product is thousands
-  of decisions that already fit together. Start from one and carry its values.
-- **Deriving UX from the request or from a list.** Both settle for what somebody already
-  thought of. Aim first at a goal that looks out of reach; lists then find what is owed without
-  being asked for: rename, delete, syntax highlighting.
-- **Reviewing by glancing at a whole screenshot you built yourself.** A downscaled window
-  hides a 3px offset, and the builder knows what every control was meant to say.
+An example names a problem. Respect explicit limits. Otherwise trace the same role through
+the product's routes, menus, states and component callers, including separate implementations.
+Turn the complaint into a check that fails on the example. For spacing, measure from the
+group's own edges to its contents and between items, even inside another group.
 
-## When to use
+For an existing web UI, run this on all in-scope routes before choosing depth.
+Use trusted local test URLs. For other media use the rectangles or tiles in
+`references/review.md`.
 
-- New or materially changed surface, redesign, or a `design-contract.md` to write or update →
-  run the loop.
-- "Review / audit this UI" on an existing surface → **Audit mode** below.
-- PR or diff review, or confirming that a finished feature meets its goal → not this skill.
-- A routine edit with no UX or visual decision → no contract needed; just do it, then run the
-  review step on what you touched.
+```sh
+node "$HOME/.config/ai/skills/product-craft/scripts/measure.mjs" http://localhost:3000/ http://localhost:3000/items
+```
+
+Check each difference for intent. Apply the same check to states behind interactions and
+to matching instances too, since the same defect can occur everywhere. Record missed states.
+For a UI audit use **Audit mode** below.
 
 ## Depth
 
-Pick the lightest that fits and say which.
+Pick the lightest that fits the work across all instances and say which.
 
 | Depth | When | What runs |
 | --- | --- | --- |
-| Touch-up | One component or state on a surface that already has a look | Experience check for the touched objects, build, review |
+| Touch-up | One local correction repeated wherever it applies | Experience check for affected objects, build, review |
 | Screen | A new or reworked screen inside an existing product | Whole loop, materials limited to what the product does not already settle |
 | App | New product, multi-screen flow, or redesign | Whole loop |
 
 At Touch-up and Screen depth the product's identity is already settled: keep its palette,
 accent and typeface, and take only structure, density and component shape from references.
-Shared tokens and other screens change only when the owner asks for it; a better palette you
-found is a proposal for the report, not a change.
+Fix confirmed instances together. Change a shared value only if it fits every consumer.
+Leave unrelated redesigns as proposals.
 
 An existing `design-contract.md` is evidence at every depth: read the nearest one first, keep
 what it settles, and write new entries in the lean form of `references/contract.md` without
@@ -116,10 +116,9 @@ toolkit facts.
 
 ### 6. Review — `references/review.md`
 
-Scripts measure geometry and consistency. You use the running build with material of the owner's
-real size. A reviewer who has never seen it says what each screen is for, why each control is
-there, and whether it looks dated beside the best of its kind and what came before. Fix what is
-found and repeat, up to the stopping rule in `review.md`.
+Rerun the same checks on affected screens with realistic data at full size. A fresh reviewer
+says what each screen and control is for and whether it looks dated beside the best of its
+kind and what came before. Fix and repeat up to the stopping rule in `review.md`.
 
 Do not report the surface as done on the strength of having built it. The review output is
 the evidence.

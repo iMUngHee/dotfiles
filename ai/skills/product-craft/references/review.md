@@ -1,16 +1,8 @@
 # Review
 
-Find what is wrong with the running surface before the owner does. The agent that built it
-cannot do that by looking: a whole-window screenshot reaches you scaled down, so a few pixels
-of misalignment vanish, and you see what you intended. So each question goes to whoever can
-answer it: geometry to scripts, behaviour to using it with real material, and what the screen
-means and whether it looks good to somebody who has never seen it. An audit, a touch-up or an
-older contract may have no goal, reference or recorded remarks: leave those questions out and
-say so.
-
-Scripts are in `../scripts/` relative to this file. The review `.mjs` scripts have no
-dependencies beyond Node; `measure-dom.js` runs inside the page, and `measure-uia.ps1` needs
-PowerShell (`pwsh`) on Windows.
+Measure geometry, use the product with real material and get an independent reading of the
+screens. Say which questions lack a goal, reference or recorded remarks. Scripts are in
+`../scripts/` relative to this file.
 
 ## 0. Capture
 
@@ -58,10 +50,17 @@ toolbar, list row, dialog and form. In each, check:
 
 ## 2. Measure — do not trust the eye for geometry
 
-- **Web and web-based shells**: evaluate the contents of `<skill>/scripts/measure-dom.js` in the
-  page (browser console or the session's page-script tool). It returns rows whose children's
-  centre lines differ, text that wraps where a single line was intended, overflow and
-  clipping, and undersized targets.
+- **Local web**. Run the command in *Scope before depth* at each supported extreme
+  (`--width 390`, default 1280). It uses installed Chromium and the browser skill's driver
+  in a temporary profile. Use trusted local test URLs only. Screen numbers follow URL order.
+  It reports alignment, wrap, clipping, overflow and small targets, then groups containers
+  by role or tag and child kinds. The table shows groups with differing insets or gaps in
+  CSS pixels. Insets include borders and unused space. Gaps span the group along one axis.
+  Add `--peers '.card, article'` to list every match across different markup, even if equal.
+  Check loaded states in person. A late render, redirect or missing match needs another look.
+- **Interactive states and web shells**. Evaluate `measure-dom.js` in the settled page.
+  Compare `measureDOM({peers: '.card, article'}).boxes` across states. Inspect frames,
+  shadow roots and canvas separately.
 - **Windows desktop**: `pwsh -NoProfile -NonInteractive -File <skill>/scripts/measure-uia.ps1 -ProcessId <pid>` (or
   `-WindowTitle '<pattern>'`) reads the accessibility tree and prints rows whose centre
   lines differ and elements outside the window; `-Full` adds every element's rectangle.
@@ -70,9 +69,7 @@ toolbar, list row, dialog and form. In each, check:
   each row of controls and compare centre lines yourself. When the surface exposes nothing
   (custom drawing), say so; tiles are then the only check.
 
-The `.mjs` scripts print their usage with `--help`; the header comment of the other two says
-how to run them. Treat every reported delta as real until you have looked
-at that spot in a tile.
+Use `--help` for the Node scripts. Inspect each reported delta in a tile.
 
 ## 3. Census — consistency lives in the source
 
@@ -184,11 +181,10 @@ Record each finding as:
 In Audit mode, stop at the findings. Include the evidence itself in the reply so it
 remains useful after temporary files are gone.
 
-For build work, fix in-scope blocks and degrades, look for the same problem on every other
-screen, and repeat the affected journeys from the same starting state. Add any newly confirmed
-in-scope path or state to the contract. Findings about screens the work only touched through
-shared values — their own layout, their own controls — are reported as out of scope with their
-severity, not fixed and not hidden.
+For build work, group in-scope blocks and degrades by cause. Fix all confirmed instances.
+Repeat the affected measurements and journeys from the same starting state. Add confirmed
+paths to the contract. Report unrelated findings with severity. During review run focused
+checks only. Run the full suite once at the end.
 
 A round is the capture and steps 1 to 6 on what changed, step 5 with a **new** reviewer; your own
 re-check does not close one. **Stop after the

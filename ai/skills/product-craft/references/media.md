@@ -27,7 +27,7 @@ Rules that hold in every medium:
 - **Free**: everything visual. Choose typefaces deliberately and load them; the system font
   stack is a choice only when it is the reference's choice.
 - **Capture**: a browser at the narrowest and widest supported widths, light and dark.
-- **Measure**: `scripts/measure-dom.js` in the page.
+- **Measure** with `scripts/measure.mjs` (see `review.md`).
 - **References**: the live products themselves — you can read their styles directly; design
   galleries and reference libraries for whole-page captures.
 - **`impeccable`**, when installed, may run direction and build; how it shares the contract is

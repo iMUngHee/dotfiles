@@ -1,12 +1,13 @@
 /* Evaluate in the inspected page; returns a report and installs measureDOM(options).
    Run after fonts and images settle. Units are CSS pixels, not screenshot pixels.
+   boxes lists visible child bounds. Pass peers as a CSS selector to group unlike markup.
    data-measure-ignore excludes a subtree; data-measure-wrap="allow" permits a wrapped label.
    data-measure-row opts a container into centre-line checks; data-measure-single-line
    opts text into wrap checks. Intentional scroll containers are excluded from overflow.
    Cross-origin frames, closed shadow roots and canvas text need their own inspection. */
 (() => {
-  window.measureDOM = ({ root = document.body, alignmentTolerance = 2, minTargetSize = 24 } = {}) => {
-    const findings = [];
+  window.measureDOM = ({ root = document.body, alignmentTolerance = 2, minTargetSize = 24, peers } = {}) => {
+    const findings = [], boxes = [];
     const visible = element => {
       const style = getComputedStyle(element);
       return !element.closest('[data-measure-ignore]') && style.visibility !== 'hidden'
@@ -22,17 +23,33 @@
       }
       return parts.join(' > ');
     })();
+    const lineRects = node => {
+      if (!node.textContent.trim()) return [];
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0);
+    };
     const textRects = element => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       const rects = [];
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent.trim() || !visible(node.parentElement)) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        rects.push(...[...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0));
+        if (visible(node.parentElement)) rects.push(...lineRects(node));
       }
       return rects;
     };
+    // Project onto each axis. Only space clear across the whole group counts as a gap.
+    const round = n => Math.round(n * 100) / 100;
+    const axis = (frame, children, start, end) => {
+      children.sort((a, b) => a[start] - b[start]);
+      const gaps = new Set();
+      let edge = children[0][end];
+      for (const box of children) {
+        if (box[start] > edge) gaps.add(round(box[start] - edge));
+        edge = Math.max(edge, box[end]);
+      }
+      return [round(children[0][start] - frame[start]), round(frame[end] - edge), [...gaps].sort((a, b) => a - b)];
+    };
+    const role = node => node.getAttribute('role') || node.localName;
     for (const element of elements) {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -48,8 +65,22 @@
       const row = element.hasAttribute('data-measure-row') ||
         ((style.display.includes('flex') && style.flexDirection.startsWith('row') || style.display.includes('grid'))
           && style.alignItems === 'center');
+      const children = [...element.children].filter(visible).map(child => ({ child, rect: child.getBoundingClientRect() }));
+      // Ordinary prose leaves different amounts of unused line width for every sentence.
+      if (peers ? element.matches(peers) : children.length || element.matches('button,[role="button"],[role="tab"]')) {
+        const bounds = children.map(item => item.rect).filter(box => box.width && box.height);
+        for (const node of element.childNodes) {
+          if (node.nodeType === Node.TEXT_NODE) bounds.push(...lineRects(node));
+        }
+        if (bounds.length) {
+          const [left, right, x] = axis(rect, bounds, 'left', 'right');
+          const [top, bottom, y] = axis(rect, bounds, 'top', 'bottom');
+          const kinds = [...new Set(children.map(item => role(item.child)))].sort();
+          const group = peers ? 'selected' : role(element) + ' > ' + (kinds.join('+') || 'text');
+          boxes.push({ group, element: selector, inset: [top, right, bottom, left], x, y });
+        }
+      }
       if (row) {
-        const children = [...element.children].filter(visible).map(child => ({ child, rect: child.getBoundingClientRect() }));
         for (let left = 0; left < children.length; left++) {
           for (let right = left + 1; right < children.length; right++) {
             const a = children[left], b = children[right];
@@ -84,7 +115,7 @@
         findings.push({ kind: 'clipped-text', element: selector });
       }
     }
-    const report = { units: 'CSS px', elementsMeasured: elements.length, findings,
+    const report = { units: 'CSS px', elementsMeasured: elements.length, findings, boxes,
       limits: 'Heuristics: review findings for intent. Inspect frames, shadow roots and canvas separately.' };
     console.table(findings);
     return report;
