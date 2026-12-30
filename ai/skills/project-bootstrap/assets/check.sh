@@ -7,6 +7,7 @@
 #                                       pass does not count for full
 #   scripts/check.sh --list             print the registered check names and run nothing
 #   scripts/check.sh --write-baselines  rewrite the ratchet baselines to the current violations
+#   scripts/check.sh --sync-formal NAME  run one formal check and record the checked commit
 #   scripts/check.sh --base             print the base commit the checks compare against
 #
 # The repository's own checks live in scripts/check-config.sh, which defines
@@ -32,11 +33,15 @@ case "$*" in
 	accepted=full
 	;;
 --list) mode=list ;;
+"--sync-formal "*)
+	[ "$#" -eq 2 ] && [[ $2 =~ ^[A-Za-z0-9_-]+$ ]] || exit 2
+	mode=sync
+	;;
 --write-baselines) mode=baselines ;;
 --base) mode=base ;;
 "") ;;
 *)
-	echo "usage: scripts/check.sh [--fast | --passed [full] | --list | --write-baselines | --base]" >&2
+	echo "usage: scripts/check.sh [--fast | --passed [full] | --list | --sync-formal NAME | --write-baselines | --base]" >&2
 	exit 2
 	;;
 esac
@@ -46,9 +51,11 @@ patterns=$data/banned-patterns.tsv
 audit=$data/audit.tsv
 today=${CHECK_TODAY:-$(date -u +%Y-%m-%d)}
 tmp=$(mktemp -d)
+formal_update=
 probe_group=
 # A probe still running when the gate stops dies with it.
 cleanup() {
+	[ -z "$formal_update" ] || rm -f "$formal_update"
 	[ -z "$probe_group" ] || kill -KILL -- "-$probe_group" 2>/dev/null || true
 	rm -rf "$tmp"
 }
@@ -166,7 +173,7 @@ resolve_base() {
 
 clean() {
 	local status
-	status=$(git status --porcelain --untracked-files=normal) || exit 2
+	status=$(git status --porcelain --untracked-files=normal "$@") || exit 2
 	[ -z "$status" ]
 }
 
@@ -658,18 +665,54 @@ formal_rows() {
 			bad = NF != 6
 			for (i = 1; i <= NF; i++) if ($i == "") bad = 1
 			if ($1 !~ /^[A-Za-z0-9_-]+$/) bad = 1
-			if (length($4) != 40 || $4 ~ /[^0-9a-f]/) bad = 1
+			if ($4 != "pending" && ((length($4) != 40 && length($4) != 64) || $4 ~ /[^0-9a-f]/)) bad = 1
 			if ($5 != "full" && $5 != "manual") bad = 1
 			if ($3 == "-") bad = 1
 			if (!bad && seen[$1]++) bad = 1
 			if (bad) {
-				if (report) printf "%s:%d: expected a unique name, command, covers, a 40-digit synced commit, full|manual and a property, separated by tabs\n", FILENAME, FNR > "/dev/stderr"
+				if (report) printf "%s:%d: expected a unique name, command, covers, a 40- or 64-digit synced commit or pending, full|manual and a property, separated by tabs\n", FILENAME, FNR > "/dev/stderr"
 				status = 1
 				next
 			}
 			print
 		}
-		END { exit status }' "$formal"
+		END { exit status }' "${2:-$formal}"
+}
+
+# Registration and sibling syncs may have edited the record. All other
+# inputs must come from the commit we are about to name.
+sync_formal() {
+	local name=$1 head rows command
+	if [ ! -f "$formal" ] || [ -L "$formal" ]; then
+		echo "expected a regular file at $formal" >&2
+		return 1
+	fi
+	head=$(git rev-parse --verify HEAD)
+	cp "$formal" "$tmp/record"
+	rows=$(formal_rows 1 "$tmp/record")
+	command=$(awk -F'\t' -v name="$name" '"@" $1 == "@" name { print $2 }' <<<"$rows")
+	if [ -z "$command" ]; then
+		echo "unknown formal check: $name" >&2
+		return 1
+	fi
+	if ! clean -- . ":(exclude)$formal"; then
+		echo "commit the code and proof before syncing $name" >&2
+		return 1
+	fi
+	bash -c "$command" || return $?
+	if [ "$(git rev-parse HEAD)" != "$head" ] || ! clean -- . ":(exclude)$formal" || ! cmp -s "$formal" "$tmp/record"; then
+		echo "HEAD, working tree or $formal changed during $name" >&2
+		return 1
+	fi
+	formal_update=$(mktemp "$formal.XXXXXX")
+	cp -p "$formal" "$formal_update"
+	awk -F'\t' -v name="$name" -v head="$head" '
+		BEGIN { OFS = FS }
+		"@" $1 == "@" name { $4 = head }
+		{ print }' "$tmp/record" >"$formal_update"
+	mv "$formal_update" "$formal"
+	formal_update=
+	echo "formal $name: synced to $head"
 }
 
 check_formal() {
@@ -677,8 +720,13 @@ check_formal() {
 	rows=$(formal_rows 1) || status=1
 	[ -n "$rows" ] || return "$status"
 	while IFS=$'\t' read -r name command covers synced _ property; do
-		if ! git cat-file -e "$synced^{commit}" 2>/dev/null; then
-			echo "formal $name: synced commit $synced does not exist"
+		if [ "$synced" = pending ]; then
+			echo "formal $name: pending, run scripts/check.sh --sync-formal $name"
+			status=1
+			continue
+		fi
+		if [ "$(git rev-parse --verify "$synced^{commit}" 2>/dev/null)" != "$synced" ]; then
+			echo "formal $name: synced commit $synced does not exist or is abbreviated"
 			status=1
 			continue
 		fi
@@ -689,10 +737,8 @@ check_formal() {
 		fi
 		# The synced tree against the working tree (index included, both sides
 		# of a rename, deletions) plus untracked files.
-		{
-			git diff --name-only -z --no-renames "$synced" --
-			git ls-files -z --others --exclude-standard
-		} >"$tmp/changed"
+		git diff --name-only -z --no-renames "$synced" -- >"$tmp/changed" || return 1
+		git ls-files -z --others --exclude-standard >>"$tmp/changed" || return 1
 		changed=""
 		while IFS= read -r -d '' path; do
 			case "$path" in "$data"/*) continue ;; esac
@@ -703,7 +749,7 @@ check_formal() {
 		done <"$tmp/changed"
 		if [ -n "$changed" ]; then
 			echo "formal $name: covered code changed since $synced:$changed"
-			echo "  rerun \`$command\`, confirm the model still describes the code ($property), then set synced in $formal to the commit you checked"
+			echo "  rerun \`$command\`, confirm the model still describes the code ($property), then run scripts/check.sh --sync-formal $name"
 			status=1
 		fi
 	done <<EOF
@@ -929,6 +975,11 @@ if [ "$mode" = base ]; then
 	exit
 fi
 
+if [ "$mode" = sync ]; then
+	sync_formal "$2"
+	exit
+fi
+
 # One base for the whole run: the ratchet, the pass record and the checks,
 # which read it from CHECK_RESOLVED_BASE (empty when unresolved, with the
 # reason in CHECK_BASE_ERROR).
@@ -949,10 +1000,10 @@ if [ -f "$audit" ] || audit_at_base; then
 	check audit fast "fix each listed violation or audit row; the record is $audit" -- check_audit
 fi
 if [ -f "$formal" ]; then
-	check "formal drift" fast "rerun each listed formal check, then update its synced commit in $formal" -- check_formal
+	check "formal drift" fast "review each listed change, then run scripts/check.sh --sync-formal NAME" -- check_formal
 	while IFS=$'\t' read -r f_name f_command _ _ f_tier _; do
 		if [ "$f_tier" = full ]; then
-			check "formal:$f_name" full "the $f_name model or proof failed; read its counterexample in the output above" -- bash -c "$f_command"
+			check "formal:$f_name" full "check the $f_name build and replay any counterexample above" -- bash -c "$f_command"
 		fi
 	done <<EOF
 $(formal_rows 0 || true)

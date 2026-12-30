@@ -102,6 +102,9 @@ branch or path; never guess or fall back to main.
 - Say how many files change, and whether the change is mechanical (rename, signature) or needs
   judgment (new abstraction, contract).
 - Order subsystems by dependency and risk. Ask only if the order changes what 대협 gets.
+- Could an input, concurrent step, retry or recovery break a costly promise the tests miss?
+  Even in a small project, use [advanced-verification](../advanced-verification/SKILL.md#when-choosing-a-method)
+  to decide what to propose in this plan.
 - When the change is hard to undo or could go in several directions, ask up to three questions before
   planning, one at a time: each follows from the last answer and starts with the answer you
   recommend. Ask only what step 2 did not answer.

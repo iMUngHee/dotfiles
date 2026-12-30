@@ -623,6 +623,20 @@ test("formal drift fails when covered code changes after the synced commit", asy
   });
 });
 
+test("formal drift fails when git cannot list changed paths", (t) => {
+  const g = formalRepo(t);
+  g.put("scripts/check-config.sh", `${PASSING_CONFIG}
+git() {
+  if [ "$1" = diff ] && [ "$2" = --name-only ]; then echo "diff failed" >&2; return 128; fi
+  command git "$@"
+}
+`);
+  const result = g.run(["--fast"]);
+  assert.equal(result.status, 1, out(result));
+  assert.match(out(result), /diff failed/);
+  assert.match(out(result), /formal drift: FAILED/);
+});
+
 test("formal drift passes unrelated changes, reverted edits and a synced update", async (t) => {
   await t.test("an unrelated change", (t) => {
     const g = formalRepo(t);
@@ -643,12 +657,77 @@ test("formal drift passes unrelated changes, reverted edits and a synced update"
     const g = formalRepo(t);
     g.put("src/queue/queue.js", "export const q = [4];\n");
     g.commit("change queue");
-    g.put("scripts/check-data/formal.tsv", g.row(g.git("rev-parse", "HEAD")));
+    const head = g.git("rev-parse", "HEAD");
+    const sync = g.run(["--sync-formal", "queue"]);
+    assert.equal(sync.status, 0, out(sync));
+    assert.equal(fs.readFileSync(g.at("scripts/check-data/formal.tsv"), "utf8"), g.row(head));
     g.commit("resync");
     const r = g.run(["--fast"]);
     assert.equal(r.status, 0, out(r));
   });
 });
+
+test("formal sync records the full commit in a SHA-256 repository", (t) => {
+  let g;
+  try {
+    g = gateRepo(t, { objectFormat: "sha256" });
+  } catch (err) {
+    if (/^git init .*--object-format=sha256: .*?(unknown option|unknown hash|unsupported hash)/i.test(err.message)) {
+      return t.skip("Git lacks SHA-256 repository support");
+    }
+    throw err;
+  }
+  const head = g.git("rev-parse", "HEAD");
+  assert.match(head, /^[0-9a-f]{64}$/);
+  const file = "scripts/check-data/formal.tsv";
+  const row = (revision) => `queue\ttrue\tsrc/*\t${revision}\tmanual\tno item is lost\n`;
+  g.put(file, row("pending"));
+  const sync = g.run(["--sync-formal", "queue"]);
+  assert.equal(sync.status, 0, out(sync));
+  assert.equal(fs.readFileSync(g.at(file), "utf8"), row(head));
+  g.commit("record verified revision");
+  const fast = g.run(["--fast"]);
+  assert.equal(fast.status, 0, out(fast));
+  g.put(file, row(head.slice(0, 40)));
+  assert.equal(g.run(["--fast"]).status, 1);
+});
+
+test("formal sync runs only the requested check and replaces its pending revision", (t) => {
+  const g = formalRepo(t);
+  const record = "scripts/check-data/formal.tsv";
+  const row = (sha) => (g.row(g.synced, { name: "other", command: "exit 1" }) +
+    g.row(sha, { command: "echo ran-queue" })).replaceAll("\n", "\r\n");
+  g.put(record, row("pending"));
+  assert.equal(g.run(["--fast"]).status, 1);
+  assert.notEqual(g.run(["--sync-formal", "unknown"]).status, 0);
+  assert.equal(fs.readFileSync(g.at(record), "utf8"), row("pending"));
+  const result = g.run(["--sync-formal", "queue"]);
+  assert.equal(result.status, 0, out(result));
+  assert.match(result.stdout, /^ran-queue\r?$/m);
+  assert.equal(fs.readFileSync(g.at(record), "utf8"), row(g.git("rev-parse", "HEAD")));
+  assert.equal(g.run(["--fast"]).status, 0);
+});
+
+for (const [scenario, command, prepare, suffix = ""] of [
+  ["a failed proof build", "echo build-failed >&2; exit 2"],
+  ["a file created during the check", "touch src/queue/new.js"],
+  ["a commit during the check", "git commit --allow-empty -qm unexpected"],
+  ["a concurrent registry edit", "echo '# keep' >> scripts/check-data/formal.tsv", null, "# keep\n"],
+  ["an uncommitted change", "echo ran-queue", (g) => g.put("src/queue/queue.js", "changed")],
+  ["duplicate names", "echo ran-queue", (g, file) => g.put(file, g.row(g.synced).repeat(2))],
+]) {
+  test(`formal sync refuses ${scenario} without advancing the revision`, (t) => {
+    const g = formalRepo(t, { command });
+    const record = "scripts/check-data/formal.tsv";
+    prepare?.(g, record);
+    const before = fs.readFileSync(g.at(record), "utf8");
+    const result = g.run(["--sync-formal", "queue"]);
+    assert.notEqual(result.status, 0, out(result));
+    assert.doesNotMatch(out(result), /ran-queue/);
+    if (command.includes("build-failed")) assert.match(out(result), /build-failed/);
+    assert.equal(fs.readFileSync(g.at(record), "utf8"), before + suffix);
+  });
+}
 
 test("formal.tsv rows are validated", async (t) => {
   const bad = (t, text) => {

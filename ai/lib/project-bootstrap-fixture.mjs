@@ -26,7 +26,7 @@ register_checks() {
 }
 `;
 
-export function gateRepo(t, { config = PASSING_CONFIG, files = {}, branch = "main" } = {}) {
+export function gateRepo(t, { config = PASSING_CONFIG, files = {}, branch = "main", objectFormat } = {}) {
   const root = fs.mkdtempSync(path.join(tmpdir(), "gate-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const at = (name) => path.join(root, name);
@@ -39,7 +39,7 @@ export function gateRepo(t, { config = PASSING_CONFIG, files = {}, branch = "mai
     if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init", "-q", "-b", branch);
+  git("init", "-q", "-b", branch, ...(objectFormat ? [`--object-format=${objectFormat}`] : []));
   put("scripts/check.sh", fs.readFileSync(gateAsset));
   put(".githooks/pre-push", fs.readFileSync(hookAsset));
   fs.chmodSync(at("scripts/check.sh"), 0o755);
