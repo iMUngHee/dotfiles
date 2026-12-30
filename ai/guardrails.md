@@ -17,11 +17,12 @@ If the command cannot cover the full scope, state the limitation and verify via 
 
 When the user's request is ambiguous about scope:
 
-- **Review / "어떰?" / "어떻게 생각해?"** → only LOCAL changes on the current branch via `git diff`
+- **Review / "어떰?" / "어떻게 생각해?"** → only the LOCAL changes in this checkout: `git status --short`, then `git diff HEAD` (staged and unstaged) and the untracked files
+- **A PR or feature branch** → the `code-review` skill, commit by commit; never one branch-wide diff, which blames the author for sync-merged changes
 
 ## Restored Context Authority
 
-<!-- One leg of a 4-part contract (8b72388): hook injection + this rule + ai/lib/session-routing-consumers.test.mjs + the self-review row. The hook repeating these words is the design, not duplication — deleting this section reds the suite. -->
+<!-- One leg of a 3-part contract (8b72388): hook injection + this rule + ai/lib/session-routing-consumers.test.mjs. The hook repeating these words is the design, not duplication — deleting this section reds the suite. -->
 
 When session routing reports no validated session-bound plan:
 
