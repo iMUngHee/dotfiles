@@ -39,7 +39,6 @@ ai/lib/project-bootstrap.test.mjs ai/lib/project-bootstrap-audit.test.mjs ai/lib
 ai/lib/project-bootstrap-layers.test.mjs ai/lib/project-bootstrap-rules.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
 ai/lib/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
 ai/lib/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
-ai/lib/repo-suites.test.mjs <- *.sh *.ps1 *.mjs *.js *.ts *.tsx *.json *.template githooks/*
 ai/lib/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/* ai/skills/design/SKILL.md
 ai/lib/session-routing-consumers.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/guardrails.md ai/skills/*/SKILL.md
 ai/lib/session-routing-consumers.test.mjs <- claude/DEVGUARD.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/memory/*.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
@@ -72,11 +71,13 @@ list_suites() {
   (( ${#paths[@]} )) || return 0
   {
     for path in "${paths[@]}"; do
+      # The test of the table below finds a script that selects no suite.
+      [[ "$path" =~ ^(ai|claude|codex|githooks|lib)/ && "$path" != *.md ]] && printf '%s\n' ai/lib/repo-suites.test.mjs
       # npm runs the tests under deps-tests/: they need installed packages.
       [[ "$path" == *.test.mjs && "$path" != */deps-tests/* ]] && printf '%s\n' "$path"
       if [[ "$path" =~ ^((ai|claude|codex)/skills/[^/]+)/ && -d "$ROOT/${BASH_REMATCH[1]}" ]]; then
         (cd "$ROOT" && find "${BASH_REMATCH[1]}" \
-          \( -name node_modules -o -name deps-tests -o -name fixtures \) -prune -o -name '*.test.mjs' -print)
+          \( -name node_modules -o -name deps-tests -o -name fixtures \) -prune -o -name '*.test.mjs' -print) || exit
       elif [[ "$path" =~ ^claude/mods/[^/]+/ ]]; then
         printf 'plugin:%s\n' "${BASH_REMATCH[0]%/}"
       fi
@@ -94,9 +95,8 @@ list_suites() {
       done
     done < <(table)
   } | LC_ALL=C sort -u | while IFS= read -r suite; do
-    [[ -e "$ROOT/${suite#*:}" ]] && printf '%s\n' "$suite"
+    if [[ -e "$ROOT/${suite#*:}" ]]; then printf '%s\n' "$suite"; fi
   done
-  return 0
 }
 
 # Makes the folder $TEMP, removed however the script ends: a Stop hook stops a
@@ -192,7 +192,7 @@ common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2> 
 
 # Runs the suites for the absolute paths on stdin, checkout by checkout.
 run_session() {
-  local own file dir name top prefix list="" tops="" status=0
+  local own file dir name top prefix state list="" tops="" status=0
   own=$(common_dir "$ROOT") || return 0
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
@@ -204,7 +204,10 @@ run_session() {
     [[ "$(common_dir "$dir")" -ef "$own" ]] || continue
     top=$(git -C "$dir" rev-parse --show-toplevel) || continue
     prefix=$(git -C "$dir" rev-parse --show-prefix) || continue
-    [[ -n "$(git -C "$top" --literal-pathspecs status --porcelain -- "$prefix$name")" ]] || continue
+    # A file whose state git cannot tell counts as changed.
+    if state=$(git -C "$top" --literal-pathspecs status --porcelain -- "$prefix$name") && [[ -z "$state" ]]; then
+      continue
+    fi
     list+="$top"$'\t'"$prefix$name"$'\n'
     [[ $'\n'"$tops" == *$'\n'"$top"$'\n'* ]] || tops+="$top"$'\n'
   done
@@ -261,7 +264,8 @@ case "${1:-}" in
     # shellcheck disable=SC2046 # variable names
     unset $(git rev-parse --local-env-vars)
     make_temp || exit
-    run_suites < <(list_suites)
+    suites=$(list_suites) || { echo "FAILED to list the suites of this change"; exit 1; }
+    run_suites <<< "$suites"
     exit "$FAILED" ;;
   session) run_session ;;
   commit) run_commit ;;

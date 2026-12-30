@@ -44,5 +44,11 @@ if [ -f "$vendor" ]; then
         bash "$vendor" sync $stale
         status=$?
     fi
-    report vendor "$status" "run ai/scripts/vendor.sh to see which entry"
+    unreached="$(printf '%s\n' "$table" | awk 'NR > 1 && /unreachable/ { print $1 }')"
+    if [ "$status" -eq 0 ] && [ -n "$unreached" ]; then
+        # shellcheck disable=SC2086 # entry names never contain spaces
+        echo "[post-merge] vendor INCOMPLETE: no answer from the upstream of" $unreached
+    else
+        report vendor "$status" "run ai/scripts/vendor.sh to see which entry"
+    fi
 fi

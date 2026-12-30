@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,18 +207,37 @@ test("--check names the keys a sync would change and writes nothing", async () =
   assert.equal(f.check(), "");
 });
 
+for (const args of [["--check"], []]) {
+  test(`sync-back.sh${args.map((arg) => ` ${arg}`).join("")} leaves no file behind when it cannot compare the deployed settings`, async () => {
+    const f = await fixture({ repoSettings: { permissions: noPerms }, deployed: { permissions: { allow: "oops" } } });
+    const scratch = join(f.root, "scratch");
+    await mkdir(scratch);
+    const script = join(f.root, "claude/scripts/sync-back.sh");
+    const r = spawnSync("bash", [script, ...args], { env: { ...process.env, HOME: f.home, TMPDIR: scratch }, encoding: "utf8" });
+    assert.notEqual(r.status, 0);
+    assert.deepEqual(await readdir(scratch), []);
+    assert.deepEqual((await readdir(join(f.root, "claude"))).sort(), ["scripts", "settings.json"]);
+  });
+}
+
 test("(C2) a commit through githooks/pre-commit reports a changed deployed setting and keeps the staged one", async () => {
   const f = await fixture({
     repoSettings: { permissions: noPerms, model: "repo" },
     deployed: { permissions: noPerms, model: "ui" },
     record: record([]),
   });
+  // The hook leaves a checkout without this file alone.
+  await mkdir(join(f.root, "ai/lib"));
+  await writeFile(join(f.root, "ai/lib/repo-suites.sh"), "#!/bin/bash\n", { mode: 0o755 });
   f.git("init", "-q", "-b", "main");
   f.git("config", "user.email", "fixture@example.com");
   f.git("config", "user.name", "Fixture");
   f.git("config", "core.hooksPath", "githooks");
   f.git("add", "-A");
-  const output = f.gitOutput("commit", "-qm", "fixture");
+  f.git("commit", "-qm", "fixture");
+  await writeFile(join(f.root, "ai/note.md"), "note\n");
+  f.git("add", "-A");
+  const output = f.gitOutput("commit", "-qm", "change");
   assert.match(output, /differs from claude\/settings\.json in: model/);
   assert.equal(JSON.parse(f.git("show", "HEAD:claude/settings.json")).model, "repo");
   assert.equal(f.git("status", "--porcelain", "--", "claude"), "");

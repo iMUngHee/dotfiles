@@ -62,7 +62,7 @@ const FIXTURE_NAMES = {
   "ai/lib/bootstrap-backup.test.mjs": ["ai/lib/verify-agents-md-size.sh", "claude/scripts/bootstrap.sh", "codex/scripts/bootstrap.sh", "notifier/linux/build.sh", "notifier/macos/build.sh"],
   "ai/lib/bootstrap-deploy.test.mjs": ["ai/AGENTS.manifest", "ai/PERSONAL.md", "claude/CLAUDE.md", "claude/settings.json", "codex/DEVGUARD.md", "notifier/linux/build.sh", "notifier/macos/build.sh"],
   "ai/lib/git-hooks.test.mjs": ["ai/scripts/bootstrap.sh", "ai/scripts/sync-back.sh", "ai/scripts/vendor.sh"],
-  "ai/lib/sync-back-settings.test.mjs": ["claude/settings.json"],
+  "ai/lib/sync-back-settings.test.mjs": ["ai/lib/repo-suites.sh", "claude/settings.json"],
 };
 
 test("a test runs when a file it names changes", () => {
@@ -105,7 +105,8 @@ test("the table names only suites and files that exist", () => {
 });
 
 test("a change selects its own suites and no other", () => {
-  assert.deepEqual(suitesFor("ai/skills/korean-wording/wordlist.tsv"), ["ai/skills/korean-wording/check.test.mjs"]);
+  assert.deepEqual(suitesFor("ai/skills/korean-wording/wordlist.tsv"), [self, "ai/skills/korean-wording/check.test.mjs"]);
+  assert.deepEqual(suitesFor("ai/lib/new-script-without-extension"), [self]);
   assert.deepEqual(suitesFor("ai/lib/vendor.test.mjs"), [self, "ai/lib/vendor.test.mjs"]);
   assert.deepEqual(suitesFor("ai/lib/no-longer-here.test.mjs", "ai/skills/no-longer-here/notes.md"), [self, "go:ai/skills/config-audit/scripts"]);
   assert.deepEqual(suitesFor("claude/mods/pm-band/hooks/plan.ts"), [self, "go:ai/skills/config-audit/scripts", "plugin:claude/mods/pm-band"]);
@@ -213,4 +214,25 @@ test("session follows a deleted file and ignores another repository", () => {
   assert.equal(repoSuites(f.main, "session", [f.skill("one")]).status, 1);
   rmSync(dirname(f.skill("one")), { recursive: true });
   assert.doesNotMatch(repoSuites(f.main, "session", [f.skill("one")]).output, /skill\.test\.mjs/, "a test deleted with its folder is gone");
+});
+
+test("session tests a file whose state git cannot tell", () => {
+  const f = fixture("one");
+  writeFileSync(f.skill("one"), "bad\n");
+  writeFileSync(join(f.main, ".git/index"), "not an index\n");
+  const failed = repoSuites(f.main, "session", [f.skill("one")]);
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /one says good/);
+});
+
+test("run fails when it cannot list the suites", { skip: isWindows && "Git's own sort comes first on PATH" }, () => {
+  const f = fixture("one");
+  const bin = join(f.root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "sort"), "#!/bin/sh\nexit 2\n");
+  chmodSync(join(bin, "sort"), 0o755);
+  const env = { ...baseEnv, PATH: `${bin}:${baseEnv.PATH}` };
+  const failed = repoSuites(f.main, "run", ["ai/skills/one/SKILL.md"], env);
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /^FAILED /m);
 });

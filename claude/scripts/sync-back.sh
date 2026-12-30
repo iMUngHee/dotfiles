@@ -65,6 +65,7 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
     jq -e 'type == "object"' "$record" >/dev/null 2>&1 || record=/dev/null
     synced="$REPO_DIR/settings.json.tmp"
     [ "$CHECK" -eq 0 ] || synced=$(mktemp "${TMPDIR:-/tmp}/sync-back.XXXXXX")
+    trap 'rm -f "$synced"' EXIT
     jq -s '
       .[0] as $repo |
       ((.[2] // {}) | with_entries(.value |= (if type == "array" then . else [] end))) as $was |

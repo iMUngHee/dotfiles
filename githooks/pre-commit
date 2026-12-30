@@ -1,6 +1,10 @@
 #!/bin/bash
 root=$(git rev-parse --show-toplevel)
 
+# Every worktree shares this hook. One of an older branch has no suites, and its
+# sync-back.sh takes no --check: it would rewrite the settings there.
+git cat-file -e HEAD:ai/lib/repo-suites.sh 2>/dev/null || exit 0
+
 # Say when the deployed settings or AGENTS.manifest no longer match the repo.
 # Only a notice: a commit holds what was staged and nothing else.
 if [ -n "$(git diff --cached --name-only -- ai/ claude/ codex/)" ]; then
@@ -9,12 +13,8 @@ fi
 
 # An agent's commit is tested before it exists: a change made through its shell
 # reaches no other check. Claude Code sets CLAUDECODE and Codex CODEX_THREAD_ID
-# in the shells they open. A person's commit is left to them. The file is missing
-# in a worktree of an older branch, which shares this hook.
-suites="$root/ai/lib/repo-suites.sh"
-if [ -n "${CLAUDECODE:-}${CODEX_THREAD_ID:-}" ] && [ -f "$suites" ]; then
-    if ! "$suites" commit; then
-        echo "[pre-commit] refused: a suite fails on the staged content" >&2
-        exit 1
-    fi
+# in the shells they open. A person's commit is left to them.
+if [ -n "${CLAUDECODE:-}${CODEX_THREAD_ID:-}" ] && ! "$root/ai/lib/repo-suites.sh" commit; then
+    echo "[pre-commit] refused: a suite fails on the staged content" >&2
+    exit 1
 fi

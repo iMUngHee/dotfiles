@@ -94,11 +94,12 @@ for (const [label, env, expected] of [
   ["only the deploy fails", { DEPLOY_EXIT: "3" }, ["deploy FAILED (exit 3)", "vendor ok"]],
   ["only the vendor sync fails", { SYNC_EXIT: "1" }, ["deploy ok", "vendor FAILED (exit 1)"]],
   ["only the vendor check fails", { CHECK_EXIT: "2" }, ["deploy ok", "vendor FAILED (exit 2)"]],
+  ["an upstream does not answer", { VENDOR_STATE: "missing, unreachable" }, ["deploy ok", "vendor INCOMPLETE"]],
 ]) {
   test(`post-merge reports the deploy and vendored code separately when ${label}`, () => {
     const f = fixture();
     const output = f.run(f.main, ["merge", "next"], env);
-    const results = output.split("\n").filter((line) => /^\[post-merge\] (deploy|vendor) (ok|FAILED)/.test(line));
+    const results = output.split("\n").filter((line) => /^\[post-merge\] (deploy|vendor) (ok|FAILED|INCOMPLETE)/.test(line));
     assert.deepEqual(results.map((line) => line.replace("[post-merge] ", "").replace(/:.*/, "")), expected, output);
   });
 }
@@ -192,6 +193,27 @@ test("an agent's commit runs a staged test that is missing on disk", () => {
   const refused = f.commit({ CLAUDECODE: "1" });
   assert.equal(refused.committed, false);
   assert.match(refused.output, /FAILED ai\/skills\/demo\/skill\.test\.mjs/);
+});
+
+test("a commit in a worktree of an older branch runs neither its sync-back nor a suite", () => {
+  const f = commitFixture();
+  const root = join(dirname(f.skill), "../../..");
+  f.run("rm", "-q", "ai/lib/repo-suites.sh");
+  f.run("commit", "-q", "--no-verify", "-m", "as the older branch has it");
+  // The older sync-back knew no --check and rewrote the working copy.
+  writeFileSync(join(root, "ai/scripts/sync-back.sh"), "#!/bin/bash\necho rewritten > settings.json\n");
+  writeFileSync(f.skill, "bad\n");
+  f.run("add", "-A");
+  assert.equal(f.commit({ CLAUDECODE: "1" }).committed, true);
+  assert.equal(existsSync(join(root, "settings.json")), false);
+});
+
+test("an agent's commit is refused while the suite runner is missing on disk", () => {
+  const f = commitFixture();
+  writeFileSync(f.skill, "bad\n");
+  f.run("add", "-A");
+  rmSync(join(dirname(f.skill), "../../lib/repo-suites.sh"));
+  assert.equal(f.commit({ CLAUDECODE: "1" }).committed, false);
 });
 
 test("a person's commit is not tested", () => {
