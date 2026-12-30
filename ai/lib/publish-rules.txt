@@ -3,6 +3,9 @@
 # owner <account>
 #   A push, release, issue or pull request goes through when every repository it
 #   writes to belongs to this GitHub account.
+# temporary branch <start of the name>
+#   Branches of the owner's repositories that start so may be force-pushed and
+#   deleted. Never a tag, main or master.
 # hold push <owner/repo> <date> <대협's words>
 #   No push to this repository for now. Delete the line to end the hold.
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
@@ -13,7 +13,10 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 // No command below runs. The remotes are addresses in the configuration of empty
 // repositories, and git is only asked what they are.
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
+const home = join(root, "home");
+const env = { ...process.env, HOME: home, USERPROFILE: home, PATH: join(root, "bin") + delimiter + process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
+// These win over HOME, and would lead back to the real home.
+for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete env[key];
 for (const key of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n")) delete env[key];
 delete env.GH_REPO;
 for (const [name, remotes] of Object.entries({
@@ -21,6 +24,7 @@ for (const [name, remotes] of Object.entries({
   ssh: { origin: "git@github.com:owner/tool.git" },
   held: { origin: "ssh://git@github.com/owner/held" },
   fork: { origin: "https://github.com/upstream/engine", fork: "git@github.com:owner/engine.git" },
+  partial: { origin: "https://github.com/upstream/engine", fork: "git@github.com:owner/engine.git" },
   release: { origin: "git@github.com:owner/release.git", upstream: "https://github.com/upstream/engine" },
   local: { origin: join(root, "bare.git") },
   other: { origin: "https://gitlab.com/owner/thing.git" },
@@ -31,11 +35,17 @@ for (const [name, remotes] of Object.entries({
   git("init", "-q", "-b", "main");
   for (const [remote, url] of Object.entries(remotes)) git("remote", "add", remote, url);
   if (name === "release") git("remote", "set-url", "--push", "upstream", "DISABLED");
+  if (name === "partial") {
+    git("config", "remote.origin.promisor", "true");
+    git("config", "remote.origin.partialclonefilter", "blob:none");
+    assert.match(String(git("remote", "-v")), /\(fetch\) \[blob:none\]$/m);
+  }
+  if (name === "mine") git("tag", "agent/v1", String(git("hash-object", "-w", "--stdin")).trim());
 }
 mkdirSync(join(root, "bare.git"));
 mkdirSync(join(root, "guard"));
 for (const file of ["publish-guard.sh", "publish-guard.mjs", "shell-commands.mjs"]) copyFileSync(join(lib, file), join(root, "guard", file));
-writeFileSync(join(root, "guard", "publish-rules.txt"), "# fixture\nowner Owner\nhold push owner/held 2026-01-02 나중에 하자\n");
+writeFileSync(join(root, "guard", "publish-rules.txt"), "# fixture\nowner Owner\ntemporary branch agent/\nhold push owner/held 2026-01-02 나중에 하자\n");
 for (const [file, text] of Object.entries({
   "release/publish.sh": '#!/bin/bash\nremote="${FORK_REMOTE:-origin}"\nurl="$(git remote get-url --push "$remote")"\ngit push --atomic "$remote" "refs/heads/$b" "refs/tags/$v"\ngh repo edit "$(echo "$url")" --default-branch "$b"\n',
   "fork/publish.sh": 'git push "$1" HEAD\n',
@@ -43,12 +53,12 @@ for (const [file, text] of Object.entries({
   "mine/check.sh": "echo 'git push --force'\n",
 })) writeFileSync(join(root, file), text);
 
-const guard = (command, cwd = "mine", rules = "guard") => new Promise((done) => {
+const guard = (command, cwd = "mine", rules = "guard", more = {}) => new Promise((done) => {
   const child = spawn("bash", [join(root, rules, "publish-guard.sh")], { cwd: root, env });
   let stderr = "";
   child.stderr.on("data", (data) => { stderr += data; });
   child.on("close", (status) => done({ status, stderr }));
-  child.stdin.end(JSON.stringify({ cwd: join(root, cwd), tool_name: "Bash", tool_input: { command } }));
+  child.stdin.end(JSON.stringify({ cwd: join(root, cwd), tool_name: "Bash", tool_input: { command }, ...more }));
 });
 
 const PASSES = {
@@ -63,6 +73,10 @@ const PASSES = {
     "gh api repos/owner/mine/issues/3/comments -F body=@/tmp/c.md -q .html_url", "gh api -X PATCH repos/{owner}/{repo}/issues/3 -f state=closed", "GH_REPO=owner/x gh issue close 3",
   ],
   "to a place on this machine": [["git push origin main", "local"], ["git push --force origin main", "local"], "B=$(mktemp -d)/b.git; git push $B HEAD:refs/heads/x", "git push ../bare.git main", "git push -f file:///tmp/x.git"],
+  "over or in place of a temporary branch": [
+    "git push -f origin agent/ci", "git push -q -f origin HEAD:refs/heads/agent/ci", "git push --force-with-lease=agent/ci:ea751bb origin +HEAD:agent/ci",
+    "git push origin --delete agent/ci agent/ci-2", "git push origin :agent/ci :refs/heads/agent/ci-2",
+  ],
   "from a script to a repository of the owner": [["./publish.sh --yes 2>&1 | tail -20", "release"], ["bash publish.sh", "release"], [`${root}/release/publish.sh`, "release"]],
   "nothing": [
     "git push --dry-run origin main", ["git push -n", "fork"], "git status", "rg -n 'git push --force' src", 'git commit -m "docs: say when to git push --force origin main"',
@@ -75,7 +89,8 @@ const PASSES = {
 const REFUSES = {
   "to a repository of someone else": [/upstream\/engine.*대협/, [
     ["git push", "fork"], ["git push origin fix", "fork"], "git push https://github.com/upstream/engine main", "git push git@github.com:upstream/engine.git main", [`cd ${root}/fork\ngit push`, "mine"],
-    ["FORK_REMOTE=https://github.com/upstream/engine ./publish.sh", "release"], ["./publish.sh fork", "fork"], ["gh pr create --fill", "fork"], ["gh issue comment 1 -b hi", "release"],
+    ["FORK_REMOTE=https://github.com/upstream/engine ./publish.sh", "release"], ["./publish.sh fork", "fork"], ["gh pr create --fill", "fork"], ["gh pr create --fill", "partial"], ["gh issue comment 3 -b hi", "partial"],
+    ["git push -f origin agent/ci", "fork"], ["gh issue comment 1 -b hi", "release"],
     "gh issue comment 1 -R upstream/engine -b hi", "gh issue close 1 --repo=https://github.com/upstream/engine", "gh pr comment https://github.com/upstream/engine/pull/4 -b hi",
     "gh api repos/upstream/engine/issues -f title=x", "if true; then\n  gh pr review 3 -R upstream/engine --approve\nfi",
   ]],
@@ -85,7 +100,9 @@ const REFUSES = {
     "gh issue comment 3 -R $REPO -b hi", "gh api graphql -f query='mutation { x }'", "gh api -X POST user/repos -f name=x", "ls | xargs git push",
   ]],
   "what cannot be undone": [/cannot be undone.*대협/, [
-    "git push -f", "git push -uf origin main", "git push --force-with-lease origin main", "git push origin +main", "git push --mirror", "git push origin --delete agent/ci", "git push -q origin :refs/tags/v1", "git push -d origin x",
+    "git push -f", "git push -uf origin main", "git push --force-with-lease origin main", "git push origin +main", "git push --mirror", "git push origin --delete ci", "git push -q origin :refs/tags/v1",
+    "git push -f origin agent/ci:main", "git push -f origin agent/ci main", "git push -f origin", "git push origin :refs/tags/agent/v0", "git push origin --delete agent/v1", "git push -f --tags origin agent/ci",
+    "git push --mirror origin agent/ci", 'git push origin --delete "$b"', "git push -d origin x",
     "bash -c 'git push --force'", "sh <<'E'\ngit push --force\nE", 'eval "git push --force"', "echo ok\ngit push --force", "echo $(git push --force)", "timeout 60 git push --force", "./force.sh", "FOO=1 git push --force &",
     "git commit -m \"$(cat <<'EOF'\nfix: don't stop at (one\nEOF\n)\" && git push --force", "git commit -qm x -m \"it's (done\"; git push --force", "cat <<E > a.md\nit's\nE\ngit push --force",
     "case $x in\n  a) git push --force ;;\nesac", "if ! git diff --quiet; then git push --force 2>/dev/null; fi", "ls 2>&1 >/dev/null; git push --force", "diff <(git show a:b) <(cat b) || git push --force",
@@ -107,6 +124,74 @@ for (const [what, [reason, commands]] of Object.entries(REFUSES)) test(`refuses 
 
 test("a hold does not stop other work on the repository", async () => {
   assert.equal((await guard("gh issue comment 3 -b hi && git commit -m x", "held")).status, 0);
+});
+
+test("a command of Codex that runs on another machine has no known folder", async () => {
+  const { status, stderr } = await guard("git push", "mine", "guard", { tool_target_is_remote: true });
+  assert.equal(status, 2);
+  assert.match(stderr, /not clear/);
+});
+
+// What 대협 wrote, as each tool records it, some seconds from now.
+const claude = (display, seconds) => ({ display, timestamp: Date.now() + seconds * 1000 });
+const codex = (text, seconds) => ({ text, ts: Math.round(Date.now() / 1000) + seconds });
+const pager = (body, seconds, more) => ({ origin: "human", src_peer: "discord", created_at: new Date(Date.now() + seconds * 1000).toISOString(), body, ...more });
+const button = (context) => `meolli action "ok" on surface s from x (Discord); read in full\n<a2ui-event>\n${JSON.stringify({ action: { context } })}\n</a2ui-event>`;
+function wrote({ claude = [], codex = [], pager = [] }) {
+  const lines = (rows) => rows.map((row) => `${JSON.stringify(row)}\n`).join("");
+  for (const folder of [".claude", ".codex", "../bin"]) mkdirSync(join(home, folder), { recursive: true });
+  writeFileSync(join(home, ".claude/history.jsonl"), lines(claude));
+  writeFileSync(join(home, ".codex/history.jsonl"), lines(codex));
+  writeFileSync(join(home, "mail.jsonl"), lines(pager));
+  writeFileSync(join(root, "bin/pager"), '#!/bin/sh\n[ "$1" = export ] && cat "$HOME/mail.jsonl"\n', { mode: 0o755 });
+}
+
+test("a refused command goes through behind the answer of 대협", async () => {
+  const command = "git push -f origin main";
+  const status = async (text, ...rest) => (await guard(text, ...rest)).status;
+  wrote({ claude: [claude("ㅇㅇ", -60)] });
+  const { stderr } = await guard(command);
+  assert.match(stderr, /Ask 대협 .*PUBLISH_OK=/);
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 2, "a short answer from before the refusal");
+
+  wrote({ claude: [claude("좋아\nㅇㅇ", 60)] });
+  for (const start of ["PUBLISH_OK='ㅇㅇ'; ", 'PUBLISH_OK="ㅇㅇ" ', "PUBLISH_OK='ㅇㅇ'\n"]) assert.equal(await status(start + command), 0, start);
+  for (const start of ["PUBLISH_OK=''; ", "PUBLISH_OK=' '; ", "PUBLISH_OK='ㅇ'; ", "PUBLISH_OK='아니'; ", ""]) assert.equal(await status(start + command), 2, start);
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`, "ssh"), 2, "the same command elsewhere was not refused yet");
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command} && npm publish`), 2, "another command was not refused yet");
+
+  wrote({ codex: [codex("ㅇㅇ", 60)] });
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 0, "typed into Codex");
+
+  const folder = join(home, ".local/state/publish-guard"), old = Date.now() / 1000 - 90000;
+  for (const file of readdirSync(folder)) utimesSync(join(folder, file), old, old);
+  wrote({ claude: [claude("ㅇㅇ", -60)] });
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 2, "a refusal counts for a day");
+});
+
+test("a longer answer may be the order that came before the command", async () => {
+  const text = "PUBLISH_OK='그 릴리스는 지워줘'; gh release delete v1 -y";
+  wrote({ claude: [claude("그 릴리스는 지워줘", -3600)] });
+  assert.equal((await guard(text)).status, 0);
+  wrote({ claude: [claude("그 릴리스는 지워줘", -90000)] });
+  assert.equal((await guard(text)).status, 2);
+});
+
+test("an answer does not lift a hold or make a place clear", async () => {
+  wrote({ claude: [claude("전부 푸시해도 된다", 60)] });
+  assert.match((await guard("PUBLISH_OK='전부 푸시해도 된다'; git push", "held")).stderr, /on hold/);
+  assert.match((await guard("PUBLISH_OK='전부 푸시해도 된다'; git push $REMOTE main")).stderr, /not clear/);
+});
+
+// Node starts no shell script by its bare name on Windows.
+test("an answer on Discord counts and one an agent wrote does not", { skip: process.platform === "win32" }, async () => {
+  const text = "PUBLISH_OK='그 릴리스는 지워줘'; gh release delete v2 -y", message = "meolli message from x (Discord) in #c; read in full\n> 어\n> 그 릴리스는 지워줘";
+  const status = async (mail) => { wrote({ pager: [mail] }); return (await guard(text)).status; };
+  assert.equal(await status(pager(message, -60)), 0);
+  assert.equal(await status(pager(button({ choice: "comment", text: "그 릴리스는 지워줘" }), -60)), 0);
+  assert.equal(await status(pager(message, -60, { src_peer: null })), 2);
+  assert.equal(await status(pager("그 릴리스는 지워줘", -60, { src_peer: null })), 2);
+  assert.equal(await status(pager("meolli error X on surface s\n> 그 릴리스는 지워줘", -60)), 2);
 });
 
 test("the hook of Codex runs the check with the rules of this repository", () => {
