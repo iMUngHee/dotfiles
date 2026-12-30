@@ -199,6 +199,21 @@ test("Codex deploy removes retired network config while preserving local MCP ser
   }
 });
 
+test("a status message change keeps one managed command and its local neighbour", async () => {
+  const f = await fixture("claude");
+  const file = join(f.home, ".claude/settings.json");
+  const command = { type: "command", command: "managed", statusMessage: "before" };
+  const user = { type: "command", command: "local" };
+  const current = { ...command, statusMessage: "after" };
+  const hooks = (...actions) => ({ SessionStart: [{ matcher: "", hooks: actions }] });
+  await f.put("../.claude/.settings-repo-managed.json", JSON.stringify({ allow: [], deny: [], hooks: hooks(command) }));
+  await f.put("../.claude/settings.json", JSON.stringify({ hooks: hooks(command, user) }));
+  await f.put("claude/settings.json", JSON.stringify({ hooks: hooks(current) }));
+  f.run();
+  const saved = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(saved.hooks.SessionStart.flatMap(group => group.hooks), [current, user]);
+});
+
 test("first Codex config is byte stable on the next deploy", async () => {
   const f = await fixture("codex");
   const file = join(f.home, ".codex/config.toml");

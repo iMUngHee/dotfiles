@@ -281,8 +281,10 @@ jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfi
       .[$event] = ((.[$event] // []) + [
         $local.hooks[$event][] as $group |
         [($old.hooks[$event][]?, $repo.hooks[$event][]?)
-          | select(del(.hooks) == ($group | del(.hooks))) | .hooks[]] as $managed |
-        $group | .hooks -= $managed | select(.hooks | length > 0)
+          | select(del(.hooks) == ($group | del(.hooks))) | .hooks[] | del(.statusMessage)] as $managed |
+        # Changing display text does not register a second action.
+        $group | .hooks |= map(del(.statusMessage) as $action |
+          select(($managed | index($action)) == null)) | select(.hooks | length > 0)
       ]) | if .[$event] == [] then del(.[$event]) else . end);
 
   ($local | prune($old | del(.hooks, .permissions); $repo)) * $repo |
