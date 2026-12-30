@@ -11,6 +11,19 @@ Audit `~/.config/{ai,claude,codex}/` structure for compliance with the 3-tier la
 Arguments: $ARGUMENTS — empty runs the structural checks below; `content [path]` runs only
 the content-consistency pass at the end of this file, over the whole tree or the given path.
 
+## Run first
+
+From the root of the audited tree:
+
+```sh
+(cd ai/skills/config-audit/scripts && go run .)   # skill frontmatter, names, resources, sizes
+ai/lib/verify-agents-md-size.sh                   # generated AGENTS.md against its cap
+ai/lib/verify-no-residual-tokens.sh               # tokens left in AGENTS.md, undefined tokens in ai/
+```
+
+Report what they print under the matching check below; the rest is read by hand.
+`references/skill-authoring.md` defines what the first command measures.
+
 ## Checks (tool-agnostic)
 
 ### 1. Tier violation
@@ -24,7 +37,7 @@ the content-consistency pass at the end of this file, over the whole tree or the
 - File or skill directory directly under `codex/{rules,memory,skills}/` without `codex-` prefix → FAIL.
 - Any file under `ai/` with `claude-` or `codex-` prefix → FAIL (prefix is for tool-specific tiers only).
 - For tool-specific skills, the directory name is the ownership boundary and MUST keep the native prefix. The `SKILL.md` frontmatter `name:` is the user-facing invocation/display name and MAY omit the native prefix when the shorter name is clear and unique in that tool's deployed skill scope.
-- Duplicate `SKILL.md` frontmatter `name:` values within one deployed skill scope → FAIL (Claude scope: `ai/skills`, `ai/skills/private`, `claude/skills`; Codex scope: `ai/skills`, `ai/skills/private`, `codex/skills`).
+- Duplicate `SKILL.md` frontmatter `name:` values within one deployed skill scope → FAIL (the first command reports them as `duplicate-name`).
 
 ### 3. AGENTS.manifest drift
 - A file in `ai/` (excluding `ai/skills/`, `ai/scripts/`, `ai/lib/`, `ai/memory/private/`, `ai/.gitignore`, `ai/AGENTS.manifest` itself, `ai/README.md`) NOT listed in `ai/AGENTS.manifest` → WARN (Codex will not see this file). Codex discovers local `ai/memory/private/*.md` automatically; those filenames must stay out of the tracked manifest.
@@ -36,10 +49,11 @@ the content-consistency pass at the end of this file, over the whole tree or the
 - `{{PLAN_DIR}}` must resolve to `.agents/plans`, `{{STATE_DIR}}` to `.agents/state`. `.agents/skills` is for Codex skill discovery only; `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/links/memory) must stay sibling entries (never inside `.agents/skills`).
 
 ### 5. Generated-file integrity
+- `cmp ~/.claude/CLAUDE.md claude/CLAUDE.md` reports a difference → FAIL (it is a copy: the source was edited without a bootstrap, or the copy was edited by hand).
 - `~/.claude/MEMORY.md` missing the `AUTO-GENERATED` header → FAIL (file was hand-edited or bootstrap is broken).
 - `~/.codex/AGENTS.md` missing the `AUTO-GENERATED` header → FAIL.
 - `~/.codex/AGENTS.md` missing `<!-- codex/DEVGUARD.md -->` when `codex/DEVGUARD.md` exists → FAIL (Codex-only addendum is not deployed).
-- Bytes of `~/.codex/AGENTS.md` exceeding `project_doc_max_bytes` (read from `codex/config.toml.template`) → FAIL.
+- `ai/lib/verify-agents-md-size.sh` fails → FAIL (Codex cuts the tail of `~/.codex/AGENTS.md`).
 
 ## Checks (tool-specific, run only when current tool matches)
 
@@ -47,13 +61,12 @@ the content-consistency pass at the end of this file, over the whole tree or the
 - `~/.claude/settings.json` hook entries reference scripts that exist under `claude/hooks/` → if a referenced script is missing, FAIL (dangling hook reference).
 - `~/.claude/MEMORY.md` index entries reference files that exist under `~/.claude/memory/` (or its `private/` subdir) → FAIL on missing entry target, WARN on file-without-entry.
 - Plain files under `~/.claude/memory/` that are not generated, not symlinks to `ai/memory/` or `claude/memory/`, and not indexed by `~/.claude/MEMORY.md` → WARN (runtime-only memory drift).
-- `~/.claude/skills/<name>` symlinks resolve to a real directory under `ai/skills/` or `claude/skills/`, or under the vendor root (`${AI_VENDOR_DIR:-~/.local/share/ai-vendor}`) for a `skill` entry in `ai/scripts/vendor.manifest` or the private manifest → FAIL on broken symlink. A real directory a vendored tool's own installer put there (rea's `reverse-engineer-anything`) is not a finding.
+- `~/.claude/skills/<name>` symlinks resolve to a real directory under `ai/skills/` or `claude/skills/`, or under the vendor root (`${AI_VENDOR_DIR:-~/.local/share/ai-vendor}`) for a `skill` entry in `ai/scripts/vendor.manifest` or the private manifest → FAIL on broken symlink. What another program installs is not a finding: a link that works and leads outside the repository (omarchy, meolli), or a real directory (rea's `reverse-engineer-anything`, Claude Code's `synced`). Bootstrap keeps both.
 - `~/.claude/mods` is a symlink to `claude/mods/`, and every path in `~/.claude/settings.json` `env.CLAUDE_CODE_PLUGIN_DIRS` is a folder under it holding `.claude-plugin/plugin.json` → FAIL on a missing or non-symlinked target (a mod that does not load fails silently).
 
 ### Codex
 - `~/.codex/config.toml` parses as valid TOML → FAIL on parse error.
 - `[mcp_servers.<name>]` blocks have `command` (stdio) or `url` (HTTP) → WARN if neither.
-- `project_doc_max_bytes` is set ≥ current AGENTS.md size → FAIL otherwise.
 - `codex/config.toml.template` `UserPromptSubmit` hooks missing `codex/hooks/inject-context.sh`, or its timeout is not exactly 30 seconds → FAIL (session binding must resolve within the prompt turn).
 - Either inject-context adapter does not parse the exact `session_id`, pass its strict tool
   namespace to `ensure-session`, or preserve the 30-second bound → FAIL. A `default`/PPID
