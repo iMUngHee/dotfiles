@@ -706,10 +706,16 @@ sync_formal() {
 	fi
 	formal_update=$(mktemp "$formal.XXXXXX")
 	cp -p "$formal" "$formal_update"
-	awk -F'\t' -v name="$name" -v head="$head" '
-		BEGIN { OFS = FS }
-		"@" $1 == "@" name { $4 = head }
-		{ print }' "$tmp/record" >"$formal_update"
+	# Not awk: on Windows it drops the carriage returns of the record.
+	local line rest
+	while IFS= read -r line || [ -n "$line" ]; do
+		case "$line" in "$name"$'\t'*)
+			rest=${line#*$'\t'*$'\t'*$'\t'}
+			line=${line%"$rest"}$head$'\t'${rest#*$'\t'}
+			;;
+		esac
+		printf '%s\n' "$line"
+	done <"$tmp/record" >"$formal_update"
 	mv "$formal_update" "$formal"
 	formal_update=
 	echo "formal $name: synced to $head"
