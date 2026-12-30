@@ -41,7 +41,7 @@ The reporter recognizes the current Claude Code skill fields below:
 
 Claude Code treats these fields as optional, with `description` recommended. The local catalog expects `name`, `description`, and `disable-model-invocation` to be explicit so invocation intent is reviewable. Missing explicit local fields are warnings, not parse failures.
 
-Measured 2026-09-04 on Claude Code 2.1.260: `model` switches the model only when the skill also sets `context: fork`. In inline execution — direct `/name` and Skill-tool auto-invocation, in both `-p` and interactive sessions — the session model is used regardless of the field. `effort` is honored inline (`${CLAUDE_EFFORT}` reflects the override, and an `effort: low` skill answers a reasoning probe without a thinking block). The reporter keeps accepting `model` as a valid field, but the local catalog carries none; do not add it to a skill that does not fork. Since 2026-10-19 the catalog carries no `effort` either: 대협 keeps model and effort as per-machine choices, so neither is pinned anywhere in the repo.
+`model` applies when a person runs `/name`; when Claude starts the skill through the Skill tool, the session keeps its model (measured 2026-12-30 on Claude Code 2.1.358 in `-p`, as documented; on 2.1.260 it did nothing without `context: fork`). `effort` applies in both cases (measured 2026-09-04 on 2.1.260). The reporter accepts both fields, but the local catalog carries neither: since 2026-10-19 대협 keeps model and effort as per-machine choices, so nothing in the repo pins them, neither skills and agents nor `claude/settings.json` and the Codex template. To measure again, give a probe skill `model: haiku`, run `claude -p "/probe" --output-format json` and read `modelUsage`.
 
 Unknown fields are warnings rather than failures. Claude Code can add fields independently of this repository, so an unknown field must be checked against current official documentation before it is removed or rejected.
 
@@ -49,6 +49,7 @@ Unknown fields are warnings rather than failures. Claude Code can add fields ind
 
 - `disable-model-invocation: false` or an omitted value means Claude may load the skill automatically. Its `description` and `when_to_use` contribute to the Claude listing view.
 - `disable-model-invocation: true` means the skill is manual-only in Claude Code. Its listing text is counted as excluded rather than model-visible.
+- The workflow skills (`design`, `verify`, `code-review`, `pr-body`, `retro`, `tidy`) keep `false` on purpose: 대협 wants Claude to start them when the description matches. Do not propose `true` for them. Use `true` for a skill that writes shared state or does something irreversible, such as `worktree`.
 - `user-invocable` controls user menu visibility and does not replace `disable-model-invocation`.
 - `when_to_use` is measured separately and then combined with `description` for the Claude listing total.
 - The Codex view counts `description` for skills in the Codex deployment scope. It does not reinterpret Claude invocation fields.

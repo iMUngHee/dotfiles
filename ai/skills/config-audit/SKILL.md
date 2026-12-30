@@ -60,6 +60,7 @@ Report what they print under the matching check below; the rest is read by hand.
 
 ### Claude
 - `~/.claude/settings.json` hook entries reference scripts that exist under `claude/hooks/` → if a referenced script is missing, FAIL (dangling hook reference).
+- Auto memory is off on purpose (`"autoMemoryEnabled": false`; Claude Code turns it on when the key is missing). 대협 wants every always-loaded line reviewed first, so do not suggest turning it on.
 - `~/.claude/MEMORY.md` index entries reference files that exist under `~/.claude/memory/` (or its `private/` subdir) → FAIL on missing entry target, WARN on file-without-entry.
 - Plain files under `~/.claude/memory/` that are not generated, not symlinks to `ai/memory/` or `claude/memory/`, and not indexed by `~/.claude/MEMORY.md` → WARN (runtime-only memory drift).
 - `~/.claude/skills/<name>` symlinks resolve to a real directory under `ai/skills/` or `claude/skills/`, or under the vendor root (`${AI_VENDOR_DIR:-~/.local/share/ai-vendor}`) for a `skill` entry in `ai/scripts/vendor.manifest` or the private manifest → FAIL on broken symlink. What another program installs is not a finding: a link that works and leads outside the repository (omarchy, meolli), or a real directory (rea's `reverse-engineer-anything`, Claude Code's `synced`). Bootstrap keeps both.
