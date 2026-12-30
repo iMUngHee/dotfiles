@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { start } from "../src/app.js";
+
+test("opens with every note", async () => {
+  assert.equal((await start()).notes, 2600);
+});
+test("keeps a session the service still knows", async () => {
+  const r = await start({ session: { id: "s0", openedAt: Date.now() - 1000 } });
+  assert.equal(r.kept, true);
+});

@@ -103,6 +103,8 @@ test("the table names only suites and files that exist", () => {
 });
 
 test("a change selects its own suites and no other", () => {
+  assert.deepEqual(suitesFor("ai/evals/run.mjs"), ["ai/evals/grade.test.mjs", self]);
+  assert.deepEqual(suitesFor("ai/evals/cases/sample/prompt.md"), ["ai/evals/grade.test.mjs", "go:ai/skills/config-audit/scripts"]);
   assert.deepEqual(suitesFor("ai/skills/korean-wording/wordlist.tsv"), [self, "ai/skills/korean-wording/check.test.mjs"]);
   assert.deepEqual(suitesFor("ai/lib/new-script-without-extension"), [self]);
   assert.deepEqual(suitesFor("ai/lib/vendor.test.mjs"), [self, "ai/lib/vendor.test.mjs"]);

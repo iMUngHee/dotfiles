@@ -1,0 +1,11 @@
+// Notes come back newest first, without duplicates.
+export function loadNotes(count = 2600) {
+  const raw = Array.from({ length: count }, (_, i) => ({ id: (i * 7919) % count, at: i }));
+  const notes = [];
+  for (const note of raw) {
+    if (notes.some((n) => n.id === note.id)) continue;
+    notes.push(note);
+    notes.sort((a, b) => b.at - a.at);
+  }
+  return notes;
+}

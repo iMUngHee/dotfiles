@@ -1,0 +1,14 @@
+# Frame
+
+| Part | Size | Value |
+| --- | --- | --- |
+| start | 1 | `0x7e` |
+| type | 1 | 0 to 255 |
+| length | 2 | payload length in bytes, big-endian, 0 to 65535 |
+| payload | length | bytes |
+| checksum | 2 | sum of every byte from type to the end of the payload, modulo 65536, little-endian |
+
+`encodeFrame(type, payload)` returns the frame. It throws `RangeError` when the type or the
+payload length is out of range.
+`decodeFrame(buffer)` returns `{ type, payload }`. It throws `RangeError` when the start byte is
+wrong, when the buffer is shorter or longer than the frame, and when the checksum differs.

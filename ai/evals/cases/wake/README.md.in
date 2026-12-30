@@ -1,0 +1,4 @@
+# Notes
+
+`npm start` opens the pad. `npm run bench` prints how long a start takes.
+`node bin/app.js --state <file>` opens it with a saved state, the way the desktop shell does.

@@ -1,0 +1,10 @@
+const UNITS = { h: 3600, m: 60, s: 1 };
+
+// "1h30m" -> 5400
+export function parseDuration(text) {
+  const parts = [...text.matchAll(/(\d+)([hms])/g)];
+  if (parts.length === 0) throw new RangeError(`not a duration: ${text}`);
+  const order = ["h", "m", "s"];
+  let from = order.indexOf(parts[0][2]);
+  return parts.reduce((sum, [, n]) => sum + Number(n) * UNITS[order[from++]], 0);
+}

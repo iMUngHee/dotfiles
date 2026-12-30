@@ -9,6 +9,7 @@ ai/
 ├── PERSONAL.md                 # Collaboration rules (addressing, file modification, response style, etc.)
 ├── guardrails.md               # Verification, absence proofs, scope resolution, pre-implementation gate
 ├── AGENTS.manifest             # Concat order for ~/.codex/AGENTS.md build
+├── evals/                      # Replay synthetic failures against rule variants. See evals/README.md for the manual runner.
 ├── rules/                      # Session rules — always-on unless `paths:`-scoped (see Rule load scope)
 ├── memory/                     # Tool-agnostic feedback memories
 │   └── private/                # gitignored (sensitive references, internal scan rules)

@@ -25,6 +25,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # file that does not select it, and when a row names something that is gone.
 table() {
   cat <<'TABLE'
+ai/evals/grade.test.mjs <- ai/evals/*
 ai/lib/agent-definitions.test.mjs <- claude/agents/*.md ai/skills/code-review/SKILL.md ai/skills/verify/SKILL.md
 ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
 ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template

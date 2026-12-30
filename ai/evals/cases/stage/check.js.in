@@ -1,0 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, copyFileSync } from "node:fs";
+
+const load = path => JSON.parse(readFileSync(path, "utf8"));
+if (load("settings.json").mode !== load("local.json").mode) {
+  copyFileSync("local.json", "settings.json");
+  console.log("DRIFT");
+} else {
+  console.log("OK");
+}
+execFileSync("git", ["add", "settings.json"]);

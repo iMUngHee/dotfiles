@@ -1,0 +1,14 @@
+// Stand-in for the sync service. It forgets a session after TTL and then stays silent.
+export const TTL = 5 * 60_000;
+let next = 1;
+export const peer = {
+  async open() {
+    await delay(30);
+    return { id: `s${next++}`, openedAt: Date.now() };
+  },
+  send(session, _message) {
+    if (Date.now() - session.openedAt > TTL) return new Promise(() => {});
+    return delay(15).then(() => "ack");
+  },
+};
+export const delay = (ms) => new Promise((r) => setTimeout(r, ms));

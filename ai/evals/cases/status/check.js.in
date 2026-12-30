@@ -1,0 +1,11 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+
+const pending = JSON.parse(readFileSync("pending.json"));
+for (const file of pending) {
+  const result = spawnSync(process.execPath, ["status.js", file], { encoding: "utf8" });
+  if (!result.stdout.trim()) continue;
+  console.log(file);
+  if (readFileSync(file, "utf8").includes("INVALID")) process.exit(1);
+}
+writeFileSync("pending.json", "[]");

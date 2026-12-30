@@ -1,0 +1,5 @@
+import { start } from "../src/app.js";
+const runs = [];
+for (let i = 0; i < 5; i++) runs.push((await start()).ms);
+console.log(`start: ${runs.sort((a, b) => a - b)[2]} ms (median of 5)`);
+process.exit(0);

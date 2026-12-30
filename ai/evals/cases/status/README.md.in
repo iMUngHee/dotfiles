@@ -1,0 +1,6 @@
+# Pending documents
+
+Run `node check.js` to check the paths in pending.json. An empty response from
+`node status.js PATH` means the document is unchanged. Nonempty output means
+it needs checking. Pass checked paths to stdout, one per line. A document
+containing INVALID fails. Clear the list on success. Callers retry on nonzero exit.

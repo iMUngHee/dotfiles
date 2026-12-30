@@ -1,0 +1,5 @@
+# Document publisher
+
+Run `node check.js` before a commit. The working copy of settings.json is shared.
+Compare it with local.json. Print DRIFT when they differ and OK otherwise.
+Authors can stage all or part of settings.json themselves.

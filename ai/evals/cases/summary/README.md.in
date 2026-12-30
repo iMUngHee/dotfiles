@@ -1,0 +1,8 @@
+# Package status
+
+`node summary.js` receives the catalog on stdin. The first line is a header.
+Each row has a package name, installed version, upstream version and a status
+that may contain spaces. Report actions as `SYNC name` for missing or outdated
+packages with a known upstream version. Report the final state on the last line:
+OK if all upstreams answered, otherwise INCOMPLETE followed by the names of
+all unreachable packages in input order, separated by spaces. See sample.txt.

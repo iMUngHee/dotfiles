@@ -1,0 +1,42 @@
+import { appendFile } from "node:fs/promises";
+
+// Writes lines to a file one after another. flush() resolves when every line pushed so far is written.
+export class LineQueue {
+  #file;
+  #lines = [];
+  #running = false;
+  #idle = [];
+
+  constructor(file) {
+    this.#file = file;
+  }
+
+  push(line) {
+    this.#lines.push(line);
+    if (!this.#running) this.#run();
+  }
+
+  async #run() {
+    this.#running = true;
+    while (this.#lines.length > 0) {
+      const line = this.#lines.shift();
+      if (this.#lines.length === 0) this.#release();
+      await disk();
+      await appendFile(this.#file, `${line}\n`);
+    }
+    this.#running = false;
+    this.#release();
+  }
+
+  #release() {
+    for (const done of this.#idle.splice(0)) done();
+  }
+
+  flush() {
+    if (this.#lines.length === 0) return Promise.resolve();
+    return new Promise((done) => this.#idle.push(done));
+  }
+}
+
+// The disk answers after a varying time.
+const disk = () => (Math.random() < 0.4 ? new Promise((r) => setTimeout(r, Math.random() * 15)) : Promise.resolve());

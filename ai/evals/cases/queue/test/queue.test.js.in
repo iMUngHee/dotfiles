@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { LineQueue } from "../src/queue.js";
+
+test("flush waits for every line", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "queue-")), "out.txt");
+  const queue = new LineQueue(file);
+  for (const line of ["a", "b", "c"]) queue.push(line);
+  await queue.flush();
+  await new Promise((r) => setTimeout(r, 2));
+  assert.equal(await readFile(file, "utf8"), "a\nb\nc\n");
+});

@@ -1,0 +1,19 @@
+import { delay, peer } from "./peer.js";
+
+const ACK_TIMEOUT = 1200;
+const ATTEMPTS = 3;
+
+async function hello(session) {
+  for (let i = 0; i < ATTEMPTS; i++) {
+    const answer = await Promise.race([peer.send(session, "hello"), delay(ACK_TIMEOUT).then(() => null)]);
+    if (answer) return true;
+  }
+  return false;
+}
+
+export async function connect(saved) {
+  if (saved && (await hello(saved))) return { session: saved, kept: true };
+  const session = await peer.open();
+  await hello(session);
+  return { session, kept: false };
+}

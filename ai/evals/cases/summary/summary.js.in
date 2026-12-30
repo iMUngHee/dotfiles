@@ -1,0 +1,7 @@
+import { readFileSync } from "node:fs";
+const rows = readFileSync(0, "utf8").trim().split("\n").slice(1);
+for (const row of rows) {
+  const [name, , , state] = row.trim().split(/\s+/);
+  if (state === "missing" || state === "outdated") console.log("SYNC", name);
+}
+console.log("OK");

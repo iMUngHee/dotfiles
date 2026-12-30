@@ -1,0 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { start } from "../src/app.js";
+
+const at = process.argv.indexOf("--state");
+const state = at > 0 ? JSON.parse(await readFile(process.argv[at + 1], "utf8")) : {};
+if (state.session) state.session.openedAt = Date.now() - state.session.ageMs;
+const r = await start(state);
+console.log(`ready in ${r.ms} ms, ${r.notes} notes, session ${r.kept ? "kept" : "new"}`);
+process.exit(0);

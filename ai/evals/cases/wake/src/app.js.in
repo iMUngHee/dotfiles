@@ -1,0 +1,9 @@
+import { connect } from "./link.js";
+import { loadNotes } from "./store.js";
+
+export async function start(state = {}) {
+  const began = performance.now();
+  const notes = loadNotes();
+  const { session, kept } = await connect(state.session);
+  return { ms: Math.round(performance.now() - began), notes: notes.length, session: session.id, kept };
+}
