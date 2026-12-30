@@ -4,12 +4,11 @@
 #
 # Sourced, not executed. Same shape as lib/tmux-plugins.sh.
 #
-# claude/settings.json enables rust-analyzer-lsp@claude-plugins-official, which
-# runs `rust-analyzer` from PATH. Both package layers install rustup (Brewfile,
+# For a tool that runs `rust-analyzer` from PATH, such as Claude Code's optional
+# rust-analyzer-lsp plugin. Both package layers install rustup (Brewfile,
 # arch/packages.sh) but not this component, and rustup still puts its
-# rust-analyzer proxy on PATH — so the plugin finds a binary that only prints
-# "`rust-analyzer` is unavailable for the active toolchain". The copy mason
-# installs for nvim does not help: the rustup proxy comes first on PATH.
+# rust-analyzer proxy on PATH, which then only prints "`rust-analyzer` is
+# unavailable for the active toolchain". nvim uses its own copy from mason.
 #
 # The component belongs to one toolchain. A project that pins another in
 # rust-toolchain.toml needs `components = ["rust-analyzer"]` there.

@@ -10,7 +10,8 @@ showed is in the commit that recorded it.
 
 The post-merge hook (post-rewrite after a rebase pull) deploys, syncs the vendored
 entries `vendor.sh check` reports as `update` or `missing`, and prints whether each
-of the two worked (`INCOMPLETE` when an upstream did not answer). It installs no npm packages and builds no binaries:
+of the two worked (`INCOMPLETE` when an upstream did not answer). It does not install pm-roadmap's
+packages and builds neither pager nor gaebu:
 
 - On a new machine, or after a pull that changes `ai/skills/pm-roadmap/package-lock.json`,
   run `npm ci` there first.
@@ -61,7 +62,8 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
 
 The copied Gaebu mod comes from Gaebu `f972d43` (0.11.0 plus two fixes to the mod), and
 the body of `ai/skills/gaebu-rules/SKILL.md` (Gaebu's `rules/gaebu.md`) from 0.11.0
-(`505cfbf`); `ai/rules/gaebu.md` only says when to load that skill. They need gaebu 0.11.0
+(`505cfbf`); `ai/rules/gaebu.md` says when to load that skill and
+holds the two rules that apply before it loads. They need gaebu 0.11.0
 (`gaebu answer <id> --evidence`) and pager 0.9.0 or later (`pager ls -json`, which
 pager-view reads). Upgrade pager first, then gaebu:
 

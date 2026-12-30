@@ -148,7 +148,7 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/post-edit-pipeline.sh",
             "timeout": 60,
-            "statusMessage": "Formatting & checking..."
+            "statusMessage": "Formatting..."
           }
         ]
       }

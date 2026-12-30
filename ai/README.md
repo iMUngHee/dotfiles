@@ -22,7 +22,7 @@ ai/
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
-    ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line or a reason here
+    ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in repo-suites.test.mjs
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
     ├── project-bootstrap-fixture.mjs     # Throwaway repositories for the project-bootstrap tests
     ├── verify-no-residual-tokens.sh
@@ -57,7 +57,7 @@ Three shared skills form one project-management system over those `.agents/` art
         retro closes the loop: plan done → close backlog item, harvest defers + decisions
 ```
 
-`pm-roadmap` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads both and owns the plan. All `tasks/*` writes go through the `pm-roadmap` CLI → ops (lock + atomic write). On Claude Code, `/pm` (the `pm-band` mod) shows the plan steps and the backlog.
+`pm-roadmap` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads both and owns the plan. All `tasks/*` writes go through the `pm-roadmap` CLI (lock + atomic write). On Claude Code, `/pm` (the `pm-band` mod) shows the plan steps and the backlog.
 
 ## Deploy model
 
@@ -155,7 +155,7 @@ Machine-only entries — internal hosts, MCP servers carrying local patches — 
 
 `impeccable` is pinned to an exact `skill-v` release tag, because upstream `main` keeps an older copy of the skill in its tool folders. Upstream builds one copy per tool; the manifest links the Claude copy (`.claude/skills/impeccable`) into both tools. Its scripts resolve from its own directory, so both tools can run it, though Codex sees `/impeccable` where its own copy says `$impeccable`. The link installs the skill only: upstream's five `impeccable-*` subagents and its detector hooks are not installed, so delegated steps use the skill's `reference/degraded/` fallbacks and the detector runs only when called. When no engine binary is already present, its launcher downloads one and verifies it against the `engine-checksums.txt` shipped in the pinned skill. It reads only its own `PRODUCT.md` and `DESIGN.md` (project root, `.agents/context/`, `docs/`, then `IMPECCABLE_CONTEXT_DIR`) and writes `.impeccable/` at the project root, with no setting to read another file in their place; `product-craft` names it and tells it to use `design-contract.md` instead.
 
-`statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. mise here only pins toolchains; it is not activated in the shell, and fnm still owns node.
+`statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. On macOS mise only pins toolchains: it is not activated in the shell, and fnm owns node.
 
 `bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and the diagram router falls back to Mermaid. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 

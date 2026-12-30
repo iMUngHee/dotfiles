@@ -4,7 +4,8 @@
 #
 # Usage:
 #   Stop hook        — notify on task completion only when terminal is not focused
-#   Notification hook — always notify (e.g. approval requests)
+#   Notification hook — notify on a message (e.g. an approval request): a desktop alert when
+#                       the terminal is not focused, a tmux message when another pane is watched
 #
 # Invocation:
 #   notify.sh stop       <- Stop event

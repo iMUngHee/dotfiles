@@ -1,6 +1,6 @@
 #!/bin/bash
 # ai/scripts/bootstrap.sh — orchestrator for the 3-tier deploy.
-# Calls each tool's bootstrap if the tool is installed.
+# Calls Claude's bootstrap, and Codex's if the codex CLI is installed.
 # Performs auto-backup of ~/.claude and ~/.codex on first/each run, retaining
 # at most KEEP_BACKUPS copies and dropping anything older than 7 days.
 # Final sanity checks after both tools deploy.
@@ -35,9 +35,8 @@ done
 # only caller: githooks/post-merge runs this script directly after a pull, and so
 # does a hand-run from a shell. Those inherit MSYS unset, and copy mode cannot
 # write over a symlink an earlier nativestrict deploy left behind — `ln -sfn` on
-# it fails with ENOTDIR and set -e aborts the whole deploy at the first one
-# (claude/scripts/bootstrap.sh links hooks/ before anything else). It also leaves
-# the half-made copy behind as a random-named directory in ~/.claude.
+# it fails with ENOTDIR and set -e aborts the whole deploy at the first one.
+# It also leaves the half-made copy behind as a random-named directory in ~/.claude.
 # Setting it here instead of in each caller makes every entry point agree.
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) export MSYS=winsymlinks:nativestrict ;;
