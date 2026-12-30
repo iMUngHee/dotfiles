@@ -15,7 +15,7 @@ fi
 # Keep one object shape for the existing command and path checks below.
 input=$(printf '%s' "$input" | jq 'if (.tool_input | type) == "string" then .tool_input = {command: .tool_input} else . end')
 
-ext_patterns=(".env" ".pem" ".key" ".p12" ".pfx")
+ext_patterns=(".env" ".pem" ".key" ".p8" ".p12" ".pfx")
 # Lockfiles are deliberately not protected: go.sum since 2026-10-28, the npm,
 # pnpm, yarn, Cargo and bun ones since 2026-11-04 (대협). Their package managers
 # write them and hold no secrets, and blocking every command that names one

@@ -211,6 +211,7 @@ for (const tool of ["functions.exec_command", "mcp__host__exec_command"]) {
       'cat "C:\\Users\\me\\PRIVATE.KEY"',
       "cat ./bundle.p12",
       "cat ./bundle.pfx;",
+      "cat AuthKey.p8",
       "cat credentials/token",
       "cat secrets/token",
       "cat service-secret.txt",
