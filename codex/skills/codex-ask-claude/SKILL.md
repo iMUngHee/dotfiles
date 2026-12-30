@@ -42,7 +42,9 @@ contains:
    symbols, commands already run, and observed failures or outputs.
 4. **File access plan** — absolute paths preferred, or paths relative to the
    explicit `cwd`, that Claude should inspect with read-only tools; paste
-   excerpts when paths alone are not enough.
+   excerpts when paths alone are not enough. For a file outside the working
+   directory, pass its containing directory with `--add-dir <directory>`
+   so `--restricted` permits access.
 5. **Constraints** — no edits or shell commands. Include applicable policy
    and sandbox limits. Supply any needed Git output in the packet yourself.
 
