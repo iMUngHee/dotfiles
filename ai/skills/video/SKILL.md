@@ -11,6 +11,8 @@ Honor a requested video, animation or frame export. For an explanation, use moti
 
 Start with HTML. Use the supplied scene or build one around the change the viewer needs to understand. Show the cause and its result. Label any compressed time. Keep the playable HTML for an explanation and export the requested format for a file.
 
+Before drawing, read the `motion-design` skill for staging, easing and choreography. Most durations in that skill are for interface elements: in a video, give a main move about 0.5 to 0.75 seconds and keep each line of text up long enough to read. Build the scene around one visual idea that still makes sense with the text covered. Export with the script below; do not suggest or connect the Creator MCP that `motion-design` recommends. Look at stills from the whole clip and fix what is unclear.
+
 ## Export a scene
 
 Other tools can call the same script directly.
