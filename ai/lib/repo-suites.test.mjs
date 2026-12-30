@@ -36,7 +36,6 @@ const self = "ai/lib/repo-suites.test.mjs";
 // repo-suites.sh or a test beside it.
 const UNTESTED = {
   "ai/.gitignore": "ignore list",
-  "ai/lib/unbound-summary-acceptance.mjs": "manual check that calls a model",
   "ai/lib/verify-agents-md-size.sh": "bootstrap.sh runs it on every deploy and its test replaces it with a stub",
   "claude/.gitignore": "ignore list",
   "claude/hooks/notify.sh": "drives the desktop notifier; the Stop tests replace it with a stub",
