@@ -1,6 +1,6 @@
 ---
 name: product-craft
-description: "Design and build client surfaces that look current and miss nothing basic: pages, apps, dashboards, desktop and mobile windows, terminal UIs, decks. Starts from real references and a goal that looks out of reach, and reviews the render with measurement, real material and a reviewer who has never seen it. Use for new or materially changed surfaces, redesigns, UX/UI audits and design-contract.md work. Skip routine frontend edits with no UX/UI decision, PR review and completed-feature verification."
+description: "Design and build modern pages, apps, dashboards, desktop and mobile UIs, terminal UIs and decks. Use for new or substantial UI changes, redesigns, UX/UI audits and design-contract.md. Start with real references and a stretch goal. Check the result with measurements, real content and a fresh reviewer. Skip edits without UX/UI decisions, PR review and feature verification."
 argument-hint: "[audit] [surface request]"
 disable-model-invocation: false
 ---

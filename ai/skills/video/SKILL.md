@@ -1,13 +1,19 @@
 ---
 name: video
-description: Export a local HTML scene to MP4 or PNG on explicit request.
+description: Make a video or animation on request, or show a process in motion when timing or order matters. Export HTML to MP4 or PNG. Skip when text or a still suffices.
 argument-hint: "<scene.html> <output.mp4 | output.png> [seconds for PNG]"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
-# Export a scene
+# Video
 
-Run the requested export. Other tools can call the same script directly.
+Honor a requested video, animation or frame export. For an explanation, use motion only when the viewer needs to see timing, order or transitions. Otherwise, answer with text or a still.
+
+Start with HTML. Use the supplied scene or build one around the change the viewer needs to understand. Show the cause and its result. Label any compressed time. Keep the playable HTML for an explanation and export the requested format for a file.
+
+## Export a scene
+
+Other tools can call the same script directly.
 
 ```sh
 node "$HOME/.config/ai/skills/video/render.mjs" scene.html clip.mp4
@@ -22,4 +28,4 @@ Use trusted HTML. It opens offline in a fresh Chromium profile. Files beside it 
 
 Use a new output path. PNG defaults to zero seconds. MP4 is silent H.264 at 30 fps. Use Node 22.12+ and the browser skill's Chromium and driver. MP4 also needs FFmpeg with libx264.
 
-For an explicit request to use Rust, follow [the fframes guide](fframes.md).
+For advanced rendering in Rust, follow [the fframes guide](fframes.md).

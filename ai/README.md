@@ -87,11 +87,8 @@ each Claude import once and including native instructions.
 
 Both tools share `browser`, `product-craft`, `korean-wording`,
 `project-bootstrap`, `advanced-verification`, `principles`, `design`,
-`gaebu-rules`, `pm-roadmap` and `retro`. Claude adds `ask-codex` and Codex adds
+`gaebu-rules`, `pm-roadmap`, `retro` and `video`. Claude adds `ask-codex` and Codex adds
 `ask-claude`.
-
-`video` runs only when named: `/video` in Claude Code and `$video` in Codex export an
-HTML scene to MP4 or PNG.
 
 Tool-specific skill directories use native prefixes for ownership:
 
