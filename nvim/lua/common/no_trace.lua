@@ -2,9 +2,21 @@
 -- out of the system clipboard. Copy on purpose with "+y. Other buffers keep their settings.
 local M = {}
 
-local EXTENSIONS = { key = true, token = true, secret = true, password = true }
+local NAMES = {
+  [".env"] = true,
+  [".envrc"] = true,
+  [".netrc"] = true,
+  ["_netrc"] = true,
+  [".npmrc"] = true,
+  [".pypirc"] = true,
+  [".pgpass"] = true,
+  ["auth.json"] = true,
+}
+local SSH_KEYS = { "^id_rsa", "^id_dsa", "^id_ecdsa", "^id_ed25519" }
+local TEMPLATES = { example = true, sample = true, template = true }
+local EXTENSIONS = { env = true, key = true, pem = true, token = true, secret = true, password = true }
 -- "tokens.json" is usually a design token file, so the plural counts only as plain text.
-local WORDS = { "token", "secret", "secrets", "password", "passwords", "api[_-]?key", "api[_-]?keys" }
+local WORDS = { "token", "secrets?", "passwords?", "credentials?", "api[_-]?keys?" }
 local DATA = { json = true, yaml = true, yml = true, toml = true, ini = true, conf = true }
 
 ---Whether a file with this name holds tokens or keys.
@@ -13,8 +25,16 @@ local DATA = { json = true, yaml = true, yml = true, toml = true, ini = true, co
 function M.matches(path)
   local name = path:gsub("\\", "/"):match("[^/]*$"):lower()
   local stem, ext = name:match("^(.+)%.([^.]+)$")
-  if EXTENSIONS[ext] then
+  if TEMPLATES[ext] then
+    return false
+  end
+  if NAMES[name] or EXTENSIONS[ext] or name:find("^%.env%.") then
     return true
+  end
+  for _, key in ipairs(SSH_KEYS) do
+    if not ext and name:find(key) then
+      return true
+    end
   end
   local plain = ext == nil or ext == "txt"
   if not plain and not DATA[ext] then
