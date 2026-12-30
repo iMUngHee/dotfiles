@@ -46,10 +46,6 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
     # showed nothing. A raw CR cannot appear inside jq JSON output, which
     # escapes control characters, so dropping all of them is safe; on macOS and
     # Linux there are none to drop.
-    # bootstrap.sh rewrites CLAUDE_CODE_PLUGIN_DIRS to `;` on Windows, where Claude
-    # Code splits it there; the repo keeps `:` for macOS and Linux, so it is put
-    # back before env is copied in.
-    #
     # A repo entry missing from the deployed file is either new in the repo (not
     # deployed yet) or was deployed and then removed in the UI. bootstrap.sh's
     # record of what the repo contributed at the last deploy decides: recorded
@@ -87,7 +83,6 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
             then .[$k] = ($out[$k] | in_order_of($ref[$k])) else . end)
         else . end;
       .[1] |
-      (.env.CLAUDE_CODE_PLUGIN_DIRS | strings) |= gsub(";"; ":") |
       with_entries(select(.key | IN($repo | keys[]))) |
       .permissions.allow = keep("allow") |
       .permissions.deny  = keep("deny") |

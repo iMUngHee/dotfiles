@@ -350,3 +350,13 @@ test("Claude retires only its own commands and DEVGUARD links", async () => {
   }
   await assert.rejects(lstat(join(f.home, ".claude/scripts")), { code: "ENOENT" });
 });
+
+test("Windows expands plugin separators once and keeps drive letters", async () => {
+  const f = await fixture("claude");
+  await f.put("claude/settings.json", JSON.stringify({
+    env: { CLAUDE_CODE_PLUGIN_DIRS: "C:/mods/a__PATH_LIST_SEP__D:/mods/b" },
+  }));
+  f.run('uname() { echo MINGW64_NT; }; export -f uname');
+  const settings = JSON.parse(await readFile(join(f.home, ".claude/settings.json"), "utf8"));
+  assert.equal(settings.env.CLAUDE_CODE_PLUGIN_DIRS, "C:/mods/a;D:/mods/b");
+});
