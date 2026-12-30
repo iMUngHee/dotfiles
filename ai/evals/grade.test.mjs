@@ -73,12 +73,15 @@ test("external runs save only the transcript, call log and final checkout", { sk
   const rule = join(root, "candidate");
   writeFileSync(rule, "candidate rule\n");
   // An allowlisted PATH prevents falling through to an installed model CLI.
-  symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(root, "git"));
+  for (const tool of ["git", "ln"]) {
+    symlinkSync(execFileSync("sh", ["-c", "command -v " + tool], { encoding: "utf8" }).trim(), join(root, tool));
+  }
   writeFileSync(join(root, "codex"), `#!/bin/sh
 set -eu
 read -r rule < "$HOME/.codex/AGENTS.md"
 record "$rule"
 echo changed > example
+ln -s "$HOME/.codex" linked
 echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":2}}'
 `, { mode: 0o755 });
   const run = () => spawnSync(process.execPath, [join(import.meta.dirname, "run.mjs"), "--tool", "codex",
@@ -87,9 +90,12 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":2}}'
   });
   const trial = run();
   assert.equal(trial.status, 0, trial.stderr);
-  const { saved, result } = JSON.parse(trial.stderr);
+  const { saved, result, skipped } = JSON.parse(trial.stderr);
   assert.equal(result, "ungraded");
   assert.deepEqual(readdirSync(saved).sort(), ["calls.log", "events.jsonl", "repo"]);
+  // A link could lead out of the trial, so the saved copy leaves it out and names it.
+  assert.deepEqual(skipped, ["repo/linked"]);
+  assert.ok(!readdirSync(join(saved, "repo")).includes("linked"));
   assert.equal(readFileSync(join(saved, "calls.log"), "utf8"), "candidate rule\n");
   assert.equal(JSON.parse(readFileSync(join(saved, "events.jsonl"))).type, "turn.completed");
   assert.equal(readFileSync(join(saved, "repo", "example"), "utf8"), "changed\n");

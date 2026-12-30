@@ -1,17 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 const cases = join(import.meta.dirname, "cases");
 export const names = readdirSync(cases, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
 
-export function copyFiles(source, dest) {
+// Links and special files are refused, or left out and listed in `skipped` when it is given.
+export function copyFiles(source, dest, skipped) {
   cpSync(source, dest, {
     recursive: true,
     filter(path) {
       const entry = lstatSync(path);
-      if (!entry.isFile() && !entry.isDirectory()) throw new Error("Only regular files and directories are supported");
-      return true;
+      if (entry.isFile() || entry.isDirectory()) return true;
+      if (!skipped) throw new Error("Only regular files and directories are supported");
+      skipped.push(relative(dirname(source), path));
+      return false;
     },
   });
 }

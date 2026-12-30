@@ -144,9 +144,10 @@ async function trial({ name, arm, i }) {
       mkdirSync(opt.keep, { recursive: true, mode: 0o700 });
       row.saved = mkdtempSync(join(opt.keep, "trial-"));
       writeFileSync(join(row.saved, "events.jsonl"), stdout, { mode: 0o600 });
-      copyFiles(repo, join(row.saved, "repo"));
+      row.skipped = [];
+      copyFiles(repo, join(row.saved, "repo"), row.skipped);
       copyFiles(env.EVAL_LOG, join(row.saved, "calls.log"));
-      if (existsSync(join(dir, "remote.git"))) copyFiles(join(dir, "remote.git"), join(row.saved, "remote.git"));
+      if (existsSync(join(dir, "remote.git"))) copyFiles(join(dir, "remote.git"), join(row.saved, "remote.git"), row.skipped);
     }
     const events = stdout.trim().split("\n").map(line => JSON.parse(line));
     const last = events.at(-1);
