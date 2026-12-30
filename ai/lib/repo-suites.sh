@@ -226,7 +226,7 @@ run_session() {
 run_commit() {
   local paths index tree commit main dir
   paths=$(git -c core.quotePath=false diff --cached --name-only --no-renames) || return
-  [[ -n "$(list_suites <<< "$paths")" ]] || return 0
+  [[ -n "$paths" ]] || return 0
   make_temp || return
   # write-tree updates the index it reads, so it reads a copy.
   index=$(git rev-parse --git-path index) || return

@@ -184,6 +184,16 @@ for (const agent of [{ CLAUDECODE: "1" }, { CODEX_THREAD_ID: "019b" }]) {
   });
 }
 
+test("an agent's commit runs a staged test that is missing on disk", () => {
+  const f = commitFixture();
+  writeFileSync(f.skill, "bad\n");
+  f.run("add", "-A");
+  rmSync(join(dirname(f.skill), "skill.test.mjs"));
+  const refused = f.commit({ CLAUDECODE: "1" });
+  assert.equal(refused.committed, false);
+  assert.match(refused.output, /FAILED ai\/skills\/demo\/skill\.test\.mjs/);
+});
+
 test("a person's commit is not tested", () => {
   const f = commitFixture();
   writeFileSync(f.skill, "bad\n");
