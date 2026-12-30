@@ -361,6 +361,15 @@ function paneOf(
       {tabStrip($, e, shown, width)}
       {/* The drawing keeps the row: its own margins already part it from the tabs. */}
       {isGraph || isTight ? '' : <Text> </Text>}
+      {/* Without a listing the body itself says what failed. Over the drawing the line keeps to
+          the one row graphBody gives up for it. */}
+      {shown !== 'steps' && list.listing !== null && list.error !== null ? (
+        <Text dimColor wrap={isGraph ? 'truncate-end' : 'wrap'}>
+          ⚠ backlog: {list.error}
+        </Text>
+      ) : (
+        ''
+      )}
       {body}
       {/* Steps and backlog have no keys of their own, so their bar names the tabs' and the
           scroll's; the graph's line under the drawing is its bar. Text, not Buttons: the
@@ -613,7 +622,6 @@ function backlogBody(
       ) : (
         ''
       )}
-      {list.error !== null ? <Text dimColor>⚠ {list.error}</Text> : ''}
     </Box>
   )
 }
@@ -643,8 +651,8 @@ function graphBody(
   if (graph.nodes.length === 0) return emptyOf($, e, 'The backlog is empty.', EMPTY_HINT)
   const detail = detailOf(list, pick)
   const { Box, Client } = $.ui.resolve(e as RenderInput<'Pane'> & { surface: 'terminal' })
-  // What the tab strip and the line under the drawing leave of the body.
-  const height = Math.max(5, e.props.scroll.bodyRows - 3)
+  // What the tab strip, a failed read's warning and the line under the drawing leave of the body.
+  const height = Math.max(5, e.props.scroll.bodyRows - (list.error !== null ? 4 : 3))
   // The desktop sets text in a proportional face: the Client places each run at
   // its cell instead of drawing rows of spaced text (see graph.tsx).
   const props: GraphProps = e.surface === 'terminal' ? graph : { ...graph, isPlaced: true, rows: height }

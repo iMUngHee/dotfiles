@@ -438,15 +438,45 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
     expect(text).toContain('The backlog is empty.')
     expect(await ui.find({ type: 'Client' })).toBeUndefined()
 
-    w.resolver = () => ({ fail: 'resolver crashed' })
-    await $.tool.call({ tool: 'Bash', command: 'true' })
-    await w.clock.advance(SETTLE)
-    await ui.press({ key: 'tab-backlog' })
-    // A failed resolve keeps the last good listing and names the failure under it.
-    text = textOf(await ui.drawn())
-    expect(text).toContain('The backlog is empty.')
-    expect(text).not.toContain('loading…')
   })
+
+  const KEPT: [string, Listing, string][] = [
+    ['a listing', LISTING, 'needs-demo'],
+    ['an empty listing', { eligible: [], blocked: [], inbox: 0 }, 'The backlog is empty.'],
+  ]
+  for (const [kind, good, kept] of KEPT) {
+    test(`a failed read keeps ${kind} and names the failure once above it, in both tabs, until a read succeeds`, async ($, on) => {
+      const w = world(on)
+      w.listing = () => good
+      await started($, w)
+      const ui = await openPane($, w)
+      /** Both tabs as a refresh leaves them, and the rows the drawing takes. */
+      const refreshed = async () => {
+        await $.tool.call({ tool: 'Bash', command: 'true' })
+        await w.clock.advance(SETTLE)
+        await ui.press({ key: 'tab-backlog' })
+        const backlog = textOf(await ui.drawn())
+        await ui.press({ key: 'tab-graph' })
+        return { backlog, graph: textOf(await ui.drawn()), rows: (await ui.find({ type: 'Client' }))?.props.height }
+      }
+      const before = await refreshed()
+
+      w.listing = () => ({ fail: 'offline' })
+      const failed = await refreshed()
+      expect(failed.backlog.match(/⚠( backlog:)? offline/g)).toEqual(['⚠ backlog: offline'])
+      expect(failed.graph.match(/⚠( backlog:)? offline/g)).toEqual(['⚠ backlog: offline'])
+      expect(failed.backlog.indexOf('⚠')).toBeLessThan(failed.backlog.indexOf(kept))
+      // The line takes its row from the drawing, so the pane does not grow.
+      if (good === LISTING) expect(failed.rows).toBe(Number(before.rows) - 1)
+
+      w.listing = () => good
+      w.resolver = () => ({ fail: 'resolver crashed' })
+      expect((await refreshed()).graph).toContain('⚠ backlog: resolver crashed')
+
+      w.resolver = () => BOUND
+      expect(await refreshed()).toEqual(before)
+    })
+  }
 
   test('off the terminal the tab strip is native Buttons, the shown one primary, with no rule', async ($, on) => {
     const w = world(on)
