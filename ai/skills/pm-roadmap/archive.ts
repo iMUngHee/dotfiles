@@ -4,11 +4,11 @@
 // Idempotent recovery: a closed.md pointer to plans/X whose file already lives in archive/
 // is rewritten on the next run. (Task-directory archive/restore lives in ops.ts.)
 // CLI: tsx archive.ts <root> [--today=YYYY-MM-DD] [--dry-run]
-import { readdir, readFile, writeFile, rename, mkdir, stat } from "node:fs/promises";
+import { readdir, readFile, rename, mkdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseBlocks, serializeBlocks, getField, setField, tasksDir, parseFrontmatter, getFmField, readStamped } from "./store.ts";
+import { parseBlocks, serializeBlocks, getField, setField, tasksDir, parseFrontmatter, getFmField, readStamped, withLock, writeCAS } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { assertSupportedStore, listGitWorktrees } from "../../lib/worktree.mjs";
 
@@ -49,9 +49,9 @@ async function backlogPlanRefs(root: string): Promise<Set<string>> {
   return refs;
 }
 
-// D7/D9 preflight. rewriteClosedPointer runs AFTER the plan file has been renamed, so a
-// refusal there would strand a moved plan behind stale pointers. Assert up front that every
-// closed.md a rewrite could touch is orphan-free and round-trips, before the first rename.
+// rewriteClosedPointer writes back only what the parser understood, and it runs after the plan
+// file has been renamed. Assert up front that every closed.md it could touch is orphan-free and
+// round-trips, so that a refusal neither loses a line nor strands a moved plan.
 async function assertClosedDocsWritable(root: string): Promise<void> {
   const check = async (dir: string, keys: string[]) => {
     for (const k of keys) {
@@ -78,10 +78,12 @@ async function rewriteClosedPointer(root: string, oldRel: string, newRel: string
   const apply = async (dir: string, keys: string[]) => {
     for (const k of keys) {
       const path = join(dir, k, "closed.md");
-      const { title, blocks } = await blocksOf(path);
+      const s = await readStamped(path);
+      if (!s) continue;
+      const { title, blocks } = parseBlocks(s.content);
       let changed = false;
       for (const b of blocks) if (getField(b, "Plan") === oldRel) { setField(b, "Plan", newRel); changed = true; }
-      if (changed) await writeFile(path, serializeBlocks(title, blocks));
+      if (changed) await writeCAS(path, serializeBlocks(title, blocks), s.mtimeMs);
     }
   };
   await apply(tasksDir(root), await listActiveTasks(root));
@@ -90,11 +92,16 @@ async function rewriteClosedPointer(root: string, oldRel: string, newRel: string
 
 export async function archivePlans(root: string, opts: { today?: string; dryRun?: boolean } = {}): Promise<ArchiveResult> {
   await assertSupportedStore(root);
-  const plansDir = join(root, ".agents", "plans");
-  const archiveDir = join(plansDir, "archive");
-  const result: ArchiveResult = { moved: [], recovered: [], skipped: [], dryRun: !!opts.dryRun };
   const todayMs = opts.today !== undefined ? dayMs(opts.today) : (() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); })();
   if (Number.isNaN(todayMs)) throw new Error(`invalid today (expected YYYY-MM-DD): ${JSON.stringify(opts.today)}`);
+  // A dry run only reads: it need not wait for a writer, and must not create the store.
+  return opts.dryRun ? archive(root, todayMs, true) : withLock(root, "archivePlans", () => archive(root, todayMs, false));
+}
+
+async function archive(root: string, todayMs: number, dryRun: boolean): Promise<ArchiveResult> {
+  const plansDir = join(root, ".agents", "plans");
+  const archiveDir = join(plansDir, "archive");
+  const result: ArchiveResult = { moved: [], recovered: [], skipped: [], dryRun };
 
   let checkouts: string[];
   try { checkouts = listGitWorktrees(root).map((entry: { path: string }) => entry.path); }
@@ -112,10 +119,7 @@ export async function archivePlans(root: string, opts: { today?: string; dryRun?
       const rel = getField(b, "Plan");
       if (!rel || !rel.startsWith(".agents/plans/") || rel.startsWith(".agents/plans/archive/")) continue;
       const bn = basename(rel);
-      if (!(await exists(join(root, rel))) && (await exists(join(archiveDir, bn)))) {
-        if (!result.dryRun) await rewriteClosedPointer(root, rel, `.agents/plans/archive/${bn}`);
-        if (!result.recovered.includes(rel)) result.recovered.push(rel);
-      }
+      if (!(await exists(join(root, rel))) && (await exists(join(archiveDir, bn))) && !result.recovered.includes(rel)) result.recovered.push(rel);
     }
   };
   await recoverScan(tasksDir(root), await listActiveTasks(root));
@@ -138,15 +142,14 @@ export async function archivePlans(root: string, opts: { today?: string; dryRun?
     result.moved.push({ plan: rel, to: `.agents/plans/archive/${e.name}` });
   }
 
-  if (opts.dryRun) return result;
+  if (dryRun || !(result.moved.length || result.recovered.length)) return result;
 
-  if (result.moved.length) {
-    await assertClosedDocsWritable(root);                    // before the first rename (D7)
-    await mkdir(archiveDir, { recursive: true });
-    for (const m of result.moved) {
-      await rename(join(root, m.plan), join(root, m.to));   // move file first
-      await rewriteClosedPointer(root, m.plan, m.to);        // then fix pointers (crash → recovery next run)
-    }
+  await assertClosedDocsWritable(root);                      // before the first write
+  for (const rel of result.recovered) await rewriteClosedPointer(root, rel, `.agents/plans/archive/${basename(rel)}`);
+  await mkdir(archiveDir, { recursive: true });
+  for (const m of result.moved) {
+    await rename(join(root, m.plan), join(root, m.to));     // move file first
+    await rewriteClosedPointer(root, m.plan, m.to);          // then fix pointers (crash → recovery next run)
   }
   return result;
 }

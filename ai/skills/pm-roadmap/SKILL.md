@@ -57,9 +57,9 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
 ## Single write path
 
 **All mutations go through `pm-roadmap.ts` (CLI) → `ops.ts` (atomic, lock-guarded) → `store.ts`.**
-Skills never hand-edit the markdown. One exception: the plan archiver
-(`archive.ts`) rewrites `closed.md` `Plan:` pointers directly, outside ops and its lock, in
-active and archived tasks alike. Run the CLI:
+Skills never hand-edit the markdown. The plan archiver (`archive.ts`) is the one writer
+outside ops: under the same lock, it rewrites the `Plan:` pointers in `closed.md`, in active
+and archived tasks alike. Run the CLI:
 
 ```bash
 repo_root="$(git rev-parse --show-toplevel)" || { echo "not in a git repo"; exit 1; }

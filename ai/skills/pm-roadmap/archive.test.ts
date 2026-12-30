@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as ops from "./ops.ts";
 import { archivePlans } from "./archive.ts";
-import { taskFile, readStamped, parseBlocks, getField } from "./store.ts";
+import { initRepo } from "./test-repo.ts";
+import { acquireLock, releaseLock, taskFile, readStamped, parseBlocks, getField } from "./store.ts";
 
 const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
 const exists = (p: string) => stat(p).then(() => true).catch(() => false);
@@ -31,12 +32,7 @@ async function main() {
   const root = await mkdtemp(join(tmpdir(), "archive-test-"));
   try {
     const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
-    git("init", "-b", "main");
-    git("config", "user.email", "test@example.com");
-    git("config", "user.name", "Test");
-    await writeFile(join(root, "README.md"), "x\n");
-    git("add", "README.md");
-    git("commit", "-m", "init");
+    await initRepo(root);
     await ops.taskCreate(root, "A", "A", O);
     // old terminal unreferenced → archived + closed.md pointer rewritten
     await closeWithPlan(root, "old-1", ".agents/plans/2026-01-01-old.md", "done");
@@ -103,6 +99,35 @@ async function main() {
     const r3 = await archivePlans(root, { today: "2026-06-22" });
     assert.ok(r3.recovered.includes(".agents/plans/2026-01-03-rec.md"), "recovery detected");
     assert.equal(await planField(root, "A", "rec-1"), ".agents/plans/archive/2026-01-03-rec.md", "recovery rewrote pointer");
+
+    // The recovery rewrite destroys orphans as surely as a move does.
+    {
+      await closeWithPlan(root, "rec-2", ".agents/plans/2026-01-05-rec.md", "done");
+      await rename(join(root, ".agents/plans/2026-01-05-rec.md"), join(root, ".agents/plans/archive/2026-01-05-rec.md"));
+      const cl = taskFile(root, "A", "closed.md");
+      const clean = (await readStamped(cl))!.content;
+      await writeFile(cl, `${clean}\nSTRANDED-IN-CLOSED\n`);
+      await assert.rejects(() => archivePlans(root, { today: "2026-06-22" }), /refusing to archive: A\/closed\.md/);
+      assert.match((await readStamped(cl))!.content, /STRANDED-IN-CLOSED/);
+      await writeFile(cl, clean);
+      assert.deepEqual((await archivePlans(root, { today: "2026-06-22" })).recovered, [".agents/plans/2026-01-05-rec.md"]);
+    }
+
+    // Archiving rewrites closed.md, so it waits for whoever is writing the store and then reads
+    // what they wrote.
+    {
+      await closeWithPlan(root, "wait-1", ".agents/plans/2026-01-06-wait.md", "done");
+      const writer = await acquireLock(root, "test-writer", { retries: 0 });
+      const archiving = archivePlans(root, { today: "2026-06-22" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(await exists(join(root, ".agents/plans/2026-01-06-wait.md")), true, "nothing moves while the store is locked");
+      const cl = taskFile(root, "A", "closed.md");
+      await writeFile(cl, `${(await readStamped(cl))!.content}- **late** — Closed meanwhile\n  - Status: dropped\n  - Plan: -\n  - Reason: x\n`);
+      await releaseLock(writer);
+      assert.equal((await archiving).moved.length, 1);
+      assert.equal(await planField(root, "A", "wait-1"), ".agents/plans/archive/2026-01-06-wait.md");
+      assert.equal(await planField(root, "A", "late"), "-", "the item closed meanwhile is still there");
+    }
 
     console.log("archive.test.ts OK");
   } finally {
