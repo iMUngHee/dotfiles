@@ -1,6 +1,6 @@
 ---
 name: korean-wording
-description: "Write or review Korean technical prose, including docs, comments, CLI messages, commits, issues and PR text. Check terminology, natural phrasing and meaning, or maintain the wording list. Skip PR structure and publication."
+description: "Write or review Korean UI copy, docs, comments, CLI messages, commits, issues and PRs for terminology, phrasing and meaning. Maintain the wording list. Skip PR structure and publication."
 argument-hint: "[file or text to review] | add <expression>"
 allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
@@ -14,10 +14,11 @@ Preserve code, commands, quotes, names, project conventions and required output 
 
 ## Write and review
 
-1. Read the passage in context. Match the reader's task. A spec needs conditions and outcomes, a bug report needs the symptom and evidence, and a PR needs the change and its reason. Edit only the requested text.
-2. Use the terms a peer would look up in code, commands or docs. Follow established project and maintainer usage. If a term is unfamiliar to the reader, keep it and explain its effect on first use. Use the same name throughout.
-3. Read each sentence as Korean, including headings and output strings. Put the action with the right subject. Distinguish who acts from where data is recorded, and check the direction of each relationship. Remove redundant modifiers left by literal translation. For variable output, try values with different final sounds. Rephrase if a fixed particle breaks.
-4. Compare the revision with the source or supplied facts. Check identifiers, values, scope, order, negation, uncertainty and cause. Keep natural wording that already conveys the right meaning. Never add a diagnosis, example value or promise to a factual report.
+1. Edit only the requested text. Give conditions and outcomes in specs, symptoms and evidence in bug reports, changes and reasons in PRs.
+2. Follow maintainer usage. Keep names consistent with code, commands and docs. Explain unfamiliar terms by their effect on first use.
+3. Read UI copy beside the actual controls. Replace generic praise with what the user can do. Match instructions to the visible labels and available actions in that state.
+4. Read headings, prose and output as Korean. Check who acts, where data is recorded and the direction of each relationship. Cut redundant modifiers. Try variable values with different final sounds and rephrase if a particle breaks.
+5. Check identifiers, values, scope, order, negation, uncertainty and cause against the source. Keep natural wording. Never add a diagnosis, example value or promise to a factual report.
 
 ## Final check
 

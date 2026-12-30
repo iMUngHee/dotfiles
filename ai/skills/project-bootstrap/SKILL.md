@@ -6,9 +6,7 @@ disable-model-invocation: false
 
 # Project bootstrap
 
-Make engineering quality a property of the repository, not of the agent operating on it. Bootstrap the quality floor, not the entire engineering process.
-
-No setup can decide everything a project needs, and this skill does not try: it installs a small floor every repository shares and lays out the rest as decisions for the people who know the project. Bootstrap runs once per repository: for a new project, a first adoption or a realignment of an existing harness. Afterwards the documents, the gate and the maintenance loop work from the checkout alone, with no personal harness, global instructions or copy of this skill. A request to discuss produces a proposal; a setup request installs and proves the floor and leaves the map.
+Run once for a new project, first adoption or realignment. For discussion, propose the setup. For installation, prove the floor and leave the remaining decisions on the map. The documents, gate and maintenance loop must work from the checkout alone, without this skill or personal configuration.
 
 ## Two outputs
 
@@ -37,7 +35,7 @@ Passing tests, a clean lint run or rising coverage say little about structure or
 
 ## Steps
 
-1. **Understand the boundaries.** Read the purpose, design and research records, contributor conventions and public surfaces. Locate the owners of persisted state, dependency boundaries, security and isolation boundaries, resource lifetimes, costly execution paths and existing protections. Trace a representative change through the actual code, and follow each consequential boundary not covered by that trace far enough to identify its supported extension path and any credible bypass. For an empty project use the first intended change.
+1. **Understand the boundaries.** Read the purpose, design and research records, contributor conventions and public surfaces. Identify maintained languages and build targets from source and manifests. Locate the owners of persisted state, dependency boundaries, security and isolation boundaries, resource lifetimes, costly execution paths and existing protections. Trace a representative change through the actual code, and follow each consequential boundary not covered by that trace far enough to identify its supported extension path and any credible bypass. For an empty project use the first intended change.
 2. **Define the structure.** Write or designate ARCHITECTURE. For a new project it is the intended design, marked provisional. For an existing one it is the current structure with code references, the target, and the debt between them. Existing code is evidence, never authority. A structural question the code cannot settle goes on the map.
 3. **Define the conventions.** Write or designate CONVENTIONS. Take its standards from reasoned project decisions, the maintainer's preferences, published guides you read for this setup, then supported stack defaults ([defaults](references/defaults.md)). Spend the effort on architecture, semantics and implementation cost; use idiom and style where they keep those consistent. For each consequential rule know its source, the failure it prevents, a technically working change it would reject, and the legitimate alternative it must keep allowing.
 4. **Carry the structure in code.** Follow the intended extension through its owner, API and types. Where a credible shortcut remains, prefer a small compatible change that gives the responsibility to its owner or makes the invalid path harder to express, and keep one sound implementation as the example. Put a costly migration on the map instead of performing it. Then compare ARCHITECTURE with the actual tree again and correct whatever the changes made untrue.
@@ -48,7 +46,7 @@ Passing tests, a clean lint run or rising coverage say little about structure or
 ## Done when
 
 - **Defined.** ARCHITECTURE and CONVENTIONS exist or are designated and meet their content requirements, with current, target and debt kept apart.
-- **Grounded.** Every consequential standard names its project reason or the guide section it comes from; anything you could not source is marked unsourced.
+- **Grounded.** Every consequential standard cites a project reason or guide section, or is marked unsourced. For each maintained language and target, trace the applicable conventions to their checks or review steps. Flag uncovered targets even when another target uses the same language.
 - **Enforceable.** Each machine-decidable rule the documents adopt fails in the gate with a repair hint, a nearby legitimate change passes, and both tiers pass at handover. A rule without a proved check is an incomplete requirement, on the map as well, and the floor stays unfinished until the check is proved or a maintainer with the authority changes the adopted policy.
 - **Self-contained.** A fresh session without this skill, given only the checkout, finds both documents and the gate from the entry point and can judge whether a change breaks the structure.
 - **Evolvable.** The maintenance loop is in the guidance, baselines and debt can only shrink, and exceptions say how to add and retire them.
