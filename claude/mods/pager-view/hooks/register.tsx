@@ -181,7 +181,7 @@ async function received($: Engine, sessionId: string): Promise<Set<number> | Fai
 // would drop another session's scheduled refresh, `generation` would void its
 // running one, `isRefreshing` would serialise their I/O, and `sessionSeen`
 // would see the id flip on every watch and wipe each view in turn; the fix
-// then is to key all five by session id.
+// then is to key all of them by session id.
 //
 // Baselines are never pruned: one `baseline:<uuid>` per session, forever, in a
 // $.store capped at 4 MiB of JSON. At ~55 bytes an entry that is tens of
