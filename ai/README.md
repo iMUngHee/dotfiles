@@ -17,6 +17,7 @@ ai/
 │   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
+│   ├── harness-stats.mjs       # Run node ai/scripts/harness-stats.mjs --help to compare local rework, questions and skill use
 │   ├── sync-back.sh            # Run by hand — copies Claude settings back into the repo, checks AGENTS.manifest; `--check` only reports
 │   ├── vendor.sh               # Run by hand and after every pull — checks / syncs the vendored code in vendor.manifest, outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo

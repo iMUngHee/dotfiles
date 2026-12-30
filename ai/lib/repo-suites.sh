@@ -55,6 +55,7 @@ ai/lib/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/AGENTS.mani
 ai/lib/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
 ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/pm-roadmap/package.json
+ai/scripts/harness-stats.test.mjs <- ai/scripts/harness-stats.mjs ai/scripts/vendor.manifest
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/retro/SKILL.md
 ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 ai/skills/video/render.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest
