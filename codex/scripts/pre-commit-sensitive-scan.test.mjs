@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const scanner = join(dirname(fileURLToPath(import.meta.url)), "pre-commit-sensitive-scan.sh").replaceAll("\\", "/");
+const source = join(dirname(fileURLToPath(import.meta.url)), "pre-commit-sensitive-scan.sh");
 const bash = process.platform === "win32" ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe") : "bash";
-const ticket = "TASK" + "-123";
+const token = "AKIA" + "A".repeat(16);
 
-async function fixture(t, content, filename = "notes.md") {
+// The scanner runs from a folder of its own, so this machine's private patterns stay out of the tests.
+async function fixture(t, content, { filename = "notes.md", patterns } = {}) {
   const root = await mkdtemp(join(tmpdir(), "sensitive-scan-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const tool = await mkdtemp(join(tmpdir(), "sensitive-scanner-"));
+  t.after(() => Promise.all([root, tool].map((path) => rm(path, { recursive: true, force: true }))));
+  const scanner = join(tool, "scan.sh").replaceAll("\\", "/");
+  await copyFile(source, scanner);
+  if (patterns) await writeFile(join(tool, "sensitive-patterns.local"), patterns);
   execFileSync("git", ["init", "-b", "main"], { cwd: root, stdio: "ignore" });
   if (content !== undefined) {
     await writeFile(join(root, filename), content);
@@ -20,97 +25,60 @@ async function fixture(t, content, filename = "notes.md") {
   }
   return {
     root,
+    scanner,
     run: () => spawnSync(bash, [scanner], { cwd: root, encoding: "utf8" }),
   };
 }
 
-test("standard hash and encoding names pass in content and filenames", async (t) => {
-  const f = await fixture(t, "Verify the SHA-256 digest of UTF-16 and UTF-32 input.\n", "UTF-16-notes.md");
+test("public identifiers shaped like a ticket pass in content and filenames", async (t) => {
+  const f = await fixture(t, "SHA-256 UTF-16 ISO-8601 CVE-2026-1234 RUSTSEC-2026-0001 AIP-158\n", { filename: "RFC-2119.md" });
   const result = f.run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /PASS SensitiveInfo: 1 staged file/);
 });
 
-test("a real ticket after standard hash and encoding names is still reported", async (t) => {
-  const f = await fixture(t, `SHA-256 UTF-16 UTF-32 ${ticket}\n`);
-  const result = f.run();
-  assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
-});
-
-for (const candidate of ["SHA-" + "2567", "UTF-" + "160"]) {
-  test(`the standard-name exceptions warn on ${candidate}`, async (t) => {
-    const f = await fixture(t, `${candidate}\n`);
-    const result = f.run();
-    assert.equal(result.status, 2, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes(`ticket-like identifier (${candidate})`));
+const patterns = String.raw`INTERNAL_HOSTNAME_RE='wiki\.corp\.example'
+INTERNAL_EMAIL_RE='[a-z.]+@corp\.example'
+INTERNAL_TICKET_RE='\bACME-[0-9]+\b'
+`;
+for (const [kind, text] of [["hostname", "wiki.corp.example"], ["email", "a.b@corp.example"], ["ticket", "ACME-7"]]) {
+  test(`an internal ${kind} this machine names fails in content and filenames`, async (t) => {
+    for (const f of [
+      await fixture(t, `RUSTSEC-2026-0001 ${text}\n`, { patterns }),
+      await fixture(t, "plain text\n", { filename: `${text}.md`, patterns }),
+    ]) {
+      const result = f.run();
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes(`internal ${kind} (`), result.stdout);
+    }
   });
 }
-
-test("token detection remains fatal after standard hash and encoding names", async (t) => {
-  const f = await fixture(t, "SHA-256 UTF-16 UTF-32 " + "AKIA" + "A".repeat(16) + "\n");
-  const result = f.run();
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /token-like secret/);
-});
 
 for (const filename of ["검증.md", 'quote"notes.md', "line\nnotes.md"]) {
   test(`token detection reads a quoted staged path: ${JSON.stringify(filename)}`, {
     skip: process.platform === "win32" && /["\n]/.test(filename) && "filename is not supported on Windows",
   }, async (t) => {
-    const f = await fixture(t, "AKIA" + "A".repeat(16) + "\n", filename);
+    const f = await fixture(t, token + "\n", { filename });
     const result = f.run();
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /token-like secret/);
   });
 }
 
-test("ticket detection reads the index rather than unstaged content", async (t) => {
-  const f = await fixture(t, `${ticket}\n`);
-  await writeFile(join(f.root, "notes.md"), "SHA-256\n");
+test("the scan reads the index rather than unstaged content", async (t) => {
+  const f = await fixture(t, `${token}\n`);
+  await writeFile(join(f.root, "notes.md"), "clean\n");
   const result = f.run();
-  assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /token-like secret/);
 });
-
-test("ticket identifiers in staged filenames remain warnings", async (t) => {
-  const f = await fixture(t, "plain text\n", `${ticket}.md`);
-  const result = f.run();
-  assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
-});
-
-// Commits the first content, then stages the second over it.
-async function change(t, before, after, filename = "notes.md") {
-  const f = await fixture(t, before, filename);
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"], { cwd: f.root });
-  await writeFile(join(f.root, filename), after);
-  execFileSync("git", ["add", "--", filename], { cwd: f.root });
-  return f;
-}
-
-test("a ticket on a line the commit leaves alone passes", async (t) => {
-  const f = await change(t, `${ticket}\nold\n`, `${ticket}\nnew\n`, `${ticket}.md`);
-  const result = f.run();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
-
-test("removing a ticket passes", async (t) => {
-  const result = (await change(t, `${ticket}\nkept\n`, "kept\n")).run();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
-
-for (const line of [ticket, `++ ${ticket}`, `@@ ${ticket}`]) {
-  test(`a ticket on an added line of a tracked file warns: ${line.slice(0, 2)}`, async (t) => {
-    const result = (await change(t, "old\n", `old\n${line}\n`)).run();
-    assert.equal(result.status, 2, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
-  });
-}
 
 test("a token on a line the commit leaves alone still fails", async (t) => {
-  const token = "AKIA" + "A".repeat(16);
-  const result = (await change(t, `${token}\nold\n`, `${token}\nnew\n`)).run();
+  const f = await fixture(t, `${token}\nold\n`);
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"], { cwd: f.root });
+  await writeFile(join(f.root, "notes.md"), `${token}\nnew\n`);
+  execFileSync("git", ["add", "--", "notes.md"], { cwd: f.root });
+  const result = f.run();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /token-like secret/);
 });
@@ -138,10 +106,10 @@ test("an empty index passes", async (t) => {
 
 for (const bytes of [131072, 1048576]) {
   const padding = "line of padding\n".repeat(bytes / 16);
-  test(`a ticket after ${bytes} bytes of staged text warns`, async (t) => {
-    const result = (await fixture(t, padding + ticket + "\n")).run();
-    assert.equal(result.status, 2, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
+  test(`a token after ${bytes} bytes of staged text fails`, async (t) => {
+    const result = (await fixture(t, `${padding}${token}\n`)).run();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /token-like secret/);
   });
 
   test(`${bytes} bytes of clean staged text pass`, async (t) => {
@@ -158,7 +126,7 @@ for (const command of ["diff", "show"]) {
       git() { if [[ "$1" == ${command} ]]; then return 128; fi; command git "$@"; }
       export -f git
       exec bash "$1"
-    `, "_", scanner], { cwd: f.root, encoding: "utf8" });
+    `, "_", f.scanner], { cwd: f.root, encoding: "utf8" });
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /FAIL SensitiveInfo/);
     assert.doesNotMatch(result.stdout, /PASS SensitiveInfo/);

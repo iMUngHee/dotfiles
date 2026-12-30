@@ -22,7 +22,7 @@ command -v pager >/dev/null 2>&1 || exit 0
 # a hook injected the message into the recipient's context, listed_at means an
 # agent pulled it up through MCP msg_list — either is somebody having picked it
 # up. Counting only the first left anything read by polling on the bar forever,
-# and the polling rule in ai/memory/ tells agents to read that way, so the badge
+# and the polling rule in ai/rules/ tells agents to read that way, so the badge
 # got worse the better the rule was followed. Sharing the constant means the bar
 # and an agent checking its own inbox can no longer disagree.
 out=$(pager inbox 2>/dev/null) || exit 0
