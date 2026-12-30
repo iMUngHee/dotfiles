@@ -14,7 +14,10 @@ const ASPECT = 2
 const COOLING = 0.9
 const COLD = 0.15
 const QUIET_PER_NODE = 0.02
-/** The ideal distance between linked nodes, in square cells, when unbounded. */
+/**
+ * The ideal distance between linked nodes, in square cells. Fixed, so the graph's
+ * size follows its node count and never the region it happens to be seen through.
+ */
 const SPACING = 12
 
 /** mulberry32: a small seeded generator, so placement never depends on Math.random. */
@@ -58,12 +61,11 @@ export function placed(
   edges: readonly GraphEdge[],
   size: Size,
   prev: Positions = {},
-  isBounded = false,
 ): Positions {
   const pos: Positions = {}
   for (const node of nodes) {
     const kept = prev[node.id]
-    if (kept) pos[node.id] = isBounded ? inside(kept, size) : kept
+    if (kept) pos[node.id] = kept
   }
   for (const node of nodes) {
     if (pos[node.id]) continue
@@ -85,31 +87,24 @@ export function placed(
 /**
  * How a tick may move nodes. `active`: only these move (the rest hold still,
  * though they still push and pull), absent all do.
- *
- * `isBounded` defaults to false because that is what graph.tsx runs: nodes may
- * leave `size`, which then sets the centre the weak pull aims at and nothing
- * else — spacing comes from the fixed SPACING, not from `size`. Bounded has to
- * ask for itself, so a test that does not is testing the real thing. It used
- * to default the other way, and since `settle` has no caller outside the
- * tests, every layout test was pinning geometry the graph never ran.
  */
-export type TickOptions = { active?: ReadonlySet<string>; isBounded?: boolean }
+export type TickOptions = { active?: ReadonlySet<string> }
 
-/** One step of the simulation; pinned nodes (being dragged) hold still. */
+/**
+ * One step of the simulation; pinned nodes (being dragged) hold still. Nodes may
+ * leave `size`, which only sets the centre the weak pull aims at.
+ */
 export function tick(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
   layout: Layout,
   size: Size,
   pinned: ReadonlySet<string> = new Set(),
-  { active, isBounded = false }: TickOptions = {},
+  { active }: TickOptions = {},
 ): { layout: Layout; energy: number } {
   const n = nodes.length
   if (n === 0) return { layout: { ...layout, temperature: 0 }, energy: 0 }
-  const area = size.columns * size.rows * ASPECT
-  // Unbounded, the spacing is fixed: the graph's size follows its node count,
-  // never the region it happens to be seen through.
-  const k = isBounded ? 0.75 * Math.sqrt(area / n) : SPACING
+  const k = SPACING
   const disp = new Map(nodes.map(node => [node.id, { x: 0, y: 0 }]))
   const at = (id: string) => {
     const p = layout.pos[id] ?? { x: 0, y: 0 }
@@ -164,15 +159,14 @@ export function tick(
       continue
     }
     const d = disp.get(node.id)!
-    // A weak pull to the centre keeps separate components together; weaker
-    // when unbounded, so the graph takes the room it needs.
-    const pull = isBounded ? 0.05 : 0.015
+    // A weak pull to the centre keeps separate components together, and leaves
+    // the graph the room it needs.
+    const pull = 0.015
     d.x += (centre.x - p.x) * pull * k
     d.y += (centre.y - p.y) * pull * k
     const length = Math.hypot(d.x, d.y)
     const step = length > 0 ? Math.min(length, layout.temperature) / length : 0
-    const moved = { x: p.x + d.x * step, y: (p.y + d.y * step) / ASPECT }
-    const next = isBounded ? inside(moved, size) : moved
+    const next = { x: p.x + d.x * step, y: (p.y + d.y * step) / ASPECT }
     const old = layout.pos[node.id] ?? next
     energy += Math.hypot(next.x - old.x, next.y - old.y)
     pos[node.id] = next
