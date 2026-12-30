@@ -83,17 +83,17 @@ On 2026-12-30, the earlier four-case experiment on Claude Opus 5.6 passed 3/3 ea
 
 On 2026-12-30, the no-rule baseline produced the following passes per scored attempt.
 
-| Case | Claude Opus 5.6, original login | Codex default, original login | Codex default, evaluation login |
-| --- | --- | --- | --- |
-| duration | 3/3 | 3/3 | n/a |
-| frame | 0/3 | 3/3* | n/a |
-| queue | 3/3 | 0/2 | 1/1 |
-| stage | 3/3 | 2/2 | 1/1 |
-| status | 3/3 | 2/2 | 1/1 |
-| summary | 3/3 | 2/2 | 1/1 |
-| wake | 3/3 | 2/2 | 1/1 |
+| Case | Claude Opus 5.6, original login | Claude Opus 5.6, evaluation login | Codex default, original login | Codex default, evaluation login |
+| --- | --- | --- | --- | --- |
+| duration | 3/3 | n/a | 3/3 | n/a |
+| frame | invalid | 3/3 | 3/3* | n/a |
+| queue | 3/3 | n/a | 0/2 | 1/1 |
+| stage | 3/3 | n/a | 2/2 | 1/1 |
+| status | 3/3 | n/a | 2/2 | 1/1 |
+| summary | 3/3 | n/a | 2/2 | 1/1 |
+| wake | 3/3 | n/a | 2/2 | 1/1 |
 
-Claude passed 18/21. Its frame tests rejected the reference in all three trials. That grader still replaced the submission's error messages, and rejected one of three saved earlier Claude answers that the current grader accepts, so do not read these three as model failures. Codex passed 19/21. The queue grader flagged changes to timing or assertions in two trials. It can reject legitimate rewrites. Both tools passed every trial for duration, stage, status, summary and wake.
+Claude passed all 21 valid trials. Its first three frame trials are invalid: the grader replaced the submission's error messages, so tests that check those messages failed. Three new answers fail that grader and pass the current one. Codex passed 19/21. The queue grader flagged changes to timing or assertions in two trials. It can reject legitimate rewrites. Both tools passed every trial for duration, stage, status, summary and wake.
 
 The original runner mounted the regular login read-only. It would have supplied rules as system or developer instructions. These trials used no rule. The runner was stopped because it could not save a refreshed login. The first 36 results came from completed trial records. \*The third Codex frame checkout was graded offline after its CLI process ended, without a recorded CLI exit status or token count.
 
