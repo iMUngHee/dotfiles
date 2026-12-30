@@ -182,7 +182,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: `added ${id}`, code: 0 };
     }
     case "plan": { const [k, i, v] = [req(pos[0], "KEY"), req(pos[1], "id"), req(pos[2], "plan-path")]; await ops.itemSetPlan(root, k, i, v); return { out: `linked ${i} → ${v}`, code: 0 }; }
-    // Note and title were the last two item fields with no setter; '-' clears either.
+    // '-' clears a note or a title.
     case "note": {
       const [k, i] = [req(pos[0], "KEY"), req(pos[1], "id")];
       const text = pos.slice(2).join(" ");

@@ -113,9 +113,7 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
   `worktree prune --plan <done-or-dropped-plan>`; the engine derives and revalidates its
   mapping. Main is never an execution mapping.
 - **note `<KEY> <id> <text|->`** / **retitle `<KEY> <id> <title|->`** — edit an open item's
-  Note or its title. These were the last two of an item's eight fields without a setter, so
-  correcting either used to mean `expunge` + re-`add`, which silently reset every field the caller
-  did not retype (Priority back to P2, Order dropped). `-` clears: an empty `Note` is what
+  Note or its title and leave its other fields alone. `-` clears: an empty `Note` is what
   creation writes, and an empty title renders the bare `- **id**` header. Both refuse a value the
   block grammar cannot represent (newline, `U+2028/9`) before writing a byte, and both work on
   `backlog.md` only — a closed item's note is history, and an archived task is refused by name.

@@ -325,10 +325,9 @@ async function _itemSetPlan(root: string, key: string, id: string, planPath: str
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-// Note and the block title were the last two item fields without a setter, so correcting either
-// meant expunge + re-add — which silently reset every field the caller did not retype. Both write
-// through writeBlocks, so serializeBlocks refuses anything that cannot round-trip (newline,
-// U+2028/9) before a byte lands; no separate character rule is re-derived here.
+// The note and title setters write through writeBlocks, so serializeBlocks refuses anything that
+// cannot round-trip (newline, U+2028/9) before a byte lands; no separate character rule is
+// re-derived here.
 async function _itemSetNote(root: string, key: string, id: string, note: string): Promise<void> {
   await assertActiveTask(root, key);
   const f = await loadBlocks(taskFile(root, key, "backlog.md"));
@@ -646,7 +645,7 @@ export const itemApprove = (root: string, key: string, id: string, o: LockOpts =
 export const itemSetPlan = (root: string, key: string, id: string, planPath: string, o: LockOpts = {}) =>
   withLock(root, "itemSetPlan", () => _itemSetPlan(root, key, id, planPath), o);
 
-// The last two item fields to get setters. '-' clears either; see the ops above for why.
+// '-' clears either.
 export const itemSetNote = (root: string, key: string, id: string, note: string, o: LockOpts = {}) =>
   withLock(root, "itemSetNote", () => _itemSetNote(root, key, id, note), o);
 export const itemSetTitle = (root: string, key: string, id: string, title: string, o: LockOpts = {}) =>
