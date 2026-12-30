@@ -196,7 +196,10 @@ test("loopback clients keep personal tabs intact, reuse the attached profile and
     executablePath: executableFor(process.platform, process.env),
     args: ["--no-first-run", "--no-default-browser-check"],
   });
-  const keeper = (await browser.pages())[0];
+  // A new Brave Origin profile starts on its own dialog, which is a page without a browser window. Relying on it
+  // would make each opened tab the last one, and closing the last tab clears every session cookie.
+  const keeper = await browser.newPage();
+  const personal = (await browser.pages()).length;
   await keeper.goto(base + "/long?token=private");
   await keeper.evaluate(() => (document.cookie = "fixture=ok"));
   const endpoint = "http://127.0.0.1:" + new URL(browser.wsEndpoint()).port;
@@ -216,7 +219,7 @@ test("loopback clients keep personal tabs intact, reuse the attached profile and
   const a = (active = await attach()),
     b = await attach();
   assert.notEqual(a[1], b[1]);
-  assert.equal((await browser.pages()).length, 1);
+  assert.equal((await browser.pages()).length, personal);
   assert.match((await run([...a, "fetch", base + "/cookies"])).out, /logged in/);
   const opened = await run([...a, "open", base + "/links", "--brief"]);
   const source = opened.out.match(/Page (t\d+)/)[1];
