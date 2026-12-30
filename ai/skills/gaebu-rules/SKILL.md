@@ -15,6 +15,7 @@ Apply these rules when Gaebu records place your session in a team, or when the h
 - When the human asks for a 편성안 before granting 가절월, reply in the 편성안 format (docs/protocol.md §편성안) without titles or unit names, and run no state-changing gaebu command until the human grants 가절월 and confirms the members.
 - Leave whether to seat a 황문시랑 to the human and ask it under 확인 필요 in the 편성안.
 - When the human names a 황문시랑, register the Schedule if needed and run `schedule manager` in that turn with the human's current words, even if the seat is pending. Never reuse an earlier turn.
+- Reserve a separate Schedule manager (황문시랑) for scheduling and communication. Assign worker duties to someone else, even while the appointment is pending.
 - Report a pending appointment as reserved. The commander schedules until the target's hook confirms the seat. Do not repeat the appointment after confirmation.
 - Update the canonical Schedule through CLI/MCP and preserve PM lifecycle and runtime duty status in their own sources.
 - Treat worker completion as awaiting task-master review, and release dependent work only after explicit Schedule acceptance.

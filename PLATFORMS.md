@@ -65,9 +65,9 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
 ### Gaebu and pager versions
 
 The copied Gaebu mod and the body of `ai/skills/gaebu-rules/SKILL.md` (Gaebu's
-`rules/gaebu.md`) come from Gaebu 0.11.2 (`v0.11.2`); `ai/rules/gaebu.md` says when to
+`rules/gaebu.md`) come from Gaebu 0.11.3 (`v0.11.3`); `ai/rules/gaebu.md` says when to
 load that skill and holds the two rules that apply before it loads. They need gaebu
-0.11.2 (`schedule manager` on a seat that is still pending) and pager 0.14.1 (its poke
+0.11.3 (it refuses worker duties for the Schedule manager) and pager 0.14.1 (its poke
 names the person who sent mail with `--human`). Upgrade pager first, then gaebu:
 
 - Windows: `pwsh -File ~/.config/windows/scripts/install-pager.ps1 -Force`, then
@@ -76,7 +76,7 @@ names the person who sent mail with `--human`). Upgrade pager first, then gaebu:
   `GOBIN=~/.local/bin go install github.com/iMUngHee/pager/cmd/pager@latest`), then
   `cargo install --git https://github.com/iMUngHee/gaebu --locked --force --root ~/.local gaebu`.
 
-Each upgrade migrates its database in a way older binaries cannot read; gaebu keeps the
+An upgrade can migrate its database in a way older binaries cannot read; gaebu keeps the
 original as `state.v<N>.json`. Replacing a binary does not replace the `pager mcp` and
 `gaebu mcp` processes already running: restart the sessions that host them. Closing a
 Codex desktop window is not enough, since the shared app-server keeps them.
