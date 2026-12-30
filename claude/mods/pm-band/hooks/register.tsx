@@ -189,13 +189,12 @@ async function switched($: Engine): Promise<void> {
   await update($, selected, () => null)
 }
 
-// /clear, /resume and /branch change the id under the process. classic.SessionStart
-// said so for all three, but on a machine with managed settings (and in Team and
-// Enterprise organizations) the built-in cc-plugin-sec-default runs outermost and
-// sends every classic.* event past the plugins a person installs
-// (next.to(e, "append")): a classic hook here never runs, and the engine reports
-// it as skipped. session.end still fires for /clear and resume, but before the id
-// changes and never for /branch. So the id is compared on a timer.
+// /clear, /resume and /branch change the id under the process. session.load reports
+// them, and the id has moved once it settles; the timer compares the id too, for a
+// change that comes with no event. classic.SessionStart cannot stand in: on a machine
+// with managed settings (and in Team and Enterprise organizations) the built-in
+// cc-plugin-sec-default runs outermost and sends every classic.* event past the
+// plugins a person installs (next.to(e, "append")), so a classic hook here never runs.
 async function watchSession($: Engine): Promise<void> {
   const sessionId = await $.session.id()
   if (sessionId === sessionSeen) return
@@ -220,6 +219,14 @@ export function register(on: On): void {
 
   // The hooks below only observe; if one fails, .catch hands back what next settled
   // to (or runs it once when it had not run), so a failure never blocks or repeats work.
+
+  // A load that was refused leaves the id as it was, and the view with it.
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    await watchSession($)
+    return result
+  }).catch(($, e, next) => next(e))
+
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     soon($)

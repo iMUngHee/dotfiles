@@ -95,6 +95,7 @@ function world(on: On, env: Record<string, string> = { HOME }) {
     hold: null as null | Promise<void>,
     /** What the mods beneath pm-band draw in the band; nothing by default. */
     beneath: null as null | string,
+    refusesLoad: false,
   }
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -103,6 +104,12 @@ function world(on: On, env: Record<string, string> = { HOME }) {
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: w.sessionId }))
+  // The kit takes only `{ skip }` from a test here (`{ id }` is the engine's alone), so the
+  // answer tells nothing: whether the load went through is whether the id moved.
+  on('session.load', ($, e) => {
+    if (!w.refusesLoad) w.sessionId = e.id ?? 'sid-new'
+    return { skip: 'answered by the kit' }
+  })
   on('session.cwd', () => ({ value: '/work/tree' }))
   on('ui.panes', () => ({
     value: w.panes.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
@@ -297,6 +304,26 @@ describe('register', () => {
     await w.clock.advance(SETTLE)
 
     expect(w.runs.filter(r => r.argv.includes('resolve-session')).length).toBe(2)
+  })
+
+  test('a loaded session starts with nothing of the last one, before any timer; a refused load changes nothing', async ($, on) => {
+    const w = world(on)
+    await started($, w)
+    const ui = await openPane($, w)
+    const before = await bandText($)
+    expect(before).toContain('demo')
+
+    w.refusesLoad = true
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe(before)
+
+    w.refusesLoad = false
+    w.resolver = () => ({ fail: 'b is not readable yet' })
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe('')
+    expect(textOf(await ui.drawn())).not.toContain('demo')
+    await w.clock.advance(SETTLE)
+    expect(await bandText($)).toBe('⚠ plan: b is not readable yet')
   })
 
   test("a refresh still running when the session changes never lands in the new one", async ($, on) => {

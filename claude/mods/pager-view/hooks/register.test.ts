@@ -70,11 +70,18 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
     /** Set to hold the next export until the test lets it go. */
     hold: null as null | Promise<void>,
     beneath: null as null | string,
+    refusesLoad: false,
     who: 'NAME  TOOL    ROOT       HOST  LAST\nwogi  claude  /work      live  just now\nbuni  codex   /other     gone  3m ago\n',
   }
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: w.sessionId }))
+  // The kit takes only `{ skip }` from a test here (`{ id }` is the engine's alone), so the
+  // answer tells nothing: whether the load went through is whether the id moved.
+  on('session.load', ($, e) => {
+    if (!w.refusesLoad) w.sessionId = e.id ?? 'sid-new'
+    return { skip: 'answered by the kit' }
+  })
   on('ui.panes', () => ({
     value: w.panes.map(id => ({ id, title: id, isShown: w.isShown, isFocused: false, isPlaced: w.isPlaced })),
   }))
@@ -322,6 +329,43 @@ describe('band', () => {
     await w.clock.advance(WATCH)
     await w.clock.advance(400)
     expect(await bandText($)).toBe('✉ nuro  ← buni 19m  mail 41\n● 1 live')
+  })
+
+  test('a loaded session starts with nothing of the last one, before any timer; a refused load changes nothing', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(40), MAIL(41, 'nuro')]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+
+    w.refusesLoad = true
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toContain('mail 40')
+    expect(textOf(await ui.drawn())).toContain('‹ chats')
+
+    w.refusesLoad = false
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe('')
+    expect(textOf(await ui.drawn())).not.toContain('mail 40')
+    await w.clock.advance(400)
+    expect(await bandText($)).toContain('✉ nuro  ← buni 19m  mail 41')
+  })
+
+  test('a refresh still running when a session is loaded never lands in the new one', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(50)]
+    await started($, w)
+    let release = () => {}
+    w.hold = new Promise(resolve => {
+      release = resolve
+    })
+    await w.clock.advance(POLL)
+    w.names['sid-b'] = ''
+    w.hold = null
+    await $.session.load({ id: 'sid-b' })
+    release()
+    await w.clock.settle()
+    expect(await bandText($)).toBe('')
   })
 
   test('a refresh still running when the session changes never lands in the new one', async ($, on) => {
