@@ -142,6 +142,20 @@ vatu  claude  C:\\Users\\uu\\x           gone  2m ago
     expect(() => rowsOf(`${EXPORT}\n{not json`)).toThrow('unreadable export line')
   })
 
+  test('a version 1 row with a field of the wrong kind is an error; another version is skipped whatever it holds', () => {
+    const good = { v: 1, id: 1, created_at: '2026-10-07T05:00:00.000Z', alias: 'wogi', sender_session: 'sid-buni', sender_label: 'buni', origin: 'agent', body: 'hi' }
+    expect(rowOf(JSON.stringify(good))).toMatchObject({ id: 1, body: 'hi' })
+    // Mail from outside any session has no sender session.
+    expect(rowOf(JSON.stringify({ ...good, sender_session: null }))).toMatchObject({ id: 1 })
+    for (const field of Object.keys(good).filter(name => name !== 'v')) {
+      expect([field, rowOf(JSON.stringify({ ...good, [field]: { odd: true } }))]).toEqual([field, { error: 'unexpected export line' }])
+      expect([field, rowOf(JSON.stringify({ ...good, [field]: undefined }))]).toEqual([field, { error: 'unexpected export line' }])
+    }
+    expect(rowOf('{"v":1,"id":1,"body":42}')).toEqual({ error: 'unexpected export line' })
+    expect(rowOf('{"v":2,"id":"x","body":42}')).toBe(null)
+    expect(rowOf('  ')).toBe(null)
+  })
+
   test('peers read the who table', () => {
     expect(peersOf(ok(WHO))).toEqual([
       { name: 'wogi', tool: 'claude', root: '/Users/u/.config', host: 'live', last: 'just now' },

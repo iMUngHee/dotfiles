@@ -274,7 +274,7 @@ async function refreshOnce($: Engine): Promise<void> {
 
   const inbound = await received($, sessionId)
   if ('error' in inbound) return failed(inbound.error)
-  const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id!))
+  const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id))
   if ('error' in rows) return failed(rows.error)
   const isSeen = await isPaneShown($)
   // A room on screen reads its mail as it lands.

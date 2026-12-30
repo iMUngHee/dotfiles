@@ -66,23 +66,33 @@ export function inboundOf(text: string): Set<number> | Failure {
   return ids
 }
 
+/** A message as `pager export` writes it, the fields read here. */
 export type Exported = {
-  v?: number
-  id?: number
-  created_at?: string
-  alias?: string
-  sender_session?: string | null
-  sender_label?: string | null
-  origin?: string
-  body?: string
+  id: number
+  created_at: string
+  alias: string
+  /** Null for mail from outside any session. */
+  sender_session: string | null
+  sender_label: string
+  origin: string
+  body: string
+}
+
+function isExported(row: Partial<Record<keyof Exported, unknown>>): row is Exported {
+  return (
+    typeof row.id === 'number' &&
+    (row.sender_session === null || typeof row.sender_session === 'string') &&
+    [row.created_at, row.alias, row.sender_label, row.origin, row.body].every(field => typeof field === 'string')
+  )
 }
 
 /** One line of `pager export` JSONL: its version-1 row, or null for a blank line or another version. */
 export function rowOf(line: string): Exported | null | Failure {
   if (line.trim() === '') return null
   try {
-    const row = JSON.parse(line) as Exported
-    return row.v === 1 && typeof row.id === 'number' ? row : null
+    const row = JSON.parse(line) as Partial<Record<keyof Exported | 'v', unknown>>
+    if (row.v !== 1) return null
+    return isExported(row) ? row : { error: 'unexpected export line' }
   } catch {
     return { error: 'unreadable export line' }
   }
@@ -104,17 +114,17 @@ export function conversationOf(
 ): Entry[] {
   const entries: Entry[] = []
   for (const row of rows) {
-    const id = row.id!
+    const { id, body } = row
     const isOut = row.sender_session === sessionId
     const isIn = inbound.has(id)
     if (!isOut && !isIn) continue
     entries.push({
       id,
-      at: row.created_at ?? '',
+      at: row.created_at,
       direction: isIn ? 'in' : 'out',
       peer: isIn ? row.sender_label || 'unknown' : row.alias || 'unknown',
-      body: (row.body ?? '').slice(0, BODY_CAP),
-      length: (row.body ?? '').length,
+      body: body.slice(0, BODY_CAP),
+      length: body.length,
       isHuman: row.origin === 'human',
     })
   }

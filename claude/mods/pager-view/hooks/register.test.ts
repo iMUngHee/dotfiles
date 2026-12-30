@@ -292,6 +292,16 @@ describe('band', () => {
     expect(band).not.toBe(good)
   })
 
+  test('an export row of an unexpected shape marks the band and keeps the last good line', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.messages.push({ ...MAIL(11), body: 42 as unknown as string })
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 50m  mail 10 ?')
+    expect(textOf(await (await opened($, w)).drawn())).toContain('⚠ pager: unexpected export line')
+  })
+
   test('an export that never writes is given up on, and the next refresh still runs', async ($, on) => {
     const w = world(on)
     w.messages = [MAIL(10)]
