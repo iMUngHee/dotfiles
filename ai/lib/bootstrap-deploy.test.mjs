@@ -264,3 +264,21 @@ test("Codex rejects an unterminated header without publishing partial text", asy
   assert.match(result.stderr, /PERSONAL\.md/);
   assert.equal(await readFile(join(f.home, ".codex/AGENTS.md"), "utf8"), "prior");
 });
+
+test("Codex processes the final manifest entry without a newline", async () => {
+  const f = await fixture("codex");
+  await f.put("ai/AGENTS.manifest", "# optional\r\nmemory/private/absent.md\r\nPERSONAL.md");
+  f.run();
+  assert.match(await readFile(join(f.home, ".codex/AGENTS.md"), "utf8"), /Fixture instructions/);
+});
+
+test("Codex keeps existing instructions on missing manifest sources", async () => {
+  const f = await fixture("codex");
+  await f.put("../.codex/AGENTS.md", "prior");
+  await f.put("ai/AGENTS.manifest", "missing.md\nPERSONAL.md");
+  const result = f.invoke();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /missing\.md/);
+  assert.equal(await readFile(join(f.home, ".codex/AGENTS.md"), "utf8"), "prior");
+  assert.deepEqual((await readdir(join(f.home, ".codex"))).sort(), ["AGENTS.md", "config.toml"]);
+});
