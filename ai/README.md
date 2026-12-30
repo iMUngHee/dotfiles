@@ -140,7 +140,7 @@ vendor.sh sync --all
 |---|---|---|
 | `release` | a git tag or commit, read in place | archify, the diagram engine |
 | `skill` | the same, plus a link into `~/.claude/skills` and `~/.agents/skills` | eli5, upstream DreambigOu/ELI5 verbatim; a2ui, upstream a2ui-project/a2ui's agent skill verbatim; statechart from pstack in cursor/plugins (MIT, `pstack/LICENSE`); impeccable, upstream pbakaus/impeccable's released Claude skill verbatim (Apache-2.0); motion-design, upstream LottieFiles/motion-design-skill verbatim (MIT) |
-| `npm` | a package whose own installer does the work | `rea setup` registers its MCP server and installs its skill. The [browser skill](skills/browser/SKILL.md) uses agent-browser for Chromium and chrome-devtools-mcp for background tabs, sign-in and the Puppeteer live loop. Manual MCP registration uses `--no-usage-statistics --no-performance-crux` and `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1`. |
+| `npm` | a package whose own installer does the work | REA supplies a CLI and the reverse-engineer-anything skill. The [browser skill](skills/browser/SKILL.md) uses agent-browser for Chromium and chrome-devtools-mcp for background tabs, sign-in and the Puppeteer live loop. Manual MCP registration uses `--no-usage-statistics --no-performance-crux` and `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1`. |
 | `source` | a checkout, cloned when missing and only ever built afterwards | machine-only entries |
 
 Machine-only entries — internal hosts, MCP servers carrying local patches — go in `~/.local/share/ai-vendor/private.manifest`: same format, outside this repo on purpose, so nothing in it can be committed by accident. vendor.sh never changes an existing `source` checkout: `sync` only runs its build there, and `check` reads it with lock-free, read-only git.
@@ -153,29 +153,44 @@ Machine-only entries — internal hosts, MCP servers carrying local patches — 
 
 `bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and the diagram router falls back to Mermaid. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 
-REA installs under `${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/rea`. The sync runs
-`setup --yes` from that installed package, so both MCP clients use the same
-entrypoint after an update. To preview registration after the package is
-installed, run `node` with `node_modules/rea-agents/scripts/rea.mjs` from that
-prefix, followed by `setup --client claude_code --client codex --dry-run`.
-Automatic sync uses the hook's environment. Export provider variables when
-syncing explicitly if setup needs them.
+If you previously ran `rea setup`, compare its copies of
+`reverse-engineer-anything` in `~/.claude/skills` and `~/.agents/skills` with
+the package's `skills/reverse-engineer-anything` directory. Move those copies
+aside before syncing. Sync refuses to overwrite files you own.
 
-A registration created by `npx` may still point into its version-specific
-cache. Verify that the launcher resolves to the expected `rea-agents`
-package, then point its first argument at the installed entrypoint once.
-Keep the runtime, `mcp` argument, provider environment and client options.
-REA's setup checks ownership before refreshing either registration.
+Run `ai/scripts/vendor.sh sync rea` to install REA under
+`${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/rea`. It links the bundled
+`reverse-engineer-anything` skill for Claude and Codex and the CLI at
+`~/.local/bin/rea`. Put that directory on PATH. Sync leaves both MCP
+configurations alone. Avoid `rea setup` here because it registers a server
+that starts with every session.
 
-For native and APK analysis, export `GHIDRA_INSTALL_DIR`, `JAVA_HOME` and
-`REA_JADX_MCP_JAR` before `vendor.sh sync rea`: a Ghidra release supported by the
-installed REA version, a full JDK 21 or newer, and the JADX MCP JAR pinned by REA's
-Android guide. The installed REA command with `doctor --client claude_code --client codex`
-shows what it found.
+For an existing setup, save the provider paths from the old REA registration
+before removing it. With the three paths exported, run this in Bash from a
+trusted directory. Use only the settings for providers you have installed.
 
-REA keeps full copies of `~/.claude.json` and `~/.codex/config.toml` next to them as
-`*.rea.backup*`, MCP tokens included. Some of the Codex copies were created
-world-readable, so run `chmod 600 ~/.codex/config.toml.rea.backup*` after a sync.
+```sh
+rea config --set "GHIDRA_INSTALL_DIR=$GHIDRA_INSTALL_DIR" --set "JAVA_HOME=$JAVA_HOME" --set "REA_JADX_MCP_JAR=$REA_JADX_MCP_JAR"
+claude mcp remove --scope user rea
+codex mcp remove rea
+```
+
+Use a supported Ghidra release, a full JDK 21 or newer and the JADX MCP JAR
+from REA's Android guide. Check each path with `rea config --get NAME`.
+Review old `*.rea.backup*` files privately. They can contain entire client
+configurations with tokens.
+
+Start a new session for the change to take effect. Use `rea --help` for
+one-shot commands. When a task needs a persistent MCP connection, start just
+that session with one of these commands from a shell where `rea` is on PATH.
+For a client that cannot run the Bash link directly, use `node` as the
+command and the absolute path of `node_modules/rea-agents/scripts/rea.mjs`
+as its first argument before `mcp`.
+
+```sh
+claude --mcp-config '{"mcpServers":{"rea":{"command":"rea","args":["mcp"]}}}'
+codex -c 'mcp_servers.rea={command="rea",args=["mcp"],startup_timeout_sec=30,tool_timeout_sec=450}'
+```
 
 If a sync reports a skill path as "not a working link to this skill", a real directory
 is in the way (a Windows deploy without symlink rights copies instead of linking):

@@ -613,6 +613,25 @@ sync_git() { # <name> <kind> <source> <ref> <dest> <post>
 
 # ── npm ──
 
+# The package bundles both entry points. Its setup command also registers
+# a persistent MCP server in each client, so link the files directly.
+link_rea() {
+    local pkg="$VENDOR_DIR/rea/node_modules/rea-agents" cli="$HOME/.local/bin/rea"
+    local skill=reverse-engineer-anything
+    if [ ! -f "$pkg/scripts/rea.mjs" ] || [ ! -f "$pkg/skills/$skill/SKILL.md" ]; then
+        echo "rea: package is missing its CLI or skill" >&2
+        return 1
+    fi
+    if [ ! "$cli" -ef "$pkg/scripts/rea.mjs" ]; then
+        if [ -e "$cli" ] || [ -L "$cli" ]; then
+            echo "rea: $cli already exists; left untouched" >&2
+            return 1
+        fi
+        mkdir -p "$(dirname "$cli")" && ln -s "$pkg/scripts/rea.mjs" "$cli" || return 1
+    fi
+    link_skill "$skill" "$pkg/skills/$skill"
+}
+
 check_npm() { # <name> <source> <ref>
     local name="$1" source="$2" ref="$3" file="$VENDOR_DIR/$1/VERSION" recorded="" latest upstream status
     [ -f "$file" ] && recorded="$(trim "$(tr -d "$CR" <"$file")")"
@@ -661,6 +680,7 @@ sync_npm() { # <name> <source> <ref> <post>
         echo "$name: post command failed" >&2
         return 1
     }
+    if [ "$source" = rea-agents ] && [ "$name" = rea ]; then link_rea || return 1; fi
     # A receipt of what this script installed, not proof the install is still there.
     mkdir -p "$VENDOR_DIR/$name" && printf '%s\n' "$ver" >"$VENDOR_DIR/$name/VERSION"
 }
