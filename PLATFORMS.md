@@ -401,6 +401,28 @@ shared server through `/daemon` and check again; connected sessions may be inter
 - Neovim 0.13.0 has every option the config now sets, and the `tlaplus` parser
   builds with the `zig cc` settings of `windows/profile.ps1`.
 
+### Verified on Linux 2026-12-30: browser skill and library suites
+
+- Omarchy (Arch), Node 26.14.0, Brave Origin 1.101.68, agent-browser 0.45.1 and
+  chrome-devtools-mcp 1.17.0: the browser suite passed 113 with 1 Windows-only
+  skip, and its `BROWSER_TEST_HEADED=1` case passed. `node --test
+  ai/lib/*.test.mjs` passed 498 with 12 intentional GNU-timeout skips.
+- Approved debugging, on an invisible Sway desktop with a disposable Brave Origin
+  profile: `attach brave` showed the real "Allow remote debugging?" prompt once.
+  agent-browser attached when Allow came after 10 s and the DevTools driver after
+  30 s, and neither prompted again until `stop`. Cancel ended the command at
+  once. Without an answer it ended after 60 s. Before `scripts/approval.js`
+  agent-browser gave up after 5.1 s, so the same Allow had no effect.
+- A running personal Brave Origin profile, agent-browser driver: one approval
+  served two clients. A session cookie survived two session fetches, the second
+  client could not close the first one's tab, the personal tabs stayed open, and
+  `stop` left no connection to the debugging port.
+- `stop` of a DevTools session took 10.1 s while the CLI call blocked the event
+  loop and 0.2 s since it does not.
+- `vendor.sh sync` of archify from v3.4.0 to v3.5.0, its checkout held for 2.5 s:
+  2191 `packfile ... index unavailable` lines before the fetch waited for git's
+  automatic maintenance, none after.
+
 ## Pending checks
 
 Checks a change still owes on a platform it was not run on. Add one when you
@@ -414,8 +436,15 @@ cannot run something; remove it in the commit that records the result.
       approval prompt on a running personal profile still needs testing.
       Check background screenshots on a visible desktop without changing
       the active tab. Verify session fetch cleanup and attached headless
-      captures on macOS and Linux.
-      Check Brave Origin and Safari attachment on macOS.
+      captures on macOS.
+      Check Brave Origin and Safari attachment on macOS. The suite does not
+      redirect the profile there, so it skips the approval case.
+      Brave Origin passed on Linux with a personal profile 2026-12-30.
+- [ ] **Windows** — run `node --test ai/skills/browser/tests/agent.test.mjs` and
+      `browser.test.mjs`. Named attachments now get their connection from the
+      detached process in `scripts/approval.js`, and DevTools CLI calls no longer
+      block. Check that no console window appears and that `stop` ends the
+      process. Verified on Linux 2026-12-30.
 - [ ] **macOS / Linux** — run `node --test --test-concurrency=1 ai/skills/browser/tests/*.test.mjs`
       with the pinned agent-browser native binary and Chrome DevTools CLI.
       Check Node 22.12+, executable permissions after vendor sync, and automatic
@@ -436,11 +465,13 @@ cannot run something; remove it in the commit that records the result.
       Exercise grouped navigation, partial failures and popup handling. Check
       authorized email login only in a test account with a pre-signed-in inbox.
       Verify Whale startup on each supported desktop.
+      The suite and its headed case passed on Arch with Brave Origin
+      2026-12-30. Debian, Ubuntu, Snap and the idle waits were not checked.
 
-- [ ] **macOS / Linux** — run `node --test ai/lib/*.test.mjs`: the project-bootstrap
+- [ ] **macOS** — run `node --test ai/lib/*.test.mjs`: the project-bootstrap
       cases are now five files sharing `project-bootstrap-fixture.mjs`, its process
       cleanup case watches heartbeats instead of `pgrep`, and `sync-back.sh` keeps
-      the repo's key order. Passed on Windows 2026-12-26.
+      the repo's key order. Passed on Windows 2026-12-26 and Linux 2026-12-30.
 
 - [ ] **Any machine** — open `/gaebu` in a live session after the `gaebu` skill
       became `gaebu-rules`. A headless Windows session listed the command again;
@@ -450,9 +481,9 @@ cannot run something; remove it in the commit that records the result.
       symlinks unavailable, open Claude Code and Codex and check that both load the
       handwritten AGENTS.md / CLAUDE.md import layout. No test covers it.
 
-- [ ] **macOS / Windows (Git Bash)** — on macOS run `node --test ai/lib/vendor.test.mjs`
-      (passed on Windows 2026-12-26), and on both sync two supported REA versions
-      with `vendor.sh sync rea@<version>`.
+- [ ] **macOS / Windows (Git Bash)** — run `node --test ai/lib/vendor.test.mjs`
+      (passed on Windows 2026-12-26, before its git maintenance case) and sync two
+      supported REA versions with `vendor.sh sync rea@<version>`.
       Both MCP registrations should keep the same installed entrypoint.
 
 - [ ] **macOS** — run `node --test ai/lib/stop-hooks.test.mjs`:
