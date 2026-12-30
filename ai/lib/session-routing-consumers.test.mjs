@@ -43,6 +43,7 @@ function runStatusline({ root, home, storeRoot, sessionId }) {
       current_usage: { cache_read_input_tokens: 0, cache_creation_input_tokens: 0, input_tokens: 1 },
     },
     cost: { total_cost_usd: 0 },
+    rate_limits: { five_hour: { used_percentage: 42.6 }, seven_day: { used_percentage: 81 } },
   });
   const result = spawnSync("bash", [statusline], {
     cwd: root,
@@ -53,8 +54,6 @@ function runStatusline({ root, home, storeRoot, sessionId }) {
       HOME: home,
       AI_CONFIG_ROOT: repo,
       PM_SESSION_BINDINGS_ROOT: storeRoot,
-      ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
-      CLAUDE_CONFIG_DIR: "",
     },
   });
   assert.equal(result.status, 0, result.stderr);
@@ -81,6 +80,8 @@ test("the statusline shows no plan; the session-bound plan line is the pm-band m
   for (const sessionId of ["same/a", "same?a"]) {
     const line = runStatusline({ root, home, storeRoot, sessionId });
     assert.match(line, /Test/, "the statusline still renders (model name)");
+    assert.match(line, /5h:43%/, "rate limits come from the input Claude Code passes");
+    assert.match(line, /7d:81%/);
     assert.doesNotMatch(line, /\b(?:draft|active)\b/, `${sessionId}: no plan status in the statusline`);
   }
 });
