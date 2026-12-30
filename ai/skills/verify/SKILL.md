@@ -12,7 +12,7 @@ Goal: $ARGUMENTS (if empty, infer from recent commits or ask)
 
 ## System — design's read-only post-step
 
-verify is an **optional read-only step after implementation** — not a pm-* loop node (it owns no per-task artifact, so the canonical loop is unchanged). It consumes the **session-bound plan** that `design` writes and `retro` later reads, using its `## Verifiable Success Criteria` as truth conditions (Step 1). It **persists nothing** and changes no status — confirming the goal is met is verify's job; closing the loop (plan→terminal, item→`closed.md`) stays `retro`'s. With `grill` (design's read-only pre-step) it forms the two read-only satellites bracketing `design`. Outside the loop (no explicit or session-bound plan) it just verifies a goal.
+verify is an **optional read-only step after implementation** — not a pm-* loop node (it owns no per-task artifact, so the canonical loop is unchanged). It consumes the **session-bound plan** that `design` writes and `retro` later reads, using its `## Verifiable Success Criteria` as truth conditions (Step 1). It **persists nothing** and changes no status — confirming the goal is met is verify's job; closing the loop (plan→terminal, item→`closed.md`) stays `retro`'s. Outside the loop (no explicit or session-bound plan) it just verifies a goal.
 
 ## Current Context
 - Recent commits: !`git log --oneline -5 2>/dev/null || echo "N/A"`

@@ -109,7 +109,6 @@ test("every interactive current-plan consumer declares session-aware routing or 
     "ai/skills/plan-review/SKILL.md",
     "ai/skills/verify/SKILL.md",
     "ai/skills/retro/SKILL.md",
-    "ai/skills/grill/SKILL.md",
   ];
   for (const path of sessionAware) {
     assert.match(await readFile(join(repo, path), "utf8"), /resolve-session/, `${path} must resolve the originating session`);

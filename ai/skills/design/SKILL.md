@@ -92,7 +92,7 @@ If 2+ independent subsystems exist, list them and ask which to start with.
 
 Size the work before proposing anything, and say the number out loud: how many files change, and is the change mechanical (rename, signature update) or judgment-heavy (new abstraction, contract change)? Sweep for every existing occurrence of the pattern being changed — a fix applied to one call site while legacy ones survive elsewhere is not done, and finding those later reopens a closed plan.
 
-For large, irreversible, or under-specified work, mention `/grill` before proposing approaches when intent alignment is the main risk; invoke it only if the user explicitly asks.
+When the change is hard to undo or could go in several directions, ask up to three questions before planning, one at a time: each follows from the last answer and starts with the answer you recommend. Ask only what the code, the backlog item and the task's memory do not answer.
 
 ### 2. Propose approaches
 
@@ -247,7 +247,7 @@ Report the archiver's output (moved / skipped). Add `--dry-run` to preview witho
 
 ## Rules
 
-- **Implement only against an `active` plan.** An explicit build instruction (`승인`/"구현해"/"최대한 작업해"/"ㄱㄱ") IS the `승인` trigger: promote `status: draft → active` (+ `pm approve <KEY> <id>`) first, then implement. A terse go-ahead does not replace a warranted `/grill`.
+- **Implement only against an `active` plan.** An explicit build instruction (`승인`/"구현해"/"최대한 작업해"/"ㄱㄱ") IS the `승인` trigger: promote `status: draft → active` (+ `pm approve <KEY> <id>`) first, then implement.
 - **Write no implementation files before the plan is persisted (Step 5).** Steps 1-4 write nothing except Step 4's optional mockup artifact. Persist only after 대협 confirms the design (Step 3). verify and retro read the session-bound plan and the plan id carries the backlog linkage, so a plan saved after implementation loses the pre-drift intent. If 대협 declines to save, skip Step 5 and the plan stays conversation-only.
 - **Check off each implementation step with `pm plan-step check <plan> <number>` the instant it meets its PASS output.** The command serializes checkbox writes; batching at the end or hand-editing the lines bypasses it. `pm plan-step uncheck <plan> <number>` reverses a wrong check.
 - The plan MUST carry a `## Verifiable Success Criteria` section (goal-level PASS/FAIL conditions). It is the seed `/verify` checks against — a plan whose goal isn't expressed as checkable conditions weakens the design→verify contract.
