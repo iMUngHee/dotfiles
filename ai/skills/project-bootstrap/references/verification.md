@@ -1,30 +1,22 @@
 # Behavior evidence
 
-Tests and measurements protect contracts that code structure and static checks cannot; they do not set the quality bar.
-
-- Before adding one, name the observable contract, the harm if it breaks and the gap in existing evidence. Reuse the cheapest working check. Preserve effective existing suites, crash corpora, formal records and their repository-owned upkeep.
-- Coverage and test counts are not goals.
-- Do not test what the types or the structure already rule out; when a test would only guard against a misuse, first try to make the misuse unrepresentable.
-- Test code is held to the same standard as product code. A test tied to internals blocks the refactors that remove slop.
-- Back a performance claim with a measurement on a representative workload under the same build and conditions, after checking the results are equivalent. Do not install a benchmark suite or profiler where no costly path is at stake.
+Name the observable contract, harm and evidence gap. First rule out misuse by design or static checks. Reuse the cheapest working check. Preserve effective suites, crash corpora, formal records and local upkeep. A runner with zero applicable tests proves only startup. Avoid count or coverage goals.
 
 ## Choosing cases
 
-Choose a trigger and an observation at the public boundary, with a limit or failure path when it changes the outcome; for a side-effect contract observe what the entry point creates or changes, include first use when initialization writes state, and reproduce an escaped bug before its fix. A test survives a behavior-preserving refactor and fails if its promise breaks.
+Apply product standards to tests. Exercise public triggers and outcomes that survive refactors but fail on broken promises. Include relevant limits, failures and side effects, including first-use writes. Reproduce escaped bugs before fixing them.
 
 ## Scheduling a selected check
 
-Time the check where contributors will run it: a quick one can run before a push, and one that takes minutes belongs in full when that environment has its prerequisites. For a check that needs specialized hardware or manual access, document its command, prerequisites, trigger, protected property and how to read a failure. Keep a working crash corpus replaying in fast. The bundled gate always runs formal drift in fast when a formal record exists ([gate contract](../assets/check-contract.md#formal-verification-record)).
+Time locally. Use fast for quick checks. Keep working crash replay and bundled [formal drift](../assets/check-contract.md#formal-verification-record) in fast. Put minute-long runs in full where prerequisites exist. Document command, prerequisites, trigger, property and failure interpretation for manual access or special hardware.
 
 ## Beyond ordinary tests
 
-A risk that survives structure, static checks and ordinary tests (a large input space, untrusted parsers, unsafe or foreign code, orderings among actors, a costly algorithm, a suite that passes on broken code) goes on the map with the promise it would protect and why existing evidence misses it. Installing property-based tests, fuzzing, mutation testing, model checking or proofs is the maintainer's decision. Write with the entry what reopens it, such as the next fix in the same file ([growth](growth.md#stronger-tests)). Use [advanced-verification](../../advanced-verification/SKILL.md) when choosing a method or investigating a gap in one the repository already runs.
-
-For an existing method, put the recovery step next to its command in the repository's own guidance. For example, if a mutant survives, rerun that change with the same test selection and look for an observable difference. If a proof drifts, identify the last verified revision and replay the proof against the changed paths before updating it. Give the actual commands so contributors can follow them without either skill.
+Map residual risks with the promise, missing evidence and [reconsideration trigger](growth.md#stronger-tests). Maintainers decide on advanced testing and proofs. Use [advanced-verification](../../advanced-verification/SKILL.md) to choose or repair methods. Document recovery beside actual commands so the checkout suffices. Replay surviving mutants with the same selection for observable differences. For drift replay from the last verified revision against changes before updating.
 
 ## Comparing speed
 
-A machine speeds up and slows down while it measures, so running all of one version first favors one of them. Alternate them in the order A, B, B, A and compare the medians. A difference smaller than the spread within one version is no difference. In bash, with the two commands in place of `./a` and `./b`:
+Install benchmarks or profilers only for costly paths. Measure speed claims on representative workloads with matching builds, conditions and results. Alternate A, B, B, A to limit machine drift. Treat median differences below within-version spread as noise. Substitute commands for `./a` and `./b`.
 
 ```bash
 TIMEFORMAT=%R
@@ -37,4 +29,4 @@ done; done) && sort -k1,1 -k2,2n <<<"$times" |
 
 ## Runtime verification
 
-Exercise a critical interaction through its normal entrypoint and observe the user-visible outcome, with an existing feature map or driver where there is one; build a driver only when repeated verification justifies its upkeep.
+Exercise critical interactions through normal entry points and observe user-visible results. Use existing feature maps or drivers. Build a driver only for enough repeat use to justify upkeep.

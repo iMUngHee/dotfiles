@@ -1,87 +1,126 @@
 # Bundled gate contract
 
-This is how the bundled [driver](check.sh), [hook](pre-push) and [layer helper](check-layers.sh) behave. The policy for choosing and wiring a gate is in [gate](../references/gate.md).
+See [gate selection](../references/gate.md). These sections describe the [driver](check.sh), [hook](pre-push) and [layer helper](check-layers.sh). Data files below live under `scripts/check-data/`. TSV uses tabs and `#` comments.
 
 ## Registration
 
-`scripts/check-config.sh` defines `tool_versions` (print the versions of tools whose upgrade can change a result) and `register_checks`, which registers each check as `check <name> <fast|full> <hint> -- <command...>`. The gate registers `banned patterns` when `scripts/check-data/banned-patterns.tsv` exists, `audit` when `scripts/check-data/audit.tsv` exists in the working tree or at the resolved base, `formal drift` and each `formal:<name>` when `scripts/check-data/formal.tsv` exists, and `rule tags` when `.ai/rules` exists or check-config defines `rule_files`. Registration only records; checks run after the list is complete. `--fast` runs the `fast` checks, the default runs all. Every check runs even after one fails; the summary lists each failed name with its hint and the script exits 1. A check that exits 127, the shell's status for a command it cannot find, is reported with advice to install the missing command or fix PATH if its output names one. The hint says how to fix the failure, because the moment a check fails is the moment its reader is looking. `--list` prints the registered names, one per line, and runs nothing. `--write-baselines` rewrites every ratchet baseline, banned-pattern and audit, to the current violations; it is how a baseline is created or lowered, the base comparison still refuses growth, and when a pattern row or an audit row or probe is malformed or fails it writes nothing and exits non-zero.
+In `scripts/check-config.sh` define `tool_versions` (print versions affecting results) and `register_checks` calling `check <name> <fast|full> <hint> -- <command...>`. Hints explain repairs.
+
+The driver registers these checks automatically.
+
+| Trigger | Check |
+| --- | --- |
+| `banned-patterns.tsv` | banned patterns |
+| `audit.tsv` here or at base | audit |
+| `formal.tsv` | formal drift and `formal:<name>` for full rows |
+| `.ai/rules` directory or `rule_files` function | rule tags |
+
+After registration run all checks, or only fast with `--fast`. Continue through failures, summarize failed names and hints and exit 1. Exit 127 prompts installation or PATH repair if output identifies a missing command.
+
+- `--list` prints names only, one per line.
+- `--write-baselines` creates or lowers all pattern and audit baselines to current counts. Malformed rows or failed scans or probes prevent all writes and exit nonzero. Comparison with base still rejects growth.
 
 ## Base
 
-Ratchet and layer-debt checks compare against one base, resolved once per run after `scripts/check-config.sh` is sourced (so it may set `CHECK_BASE`) and printed by `scripts/check.sh --base`, which also runs without that file and sends its output to stderr (stdout holds only the OID or `root`; diagnostics go to stderr and the exit status is nonzero when none resolves):
+Ratchets and layer debt share one resolution per run. `scripts/check.sh --base` works without config and prints only OID or `root`. Config output and diagnostics go to stderr. Unresolved means nonzero.
 
-1. `CHECK_BASE` when set. It must name a commit. Both the gate and the standalone layer helper load `scripts/check-config.sh` even with an inherited `CHECK_BASE`. An assignment there takes precedence and a failure to source the file stops the run.
-2. Otherwise the default branch is `origin/HEAD`, else local `main`, else `master`; with none of them the base is unresolved. The base is `git merge-base HEAD <default branch>`.
-3. When that merge-base is `HEAD` itself and HEAD is the default branch (for `origin/HEAD`, the branch it points to with `refs/remotes/origin/` removed) or detached, the last commit is the change: the base is the first parent named in HEAD's commit header, `root` when the header names none, and unresolved when the named parent cannot be read, as at a shallow boundary. On any other branch HEAD is the base, since only the working tree has changed.
+1. Gate and standalone helper source config if present. Failure stops the run. Config assignments override inherited `CHECK_BASE`. A supplied base must resolve to a commit.
+2. Otherwise use `git merge-base HEAD <default>`. Try `origin/HEAD`, local `main` then `master` for default. Missing default or merge base fails resolution.
+3. If the merge base is HEAD, keep HEAD for non-default branches (working tree changes only). On detached HEAD or default (strip `refs/remotes/origin/` from origin's target), use the first parent in HEAD's commit header. No parent means `root`. An unreadable parent, including a shallow boundary, fails resolution.
 
-An unresolved base fails the ratchet and the layer helper with the reason, such as fetching more history or setting `CHECK_BASE`. `root` adopts the baselines and the layer policy as they are, and `Ratchet-Reset` trailers are read from all of HEAD's history. The gate passes the base to its checks as `CHECK_RESOLVED_BASE`, empty when unresolved with the reason in `CHECK_BASE_ERROR`; the [layer helper](#layer-policy) uses it and, run on its own, resolves the base with the same rules, including a `CHECK_BASE` that `scripts/check-config.sh` sets (it carries the same resolver, so it also works beside a repository's own gate). Limitation: on the default branch several commits made without a run are compared only through the last one, and a working-tree change on top of the first commit counts as part of the adoption; CI that checks several commits, or a run meant to cover them, sets `CHECK_BASE` to the commit before the changes.
+Checks receive `CHECK_RESOLVED_BASE` or an empty value with `CHECK_BASE_ERROR`. The layer helper uses that result or resolves identically when standalone. Unresolved fails ratchet and helper with the reason. Fetch history or set `CHECK_BASE`.
+
+`root` adopts current baselines and layers, including edits atop the first commit. Reset trailers then cover all HEAD history. Where only the last default-branch commit would count, set `CHECK_BASE` before the entire change for multi-commit runs including CI.
 
 ## Pass record
 
-If `git status` fails, the gate exits nonzero without accepting or writing a pass record.
+Failed `git status` stops lookup or recording with an error. After a clean passing run append `<mode> <key>` to `$(git rev-parse --git-path check-passes)`. Hash HEAD OID, base (OID, `root` or unresolved `none`), `tool_versions` output and UTC date (`CHECK_TODAY=YYYY-MM-DD` overrides). Daily expiry rechecks deadlines.
 
-After a full or fast run passes on a clean working tree, the gate appends `<mode> <key>` to `$(git rev-parse --git-path check-passes)`. The key hashes the HEAD commit OID, the resolved base (an OID, `root`, or `none` when unresolved), the output of the repository's `tool_versions` function and the UTC date (`CHECK_TODAY=YYYY-MM-DD` overrides it). `--passed` exits 0 only when the base resolves, the working tree is clean and the current key is recorded; a run without a base never compared growth, so it never counts. `--passed full` also refuses a pass that only the fast tier recorded. The date in the key makes expiring exceptions and deadlines run again on a new day.
+`--passed` succeeds only for a clean tree, resolved base and matching key. `--passed full` requires a full pass.
 
 ## Banned patterns
 
-Use a unique ID for each row across both modes. A duplicate fails the check and prevents baseline writes.
+`banned-patterns.tsv` requires these nonempty fields in order.
 
-`scripts/check-data/banned-patterns.tsv`, tab-separated, `#` comments, columns: `id`, `ere` (a `git grep -E` pattern), `allow` (comma-separated shell globs where `*` also matches `/`, or `-`), `mode` (`ban` or `ratchet`), `deadline` (`YYYY-MM-DD` or `-`), `reason`, `fix`. The search covers tracked files and untracked files git does not ignore, outside `scripts/check-data/`. A failure prints `path:line`, the id, the reason and the fix. Each matching line is decided by the first rule that applies:
-1. Inside an `allow` path: exempt. A permanent structural exception, such as an API allowed only inside the framework that wraps it. An inline exception there is redundant and only warns.
-2. Past `deadline`: fail, whatever the inline exception or baseline says. Use this for removing a deprecated API by a date.
-3. Carries `check-allow(<id>): <reason> until=YYYY-MM-DD` for the same id: exempt while the reason is present and the date has not passed; otherwise fail. An exempt line leaves the ratchet count, so a baselined violation that gains an inline exception needs its baseline lowered in the same change.
-4. `mode=ban`: fail. `mode=ratchet`: counted against the baseline.
+- `id` unique across modes, `ere` for `git grep -E`, `allow` (comma-separated shell globs with `*` matching `/` too, or `-`).
+- `mode` (`ban` or `ratchet`), `deadline` (`YYYY-MM-DD` or `-`), `reason`, `fix`.
+- Append `rejected` and `allowed` for new rows. Legacy seven-field rows work. Supply literal single lines without tabs. Every scan including baseline writes must match only the first using the same Git ERE. For `^legacy[[:space:]]*\(` use `legacy (x)` and `legacy_read(x)` to catch spacing and prefix mistakes. Prove path exemptions and repair hints separately in the tree.
 
-For a new pattern append two more tab-separated fields, `rejected` and `allowed`. The driver accepts existing seven-field rows. All fields must be nonempty. The last two hold literal single lines without tabs. Each scan, including `--write-baselines`, runs the same Git ERE against both. It must match the first and miss the second. The examples test the expression alone. Prove path exemptions and the repair hint in the working tree.
+Duplicate IDs fail checks and block writes. Scan tracked and nonignored untracked files outside `scripts/check-data/`. Violations report `path:line`, ID, reason and fix. Apply the first matching rule.
 
-For example, pair `legacy (x)` with `legacy_read(x)` for `^legacy[[:space:]]*\(`. A pattern that requires the opening parenthesis immediately after the name misses the first. A bare prefix also matches the second.
+1. An allowed path is permanently exempt. Redundant inline exceptions warn.
+2. Past deadline always fails here, even with a baseline or inline exception.
+3. `check-allow(<id>): <reason> until=YYYY-MM-DD` for this ID exempts through that date. Malformed, reasonless or expired exceptions fail. Lower the baseline in the same change when exempting a counted line.
+4. Bans fail. Ratchets count.
 
 ## Ratchet baseline
 
-`scripts/check-data/ratchet/<id>.txt` holds `sha256(line with surrounding whitespace trimmed)<TAB>count<TAB>example path`, one line per distinct content. A violation is its content, not its location, so moving a file passes and replacing one baselined violation with a different one fails.
-- A content hash counted above its baseline, or absent from it, fails. The message gives the count against the baseline and lists every line with that content, since content cannot tell the new copy from the old ones.
-- A content hash counted below its baseline fails until the baseline is lowered, so the baseline only shrinks.
-- The baseline file may not gain hashes or counts relative to the same file at the base. A baseline the base does not list is a first adoption and passes; one it lists but cannot produce, as in a partial clone, fails.
-- Each baseline line, here and at the base, is a sha256, a positive count and a path, with no hash repeated; anything else fails with the line.
-- A reformat changes hashes without adding violations. A commit in `base..HEAD` whose Git trailers include `Ratchet-Reset: <id> <reason>`, with a reason, lets that id's hashes change, provided its total count does not exceed the base's total. Text that only looks like the trailer elsewhere in the message does not count.
-- Limit: a content hash cannot tell a moved line from the same content reintroduced elsewhere; the second is caught only when the count rises. A ratchet hit in a file whose path holds a tab or a newline is misread; keep such paths out of ratchet patterns.
+`ratchet/<id>.txt` here and at base requires one `sha256(trimmed line)<TAB>positive count<TAB>example path` per distinct content. Duplicate hashes and invalid lines fail with line details.
+
+- Compare current counts exactly. New or excess occurrences fail with counts and all matching locations. Fewer fail until lowered.
+- Against base, no new hashes or higher counts. Confirmed absence means adoption. Listed but unreadable baselines fail.
+- For reformats, a real Git trailer `Ratchet-Reset: <id> <reason>` in `base..HEAD` with a reason permits changed hashes. Total count still cannot grow.
+- Moves pass. Identical reintroductions are indistinguishable unless counts rise. Avoid tabs and newlines in hit paths because they are misread.
 
 ## Rule tags
 
-The gate registers `rule tags` when `.ai/rules` exists or check-config defines `rule_files`. Two grammars apply, never mixed:
+Read CRLF as LF. End each item's last line with exactly one nonempty tag. `[check: a, b]` names one or more registered `--list` names, `banned:<id>` or `audit:<id>` with a command. `[unchecked: reason]` explains judgment. Missing, duplicate or unknown tags fail.
 
-- **`.ai/rules/*.md` (unchanged).** Outside frontmatter and fenced code, an unindented `- ` line starts a rule item and the indented lines after it continue it. The item's last line ends with exactly one tag: `[check: a, b]` naming at least one check, or `[unchecked: reason]` with a reason. A name is a `--list` name, `banned:<id>`, or `audit:<id>` for an audit row with a command. A missing, empty, duplicated or unknown tag fails. CRLF reads as LF. Other list markers (`*`, `1.`) are not rules there; that is a known gap of this grammar, and new rules belong in a `rule_files` document.
-- **`rule_files` documents (closed grammar).** `rule_files` prints one repository-relative path per line. A leading `./` is dropped and repeated `/` collapse; an absolute path, a `.` or `..` segment, a symlink in any component or a path Git records as a symlink, a path not listed by `git ls-files` with that exact spelling, or an unreadable file fails with the path. A function that exits non-zero fails with its name and status. Paths under `.ai/rules/` keep the legacy grammar and are checked once. Frontmatter is not skipped. Outside fences, every unindented list line (`-`, `*`, `+`, or one to nine digits followed by `.` or `)`, then a space, a tab or the end of the line) starts a rule item, also directly after a paragraph; a marker with no text on its line fails; indented lines continue the item; an indented list line fails as a nested list, and so does a list line inside a block quote (`> - …`); a table cell is not a list. An HTML comment fails, because it could hide a rule. A fence opens only at column 0 with three or more backticks or tildes (a backtick fence whose info string holds a backtick is not a fence) and closes at a line of the same character, at least as long, indented at most three spaces, with nothing after it; a fence still open at the end of the file fails with its opening line. The tag rules are the same as above, and an `[unchecked: …]` reason needs more than one word, such as `[unchecked: review judges allocation on the request path]`.
+**Legacy `.ai/rules/*.md`.** Skip frontmatter and fences. Only column-zero `- ` starts an item. Indented lines continue it. Other markers escape checking. Prefer registered documents for new rules.
+
+**Registered documents.** `rule_files` prints one repository-relative path per line. Nonzero exit fails with function and status. Strip leading `./` and collapse repeated slashes. Report and reject absolute paths, `.` or `..` segments, symlink components or Git symlinks, unreadable files and paths missing by exact spelling from `git ls-files`. Check `.ai/rules/` paths once using legacy grammar.
+
+Elsewhere require multiword unchecked reasons and scan frontmatter too.
+
+- Outside fences every unindented list marker starts a rule, even immediately after a paragraph. Markers are `-`, `*`, `+` or 1–9 digits with `.` or `)`, followed by space, tab or line end. Require text on the marker line. Indentation continues a rule. Reject nested, indented or quoted lists and HTML comments. Table cells are outside lists.
+- Open at column zero with at least three backticks or tildes. Backtick info strings cannot contain backticks. Close with the same character at least as many times, indented up to three spaces with only whitespace following. Unclosed fences fail at the opening line.
 
 ## Audit record
 
-`scripts/check-data/audit.tsv` is optional: a maintainer uses it to bind a kind of existing violation that a line pattern or a native tool cannot count, so that the measurement is itself enforced. Tab-separated, `#` comments and blank lines ignored, CRLF read as LF, rows `id<TAB>category<TAB>command<TAB>reason<TAB>fix`, every field nonempty. The id uses letters, digits, `_` and `-`, is unique in the file and is not also a banned-pattern id, because both share the `Ratchet-Reset` namespace. The category is one of `layers`, `owner`, `boundary`, `hot-path`, `coupled` and `rule`. The command is one of:
+Use optional `audit.tsv` to count violations beyond native checks and patterns. Ignore blank lines. Read CRLF as LF. Require nonempty `id<TAB>category<TAB>command<TAB>reason<TAB>fix`. IDs use letters, digits, `_` and `-`, unique across audits and bans because resets share IDs. Categories are `layers`, `owner`, `boundary`, `hot-path`, `coupled` and `rule`.
 
-- a probe: a read-only, deterministic shell command over tracked files that prints one `path:line:text` line per violation (a canonical repository path without `:`, a line number from 1) and exits 0, turning a tool's no-match status into success itself (for example `git grep -n -E '…' -- 'src/**'; test $? -le 1`). It runs from the repository root with stdin closed, in its own process group, for at most `CHECK_AUDIT_TIMEOUT` seconds (default 60); a timeout, more than 1 MiB on stdout or stderr, a non-zero exit or a line of another shape fails with the reason. The identity of a violation is its `text`, trimmed, and the lines are a ratchet exactly like a banned pattern's: baseline `scripts/check-data/ratchet/<id>.txt`, growth against the base fails, fewer fails until the baseline is lowered.
-- `check:<name>` or `banned:<id>`: the constraint is already enforced by that registered check or banned-pattern row, which must exist.
-- `-`: no precise probe exists yet; the reason says why and what is left, and the row is an incomplete requirement.
+Choose one command form.
 
-Against the [base](#base): a row the base lists may not change its command or disappear, and removing the file removes every row, unless a `Ratchet-Reset: <id> <reason>` trailer names that id, which still keeps its baseline total within the base's. A probe the base ran with no baseline file counts as zero violations there. A probe row the base does not list starts with an empty baseline, except at first adoption: at a `root` base, or when neither the base nor any of its ancestors had the file. A shallow clone that cannot show that history fails. A probe's helper scripts are not compared; a change to one needs the same planted-violation proof as a changed command.
+- Deterministic read-only shell probe over tracked files. Emit one `path:line:text` per violation (canonical repository path without `:`, line numbers from 1). Return 0 even without matches (e.g. `git grep -n -E '…' -- 'src/**'; test $? -le 1`). Run at repository root with closed stdin in a separate process group. Timeout (`CHECK_AUDIT_TIMEOUT` seconds, default 60), over 1 MiB on either stream, nonzero exit or malformed output fails with the reason. Trimmed `text` follows the [same ratchet](#ratchet-baseline).
+- `check:<name>` or `banned:<id>` cites existing enforcement. Missing references fail.
+- `-` marks an incomplete requirement. Explain why no precise probe exists and what remains.
+
+Changing a command or dropping a [base](#base) row (including deleting the file) requires its reset trailer. The total cap still applies. A base probe without a baseline counts as zero. New probes start empty except on first adoption (`root` or confirmed absence at base and all ancestors). Insufficient shallow history fails. Helper scripts escape comparison, so prove changes with planted violations as for command changes.
 
 ## Formal verification record
 
-`scripts/check-data/formal.tsv`, tab-separated, `#` comments, CRLF read as LF, columns: `name` (`[A-Za-z0-9_-]+`, unique), `command` (run from the repository root), `covers` (comma-separated shell globs where `*` also matches `/`), `synced` (`pending` until the first pass, then the full ID of the commit at which the model or proof was last confirmed to describe the code, 40 lowercase hex digits for SHA-1 or 64 for SHA-256), `tier` (`full` or `manual`), `property` (one sentence). A row with an empty field, a bad value, `-` as `covers` or a repeated name fails.
-- `formal drift` (fast): `synced` must exist and be an ancestor of HEAD. The changed paths are `git diff --name-only -z --no-renames <synced>` (the synced tree against the working tree, index included; both sides of a rename; deletions) plus untracked files git does not ignore. Paths under `scripts/check-data/` never count, so updating `synced` is not itself drift. A pending row or a changed path matching `covers` fails the check. The check needs `synced` in local history, so a shallow clone (CI with depth 1) must fetch enough history first.
-- Review the covered changes and the model together. Include the proof, configuration and runner in `covers`. For a new or revised command, property or scope, set `synced` to `pending`. Commit all changes except the record, then run `scripts/check.sh --sync-formal NAME` and commit the updated record. The command runs that row alone and writes HEAD only on success. It checks for a clean tree outside the record before and after the run and rejects a changed HEAD or record. Review still has to catch hand-edited revisions and models that no longer match the code.
-- A `tier=full` row is registered as the full check `formal:<name>` running `command`, so rule tags can name it. A `manual` row belongs in the development guide's table of verification commands.
+`formal.tsv` reads CRLF as LF. Reject invalid values, empty fields and duplicate names. Use this column order.
+
+1. `name` unique, `[A-Za-z0-9_-]+`.
+2. `command` from repository root.
+3. `covers` comma-separated shell globs for code, proof, config and runner. `*` includes `/`. Reject `-`.
+4. `synced` initially `pending`, then last confirmed matching commit (40 lowercase hex digits for SHA-1, 64 for SHA-256).
+5. `tier` of `full` registers `formal:<name>` running the command and usable in rule tags. List `manual` commands in the development guide's verification table.
+6. `property` in one sentence.
+
+Fast `formal drift` fails pending rows, missing revisions, non-ancestors of HEAD and changed paths matching `covers`. Fetch enough history in shallow CI. Use `git diff --name-only -z --no-renames <synced>` through index and working tree (both rename sides and deletions), plus nonignored untracked files. Exclude `scripts/check-data/`.
+
+Review covered changes with the model. Review must catch hand edits and mismatches. Set `pending` for new or revised commands, properties or scopes. Commit everything except the record. Run `scripts/check.sh --sync-formal NAME` then commit the record. Sync runs only that row and writes HEAD only on success. It requires a clean tree outside the record before and after and rejects changes to HEAD or record during the run.
 
 ## Pre-push
 
-The hook stops the push if `git status` fails, including during a pass lookup.
+Gate and hook unset `git rev-parse --local-env-vars` to isolate linked worktrees. The hook stops on failed status (including lookup), dirty trees that could hide violations, and commits other than HEAD. Check out the pushed branch first.
 
-The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds, runs `check.sh --fast` on exit 1 (no matching pass) and stops on other errors. A push to the default branch, the one `refs/remotes/<remote>/HEAD` names or else `main` and `master`, asks for `--passed full` and runs the full tier instead. Run a long full tier before such a push: the remote may close a connection that waits for the hook, and the recorded pass lets the next push through. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
+Skip on successful `scripts/check.sh --passed`. Exit 1 runs `scripts/check.sh --fast`. Other errors stop the push. For the default (`refs/remotes/<remote>/HEAD` or fallback `main` and `master`), use `--passed full` and run full on a miss. Run long full checks beforehand to avoid remote timeout.
 
 ## Layer policy
 
-For a repository whose stack has no native dependency-policy tool. `scripts/check-layers.sh --doc <ARCHITECTURE path> -- <extractor command...>` reads the fixed policy `scripts/check-data/layers.tsv`: tab-separated, `#` comments, rows `layer<TAB><name><TAB><glob>[,<glob>...]`, `allow<TAB><from-layer><TAB><to-layer>`, `debt<TAB><from-path><TAB><to-path>` and an optional `empty-ok`. Globs match repository-relative paths and take only `*` and `?`, which also match `/`, and a nonempty `[...]` or `[!...]` listing characters other than `[`, `]` and `\`; any other glob makes the row malformed. Layer names use letters, digits, `_`, `.` and `-`. The extractor prints production dependencies as `from<TAB>to` and `file<TAB><path>` for each production file without one, so that every file is classified (a bare path fails, since a truncated edge would look the same); internal files are canonical repository-relative paths (no leading `./`, `.` or `..` segment, repeated `/`, control character, DEL or absolute path) and external dependencies are `ext:<name>` with a nonempty name; output holding a NUL byte fails.
+Without native tooling use `scripts/check-layers.sh --doc <ARCHITECTURE path> -- <extractor command...>`. Write these rows in `scripts/check-data/layers.tsv`.
 
-1. Every policy row and extractor line is validated first; a malformed row, an allow row naming an unknown layer, a non-canonical endpoint or declared file, or an extractor that exits non-zero fails.
-2. Every declared file and the internal endpoint of every edge, external edges included, must match exactly one layer, else it fails as unclassified or ambiguous.
-3. Edges with an `ext:` endpoint are then dropped. A same-layer edge passes; a cross-layer edge passes when an `allow` row permits it; otherwise it fails with both layers, the allowed targets and the ARCHITECTURE path given by `--doc`, unless a `debt` row names exactly that edge.
-4. A `debt` row is valid only for an edge that exists and is still forbidden; one for a vanished or now-allowed edge fails until deleted. Against the [base](#base), `debt` rows may only be removed: a row added since the base fails. When the base is `root` or confirms the policy file absent, its rows are the first adoption; when the base cannot be read, the check fails.
-5. With no edge between internal files, the check fails unless the policy has `empty-ok`.
+- `layer<TAB><name><TAB><glob>[,<glob>...]`. Names use letters, digits, `_`, `.` and `-`. Repository-relative globs support `*` and `?` (including across `/`), and nonempty `[...]` or `[!...]` character lists excluding `[`, `]` and `\`.
+- `allow<TAB><from-layer><TAB><to-layer>`
+- `debt<TAB><from-path><TAB><to-path>`
+- Optional `empty-ok`
+
+Emit production edges as `from<TAB>to` and `file<TAB><path>` for files without dependencies. Bare paths could be truncated edges and fail. Use `ext:<name>` with nonempty names externally. Internal files require canonical repository-relative paths without leading `./`, `.` or `..` segments, repeated slashes, control characters or DEL.
+
+1. Reject invalid rows, unknown layers in allows, malformed output, NULs, invalid paths and nonzero extractor exit.
+2. Require exactly one layer per declared file and internal endpoint, even on external edges.
+3. Drop edges touching `ext:`. Permit same-layer edges, explicit directions or exact debt edges. Otherwise report both layers, allowed targets and `--doc` path.
+4. Reject debt for vanished or allowed edges. Only remove debt relative to [base](#base). Adopt initial rows at `root` or confirmed policy absence. Unreadable base fails.
+5. Require an internal edge unless `empty-ok`.

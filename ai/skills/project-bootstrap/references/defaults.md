@@ -1,17 +1,13 @@
 # Maintenance defaults
 
-Use the decisions that affect this repository. Resolve ordinary preferences from the checkout and present an inferred setup in one sentence. If purpose is unknown, ask what the maintainer expects to do with the project. Defer stack-specific files until that answer exists.
+Infer ordinary preferences from the checkout and summarize the setup in one sentence. If purpose is unclear, ask about intended use before writing stack files. Official support establishes compatibility alone.
 
-| Decision | Default | When to ask |
+| Decision | Default | Ask when |
 | --- | --- | --- |
-| Conventions | Keep reasoned decisions and existing tools. Select relevant guide items for concrete failures ([conventions.md](conventions.md)). | A choice would require a disruptive migration. |
-| Strictness | Enforce adopted machine-decidable rules on new code. Record why an exception is needed; ratchet measurable existing violations and leave judgment to review. | A constraint would exclude a legitimate use or change a public contract. |
-| Gate | Keep the existing gate and entry point. For a new gate, use a small entry point such as `scripts/check.sh` with fast and full tiers and connect the clone-local pre-push hook. Wire an existing CI to call the same script; propose creating one when a [growth](growth.md) signal calls for it. | The maintainer wants CI created, or the full tier needs special hardware or credentials. |
-| Compatibility | Identify a concrete consumer of a command, setting, file format, result or interaction. Preserve its observable behavior. | A missing acceptance criterion determines whether the result is correct. |
-| Verification | Reuse the cheapest relevant working entrypoint. Add behavior evidence only for a named contract with a gap, and report risks that need more than ordinary tests as candidates ([verification.md](verification.md)). Name the changed behavior, trigger and expected observation. | An expensive job, specialized device or uncertain scientific threshold needs a human decision. |
-| Agent guidance | Keep one editable source with the smallest working loader arrangement. Write or designate ARCHITECTURE and CONVENTIONS ([architecture](architecture.md), [conventions](conventions.md#writing-conventions)); place maintenance commands and reasons in the existing contributor guidance ([harness](harness.md), [maintenance](maintenance.md)). | Independent human-owned instructions conflict with the requested migration. |
-| Versioning | Trace each published contract to its consumers and version owner. Preserve the release unit, bump rules, tags and changelog those consumers use. For a first release, choose the version and release signals its consumers need ([conventions.md](conventions.md)). Defer publishing machinery until there is a release target. | Independent release units or a compatibility promise cannot be inferred. |
-
-A runner that exits successfully with zero applicable tests proves only that the runner starts. Record actual and proposed checks separately. Put each check in fast or full by its cost.
-
-Official support indicates a compatible default, not a measurably better one.
+| [Conventions](conventions.md) | Keep reasoned decisions and tools. Choose guidance for concrete failures. | Migration disrupts use. |
+| Strictness | Enforce decidable rules on new code. Ratchet existing counts, explain exceptions and leave judgment to review. | A legitimate use or public contract would change. |
+| Gate | Retain the entry point or use `scripts/check.sh` with fast/full tiers, local pre-push and existing CI. Propose new CI on [growth](growth.md) signals. | CI creation is requested or full checks need special hardware or authentication. |
+| Compatibility | Find actual consumers of commands, settings, formats, results and interactions. Preserve observable behavior. | Correctness depends on missing acceptance criteria. |
+| [Verification](verification.md) | Use the cheapest working command. Name changed behavior, trigger and observation. Separate proposals from active checks. | Cost, devices or uncertain scientific thresholds need a decision. |
+| [Guidance](harness.md) | One editable source, minimal loaders, both required documents and maintenance commands and reasons in contributor guidance. | Human-owned instructions conflict with migration. |
+| Versioning | Trace published contracts to consumers and version owners. Preserve release units, bumps, tags and changelogs. For first release choose version and signals by consumer need. Defer automation until a release target exists. | Release units or compatibility promises are unclear. |
