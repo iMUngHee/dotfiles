@@ -276,22 +276,7 @@
     "type": "command",
     "command": "$HOME/.claude/statusline.sh"
   },
-  "enabledPlugins": {
-    "clangd-lsp@claude-plugins-official": true,
-    "gopls-lsp@claude-plugins-official": true,
-    "jdtls-lsp@claude-plugins-official": true,
-    "kotlin-lsp@claude-plugins-official": true,
-    "lua-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true,
-    "swift-lsp@claude-plugins-official": true,
-    "typescript-lsp@claude-plugins-official": true
-  },
   "language": "한국어",
-  "sandbox": {
-    "enabled": false,
-    "failIfUnavailable": true,
-    "autoAllowBashIfSandboxed": true
-  },
   "spinnerTipsEnabled": false,
   "autoMemoryEnabled": false,
   "preferredNotifChannel": "notifications_disabled"
