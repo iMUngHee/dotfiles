@@ -702,6 +702,10 @@ function assertNumberedSteps(plan: string): void {
   if (bad.length) throw new OpError(`every implementation step must read '- [ ] N. <step>', or plan-step cannot find it; fix the plan and stage it again: ${JSON.stringify(bad[0].trim())}${bad.length > 1 ? ` and ${bad.length - 1} more` : ""}`);
 }
 
+function standaloneRefusal(id: string, planPath: string, alternative = ""): OpError {
+  return new OpError(`plan ${planPath} is standalone (pm_loop: false), so it cannot be linked to a task; save it with 'pm persist --standalone --id ${id} --plan ${planPath}'${alternative}`);
+}
+
 async function reconcileMappedPlanOwner(root: string, id: string, planPath: string, key?: string): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
   const canonical = await readStamped(pathJoin(root, planPath));
   const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
@@ -713,7 +717,8 @@ async function reconcileMappedPlanOwner(root: string, id: string, planPath: stri
   if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft") {
     throw new OpError(`canonical mapped owner is not a retryable draft: ${planPath}`);
   }
-  if (!!key !== inPmLoop(fields)) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
+  if (key && !inPmLoop(fields)) throw standaloneRefusal(id, planPath);
+  if (!key && inPmLoop(fields)) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
   if (key) {
     const backlogPath = taskFile(root, key, "backlog.md");
     const backlog = await loadBlocks(backlogPath);
@@ -781,6 +786,7 @@ async function _createPlanAndBacklogItem(
     for (const [field, expected] of [["id", it.id], ["status", "draft"], ["branch", reservation.branch], ["worktree", reservation.worktree], ["base_commit", reservation.base_commit]] as [string, string][]) {
       if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
     }
+    if (!inPmLoop(stagedFm)) throw standaloneRefusal(it.id, planPath, ", or set 'pm_loop: true' in the plan and stage it again");
     if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
     if (!canonical) {
       assertNumberedSteps(ownerContent);
