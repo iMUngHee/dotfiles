@@ -1,6 +1,6 @@
 ---
 name: go
-description: "Write, review, or port Go with the toolchain as the feedback loop: go vet, staticcheck, race-enabled tests and gremlins mutation checks, dependency APIs at the exact go.mod version, and the Go style references. Skip non-Go work and questions that need no code."
+description: "Write, review, or port Go with the toolchain as the feedback loop: go vet, staticcheck, race-enabled tests and gremlins mutation checks, dependency APIs from the resolved module source, and the Go style references. Skip non-Go work and questions that need no code."
 argument-hint: "[Go task, package, or file]"
 allowed-tools: Bash, Read, Grep, Glob
 disable-model-invocation: false
@@ -30,11 +30,11 @@ Run these from the module root (the directory with `go.mod`; in a `go.work` work
 
 Tests are the oracle. Never change an existing test's expectation to make it pass unless the task changes that behaviour, and say so when it does.
 
-## Dependency APIs: the go.mod version, not memory
+## Dependency APIs in the resolved module
 
-- Which version is in use and where its source is: `go list -m -f '{{.Path}} {{.Version}} {{.Dir}}' <module>` — read the code under that directory.
-- Its API at that version: `go doc <package>` or `go doc <package>.<Symbol>` from the module root; module mode resolves the version `go.mod` requires.
-- With an LSP tool available, hover and go-to-definition (gopls) give the same version's docs and signature.
+- Run `go list -m -f '{{.Path}} {{.Version}} {{.Dir}}{{with .Replace}} => {{.Path}} {{.Version}} {{.Dir}}{{end}}' <module>` from the module root. Read the source in the resolved directory. Check `go env GOWORK` and any replacement when the result differs from `go.mod`. A local workspace module can have an empty version.
+- Inspect the selected API with `go doc <package>` or `go doc <package>.<Symbol>` from the same directory.
+- With an LSP tool available, hover and go-to-definition (gopls) show the declaration and signature in the editor's active workspace.
 - A module that is not a dependency yet: `go list -m -versions <module>` for its releases, then that version's page on pkg.go.dev.
 
 ## Style references
