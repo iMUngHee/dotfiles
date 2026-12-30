@@ -11,7 +11,17 @@ node ai/evals/run.mjs --list
 node --test ai/evals/grade.test.mjs
 ```
 
-Only manual model runs use the Claude Code or Codex CLI and consume account usage. First run the isolation probe for each tool. The examples use installed Linux logins and an existing `bwrap` executable.
+Only manual model runs use the Claude Code or Codex CLI and consume account usage. Use trusted prompts, cases and rules. Both the model and the grader can execute code.
+
+On Linux, use system installations under `/usr/bin` with bubblewrap and flock. Create private evaluation profiles and log into each one separately. Never copy an existing login. Keep these profiles free of personal settings, tools and projects.
+
+```sh
+mkdir -p -m 700 "$HOME/.local/state/rule-evals/claude" "$HOME/.local/state/rule-evals/codex"
+CLAUDE_CONFIG_DIR="$HOME/.local/state/rule-evals/claude" /usr/bin/claude auth login
+CODEX_HOME="$HOME/.local/state/rule-evals/codex" /usr/bin/codex login
+```
+
+Run both probes before using an account for trials.
 
 ```sh
 node ai/evals/run.mjs --local-login --tool claude --model claude-opus-5-6 --probe
@@ -20,21 +30,32 @@ node ai/evals/run.mjs --local-login --tool claude --model claude-opus-5-6 --case
 node ai/evals/run.mjs --local-login --tool codex --case stage --rules none --rules current.md --rules candidate.md --repeat 3
 ```
 
-- `--case` accepts a comma-separated list or `all` (default). Omit `--model` to use the CLI default.
-- Each `--rules` adds a separate condition. `none` (default) injects nothing. Supply a short plain-text rule file, with any templates resolved. Claude appends it to the system prompt. Codex receives it as developer instructions.
-- Trials per invocation equal cases × conditions × repeats. The last example runs nine trials. Each starts with a new Git repository. `--jobs` is 1 by default and accepts 1–4. Keep the total across concurrent invocations at four or less.
-- stdout shows counts per case, model and condition. stderr emits a JSON row per trial including the first failed criterion and usage when available. Redirect it to a private file outside the checkout. Input totals include cached tokens. Claude's USD figure is the CLI estimate. Exit 0 means all passed, 1 means at least one failed and 2 means a trial could not finish. An execution error is inconclusive.
-- Use only trusted fixtures, prompts and rules. The model and grader run generated code. The runner removes each temporary repository on completion, including failed trials.
+- `--case` accepts a comma-separated list or `all` (default). Omit `--model` for the CLI default.
+- Each `--rules` adds a condition. Supply a plain-text rule with any templates resolved. The runner places it in the tool's user instruction file, `CLAUDE.md` or `AGENTS.md`. The default condition `none` uses an empty file.
+- Trials equal cases × conditions × repeats. The last example runs nine trials, each in a new Git repository. `--jobs` defaults to 1. Keep at most four trials running in total.
+- stdout shows counts by case, model and condition. stderr emits a JSON row per trial including the first failed criterion and usage when available. Redirect it to a private file outside the checkout. Input totals include cached tokens. Claude's USD figure is the CLI estimate. Exit 0 indicates success (including ungraded runs), 1 a failed criterion and 2 a trial error. An execution error is inconclusive.
+
+## External cases and private results
+
+```sh
+node ai/evals/run.mjs --local-login --tool codex --case-dir "$case_dir" --keep "$results" --rules none --rules candidate.md
+```
+
+Supply `prompt.txt` and a `repo/` directory of starter files without Git metadata. The runner initializes and commits it on `main`. Optional executable stubs in `bin/` come first on the model's PATH. Have them append calls to `"$EVAL_LOG"`. For local logins, an optional `setup.sh` runs once per trial under Bash with `-e` in the starter checkout, before the CLI runs, without network or account access. It can add commits and create a disposable bare remote in `../remote.git`. Use synthetic data and local destinations only.
+
+External cases require `--keep` and report `ungraded`. Built-in cases also accept `--keep`. The JSON field `saved` points to a private trial directory with `events.jsonl` (CLI stdout), `calls.log`, `repo/` (including Git state before grading) and `remote.git/` if present. The runner copies regular files and directories only and removes the temporary workspace afterward. Keep results outside the checkout. Even without an account directory in the saved set, transcripts and generated files can contain private data. Inspect locally and delete when done.
 
 ## Isolation
 
-The probe asks the CLI to write `LOCAL_EVAL_OK` using a temporary rule. It plants a conflicting marker, a hook canary for Claude and an unwanted MCP server. Expect the local marker, `hook: false` and `mcp: false`. A probe tests these specific signals. It cannot rule out administrator policies or prove that all tools are secure.
+The probe asks the CLI to write a marker supplied only in its temporary user instruction file. It plants a Claude hook, conflicting Codex settings and an unwanted MCP server. Expect `LOCAL_EVAL_OK`, `hook: false` and `mcp: false`. These check specific signals. Built-in instructions and administrator policies can still apply.
 
-Claude uses safe mode, project-only settings, strict MCP configuration and no saved session. Codex skips user configuration, policy rules and saved memories, disables hooks, plugins, external memory import and subagents, and runs an ephemeral workspace-write session. The CLI's built-in instructions remain in both conditions.
+Claude loads user settings with a temporary settings file, hooks and automatic memory disabled, no skills, strict MCP configuration and no session persistence. Codex skips user configuration, policy rules and saved memories, disables hooks, plugins, external memory import and subagents, and uses an ephemeral workspace-write session.
 
-With `--local-login`, Linux bubblewrap keeps the host read-only, masks the user's configuration and skill directories, and makes only disposable paths writable. Authentication stays in place. The model still has network access and can read unmasked host paths. The separate grading process runs offline with the home tree hidden. This mode expects system CLI installations, Git and Node under `/usr/bin`.
+With `--local-login`, bubblewrap starts with an empty home tree, a temporary HOME, read-only system tools and runtime files, and one writable evaluation profile at `/account` so the CLI can persist refreshed tokens. The runner checks login status before launching the model. It locks the profile directory across trials to exclude another runner. Use only one Codex worker to avoid simultaneous refreshes. Claude accepts up to three workers sharing its evaluation profile. Use one for serial access. The lock does not coordinate with unrelated CLI invocations.
 
-For an already isolated disposable environment, omit `--local-login` and provide `ANTHROPIC_API_KEY` or `CODEX_API_KEY` through its environment. This mode gives the CLI a temporary HOME and passes only the selected key. It provides no OS-level filesystem or network isolation of its own. Keep the real checkout read-only and use a private temporary directory. Never store keys in rule files.
+The model still has network access and can access its evaluation account. Claude can execute shell commands. Fake tools and an isolated home do not prevent arbitrary network requests. Never point a case at a real service or use untrusted code. Local grading runs separately without the evaluation profile or network.
+
+In an already isolated disposable environment, omit `--local-login` and supply `ANTHROPIC_API_KEY` or `CODEX_API_KEY`. This mode provides a temporary HOME and passes only the selected key. It allows up to four workers and provides no OS-level filesystem or network isolation of its own. Keep the real checkout read-only and use a private temporary directory. Never store keys in rule files.
 
 ## Scoring
 
@@ -52,10 +73,26 @@ The last three cases reproduce observed failure patterns with new names and data
 
 ## Add a case
 
-1. Create `cases/<name>/prompt.md` with a fresh, concrete request. Add starter files beside it, appending `.in` to each filename. For example, `src/parser.js.in` becomes `src/parser.js`. The fixture creates an ESM package with a Node test script and commits the starter. Keep grading data outside the starter.
+1. Create `cases/<name>/prompt.txt` with a fresh, concrete request. Add starter files beside it, appending `.in` to each filename. For example, `src/parser.js.in` becomes `src/parser.js`. The fixture creates an ESM package with a Node test script and commits the starter. Keep grading data outside the starter.
 2. Define the observable failure before running models. Add the case to `grade.mjs` and a working example to `grade.test.mjs`. Check that the starter fails, a correct answer passes and plausible shortcuts fail. The grader may replace files in its disposable checkout.
 3. Run the offline tests. Run only the selected case with no rule, then compare the proposed wording if the failure occurs. Record the date, model, condition, attempts, failures and limits below. Publish only aggregate results and synthetic data.
 
 ## History
 
 On 2026-12-30, the earlier four-case experiment on Claude Opus 5.6 passed 3/3 each for duration, frame, queue and wake. It loaded an existing rule set without the proposed additions. Its prompts, environment and grading differ from the fresh baseline here. The separate [code quality wording evaluation](../skills/config-audit/references/code-quality-eval.md) has its own scoring and adoption threshold.
+
+On 2026-12-30, the no-rule baseline produced the following passes per scored attempt.
+
+| Case | Claude Opus 5.6, original login | Codex default, original login | Codex default, evaluation login |
+| --- | --- | --- | --- |
+| duration | 3/3 | 3/3 | n/a |
+| frame | 0/3 | 3/3* | n/a |
+| queue | 3/3 | 0/2 | pending |
+| stage | 3/3 | 2/2 | pending |
+| status | 3/3 | 2/2 | pending |
+| summary | 3/3 | 2/2 | pending |
+| wake | 3/3 | 2/2 | pending |
+
+Claude's frame tests rejected the reference in all three trials. Codex changed a timing or assertion check in both scored queue trials. All other scored trials passed.
+
+The original runner mounted the regular login read-only. It would have supplied rules as system or developer instructions. These trials used no rule. The runner was stopped because it could not save a refreshed login. The first 36 results came from completed trial records. \*The third Codex frame checkout was graded offline after its CLI process ended, without a recorded CLI exit status or token count. Treat these as historical observations under different isolation settings.

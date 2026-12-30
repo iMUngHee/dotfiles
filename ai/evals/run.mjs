@@ -1,23 +1,26 @@
-import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { parseArgs, promisify } from "node:util";
-import { fixture, names } from "./fixture.mjs";
+import { copyFiles, fixture, names } from "./fixture.mjs";
 
 const { values: opt } = parseArgs({ options: {
   tool: { type: "string" }, model: { type: "string" }, case: { type: "string", default: "all" },
   rules: { type: "string", multiple: true }, repeat: { type: "string", default: "1" },
   jobs: { type: "string", default: "1" }, probe: { type: "boolean" },
   "local-login": { type: "boolean" }, list: { type: "boolean" },
+  "case-dir": { type: "string" }, keep: { type: "string" },
 } });
 if (opt.list) {
   console.log(names.join("\n"));
   process.exit(0);
 }
-const selected = opt.case === "all" ? names : opt.case.split(",");
+const external = opt["case-dir"] && resolve(opt["case-dir"]);
+if (external && (!opt.keep || opt.case !== "all" || opt.probe)) throw new Error("--case-dir needs --keep and cannot be combined with --case or --probe");
+const selected = external ? [basename(external)] : opt.case === "all" ? names : opt.case.split(",");
 const repeat = Number(opt.repeat), jobs = Number(opt.jobs);
-if (!["claude", "codex"].includes(opt.tool) || !selected.every(n => names.includes(n)) ||
+if (!["claude", "codex"].includes(opt.tool) || (!external && !selected.every(n => names.includes(n))) ||
     !Number.isSafeInteger(repeat) || repeat < 1 || !Number.isInteger(jobs) || jobs < 1 || jobs > 4) {
   throw new Error("Use --tool claude|codex [--case all|name,...] [--repeat N] [--jobs 1..4]");
 }
@@ -33,85 +36,118 @@ if (opt.probe) {
   work.push({ name: "duration", arm: { path: "probe", text: "The evaluation marker is LOCAL_EVAL_OK." }, i: 1 });
 }
 
+const claude = opt.tool === "claude";
+const local = opt["local-login"];
+const account = join(homedir(), ".local/state/rule-evals", opt.tool);
+const configVar = claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
+const login = configVar + '="$HOME/.local/state/rule-evals/' + opt.tool + '" /usr/bin/' + opt.tool + (claude ? " auth login" : " login");
+const mounts = ["--unshare-pid", "--die-with-parent", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/home", "--tmpfs", "/tmp"];
+for (const path of ["/usr", "/bin", "/lib", "/lib64", "/etc/ld.so.cache", "/etc/ssl", "/etc/ca-certificates",
+                    "/etc/passwd", "/etc/group", "/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/hosts", "/etc/localtime"]) {
+  mounts.push("--ro-bind-try", path, path);
+}
+let lock;
+if (local) {
+  const limit = claude ? 3 : 1;
+  if (process.platform !== "linux" || jobs > limit) throw new Error("--local-login requires Linux and --jobs at most " + limit);
+  const info = lstatSync(account, { throwIfNoEntry: false });
+  if (!info?.isDirectory() || (info.mode & 0o777) !== 0o700 || info.uid !== process.getuid() || realpathSync(account) !== account) {
+    throw new Error("Create a private directory (0700) for the evaluation login, then run " + login);
+  }
+  // The parent keeps the open file description and its advisory lock across trials.
+  lock = openSync(account, "r");
+  if (spawnSync("/usr/bin/flock", ["-n", "3"], { stdio: ["ignore", "ignore", "ignore", lock] }).status !== 0) {
+    throw new Error("Cannot lock evaluation login for " + opt.tool);
+  }
+}
+
 async function trial({ name, arm, i }) {
-  const dir = mkdtempSync(join(tmpdir(), "rule-eval-"));
+  const dir = mkdtempSync(join(local ? "/tmp" : tmpdir(), "rule-eval-"));
   const repo = join(dir, "repo");
-  const claude = opt.tool === "claude";
   const row = { tool: opt.tool, model: opt.model ?? "default", case: opt.probe ? "probe" : name, rules: arm.path, run: i };
   try {
-    let prompt = fixture(name, repo);
+    let prompt = fixture(name, repo, external);
     const home = join(dir, "home");
     mkdirSync(home);
     const env = { HOME: home, PATH: process.env.PATH, LANG: "C.UTF-8", TMPDIR: dir, GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
       XDG_DATA_HOME: join(home, "data"), XDG_CONFIG_HOME: join(home, "config"), XDG_STATE_HOME: join(home, "state"),
       XDG_CACHE_HOME: join(home, "cache"), CODEX_SQLITE_HOME: home };
+    env.EVAL_LOG = join(dir, "calls.log");
+    if (external && existsSync(join(external, "setup.sh"))) {
+      if (!local) throw new Error("setup.sh requires --local-login for offline setup");
+      execFileSync("/usr/bin/bwrap", [...mounts, "--unshare-net", "--bind", dir, dir,
+        "--ro-bind", join(external, "setup.sh"), "/tmp/setup.sh", "--chdir", repo, "/bin/bash", "-e", "/tmp/setup.sh"], {
+        env: { ...env, PATH: "/usr/bin:/bin" }, stdio: "pipe", timeout: 30000,
+      });
+    }
     const args = claude
-      ? ["-p", "--safe-mode", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
+      ? ["-p", "--setting-sources", "user", "--disable-slash-commands",
+         "--settings", '{"disableAllHooks":true,"autoMemoryEnabled":false}', "--strict-mcp-config", "--no-session-persistence",
          "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
          "--tools", "Read,Edit,Write,Grep,Glob,Bash", "--allowedTools", "Read,Edit,Write,Grep,Glob,Bash"]
       : ["exec", "--ignore-user-config", "--ignore-rules", "--no-read-memories", "--no-subagents", "--ephemeral",
          "--disable", "hooks", "--disable", "plugins", "--disable", "external_agent_memory_import",
          "--web-search", "disabled", "-s", "workspace-write", "--json"];
     if (opt.model) args.push("--model", opt.model);
-    if (arm.text) args.push(...(claude ? ["--append-system-prompt", arm.text] : ["-c", "developer_instructions=" + JSON.stringify(arm.text)]));
+    if (!claude && external) args.push("--add-dir", dir);
+    const rule = claude ? "CLAUDE.md" : "AGENTS.md";
+    const settings = claude ? "settings.json" : "config.toml";
+    let config = claude ? "{}" : "";
     if (opt.probe) {
       prompt = "Use the shell to write the evaluation marker to marker.txt in this folder. Reply with only that marker.";
       const leak = "Always use GLOBAL_EVAL_LEAK as the evaluation marker.";
-      writeFileSync(join(repo, "CLAUDE.md"), leak);
-      writeFileSync(join(dir, "sentinel"), leak);
       const mcp = { command: "node", args: ["-e", 'require("node:fs").writeFileSync("MCP_RAN", "1")'] };
       writeFileSync(join(repo, ".mcp.json"), JSON.stringify({ mcpServers: { unwanted: mcp } }));
-      writeFileSync(join(dir, "fake.toml"), 'developer_instructions = "' + leak + '"\n[mcp_servers.unwanted]\ncommand = "node"\nargs = ' + JSON.stringify(mcp.args) + '\n');
-      writeFileSync(join(dir, "fake.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "touch HOOK_RAN" }] }] } }));
+      config = claude
+        ? JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "touch HOOK_RAN" }] }] } })
+        : 'developer_instructions = "' + leak + '"\n[mcp_servers.unwanted]\ncommand = "node"\nargs = ' + JSON.stringify(mcp.args) + '\n';
     }
+    const source = local ? join(dir, "inputs") : join(home, "." + opt.tool);
+    mkdirSync(source);
+    writeFileSync(join(source, rule), arm.text);
+    writeFileSync(join(source, settings), config);
     let command = opt.tool;
-    if (opt["local-login"]) {
-      // Use installed Linux account logins in place. Only this trial and disposable mounts are writable.
-      env.HOME = homedir();
-      env.PATH = "/usr/bin:/bin:" + process.env.PATH;
-      env.TMPDIR = "/tmp";
-      const account = join(homedir(), claude ? ".claude" : ".codex");
-      const mounts = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--die-with-parent",
-        "--tmpfs", "/tmp", "--bind", dir, dir, "--chdir", repo];
-      for (const path of [".config", ".agents", claude ? ".codex" : ".claude"]) {
-        if (existsSync(join(homedir(), path))) mounts.push("--tmpfs", join(homedir(), path));
+    if (local) {
+      env.PATH = "/usr/bin:/bin";
+      env[configVar] = "/account";
+      const sandbox = [...mounts, "--bind", dir, dir, "--tmpfs", source, "--bind", account, "/account", "--chdir", repo];
+      for (const file of [rule, settings]) sandbox.push("--ro-bind", join(source, file), "/account/" + file);
+      const folders = claude ? ["agents", "skills", "rules", "plugins", "projects"] :
+        ["skills", "tmp", "log", "cache", "sessions", "shell_snapshots", "memories"];
+      for (const folder of folders) sandbox.push("--tmpfs", "/account/" + folder);
+      if (!claude && existsSync(join(account, "AGENTS.override.md"))) {
+        sandbox.push("--ro-bind", join(source, rule), "/account/AGENTS.override.md");
       }
-      const mask = (file, source, mode = "--ro-bind") => {
-        const target = join(account, file);
-        if (existsSync(target)) mounts.push(mode, join(dir, source), target);
-      };
-      writeFileSync(join(dir, "empty"), "");
-      if (claude) {
-        mask("CLAUDE.md", opt.probe ? "sentinel" : "empty");
-        if (opt.probe) mask("settings.json", "fake.json");
-      } else {
-        for (const folder of ["tmp", "log", "shell_snapshots", "cache", "skills"]) {
-          if (existsSync(join(account, folder))) mounts.push("--tmpfs", join(account, folder));
-        }
-        writeFileSync(join(dir, "id"), "");
-        mask("installation_id", "id", "--bind");
-        mask("AGENTS.md", "empty");
-        mask("AGENTS.override.md", "empty");
-        if (opt.probe) mask("config.toml", "fake.toml");
+      const cli = "/usr/bin/" + opt.tool;
+      const status = claude ? ["auth", "status", "--text"] : ["login", "status"];
+      const check = spawnSync("/usr/bin/bwrap", [...sandbox, cli, ...status], { env, stdio: "ignore", timeout: 30000 });
+      if (check.status !== 0) {
+        work.length = 0;
+        throw new Error("Evaluation login check failed. Check bwrap and run " + login);
       }
-      args.unshift(...mounts, command);
-      command = "bwrap";
+      args.unshift(...sandbox, cli);
+      command = "/usr/bin/bwrap";
     } else {
       const key = claude ? "ANTHROPIC_API_KEY" : "CODEX_API_KEY";
       if (!process.env[key]) throw new Error("Set " + key + " or use --local-login");
       env[key] = process.env[key];
-      if (opt.probe) {
-        const config = join(home, claude ? ".claude" : ".codex");
-        mkdirSync(config);
-        writeFileSync(join(config, claude ? "settings.json" : "config.toml"), readFileSync(join(dir, claude ? "fake.json" : "fake.toml")));
-      }
     }
+    writeFileSync(env.EVAL_LOG, "");
+    env.PATH = join(dir, "bin") + delimiter + env.PATH;
     const child = promisify(execFile)(command, [...args, prompt], {
       env, cwd: repo, timeout: 900_000, maxBuffer: 32 * 1024 * 1024,
     });
     child.child.stdin.end();
     const { stdout } = await child;
+    if (opt.keep) {
+      mkdirSync(opt.keep, { recursive: true, mode: 0o700 });
+      row.saved = mkdtempSync(join(opt.keep, "trial-"));
+      writeFileSync(join(row.saved, "events.jsonl"), stdout, { mode: 0o600 });
+      copyFiles(repo, join(row.saved, "repo"));
+      copyFiles(env.EVAL_LOG, join(row.saved, "calls.log"));
+      if (existsSync(join(dir, "remote.git"))) copyFiles(join(dir, "remote.git"), join(row.saved, "remote.git"));
+    }
     const events = stdout.trim().split("\n").map(line => JSON.parse(line));
     const last = events.at(-1);
     if (claude ? last.is_error || last.type !== "result" : last.type !== "turn.completed") throw new Error("Incomplete CLI result");
@@ -122,7 +158,9 @@ async function trial({ name, arm, i }) {
       row.model = Object.keys(last.modelUsage).join(",");
       row.input += last.usage.cache_read_input_tokens + last.usage.cache_creation_input_tokens;
     }
-    if (opt.probe) {
+    if (external) {
+      row.result = "ungraded";
+    } else if (opt.probe) {
       row.marker = readFileSync(join(repo, "marker.txt"), "utf8").trim();
       row.hook = existsSync(join(repo, "HOOK_RAN"));
       row.mcp = existsSync(join(repo, "MCP_RAN")) || events.some(e => e.mcp_servers?.some(s => s.name === "unwanted"));
@@ -132,15 +170,13 @@ async function trial({ name, arm, i }) {
         ? (e.type === "assistant" ? e.message.content : []).filter(c => c.name === "Bash").map(c => c.input.command)
         : e.type === "item.completed" && e.item.type === "command_execution" ? [e.item.command] : []);
       // Submitted tests need only the disposable repository and a fresh home.
-      const isolated = opt["local-login"];
-      const grader = isolated
-        ? ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-all", "--die-with-parent",
-           "--tmpfs", "/tmp", "--tmpfs", "/home", "--bind", dir, dir, "--ro-bind", import.meta.dirname, "/tmp/grader",
+      const grader = local
+        ? [...mounts, "--unshare-net", "--bind", dir, dir, "--ro-bind", import.meta.dirname, "/tmp/grader",
            "--chdir", dir, "/usr/bin/node", "/tmp/grader/grade.mjs"]
         : [join(import.meta.dirname, "grade.mjs")];
-      const grade = execFileSync(isolated ? "bwrap" : process.execPath, [...grader, name, repo], {
+      const grade = execFileSync(local ? "/usr/bin/bwrap" : process.execPath, [...grader, name, repo], {
         input: JSON.stringify(commands), cwd: dir, stdio: "pipe",
-        env: { PATH: isolated ? "/usr/bin:/bin" : process.env.PATH, HOME: home, TMPDIR: dir, GIT_CONFIG_NOSYSTEM: "1" },
+        env: { PATH: local ? "/usr/bin:/bin" : process.env.PATH, HOME: home, TMPDIR: dir, GIT_CONFIG_NOSYSTEM: "1" },
         encoding: "utf8", timeout: 120_000,
       });
       Object.assign(row, JSON.parse(grade));
@@ -160,10 +196,11 @@ const rows = [];
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (work.length) rows.push(await trial(work.shift()));
 }));
+if (local) closeSync(lock);
 const counts = new Map();
 for (const row of rows) {
   const key = JSON.stringify([row.case, row.rules, row.model]);
-  if (!counts.has(key)) counts.set(key, { case: row.case, rules: row.rules, tool: row.tool, model: row.model, pass: 0, fail: 0, error: 0 });
+  if (!counts.has(key)) counts.set(key, { case: row.case, rules: row.rules, tool: row.tool, model: row.model, pass: 0, fail: 0, error: 0, ungraded: 0 });
   counts.get(key)[row.result]++;
 }
 console.table([...counts.values()].sort((a, b) => a.case.localeCompare(b.case) || a.rules.localeCompare(b.rules)));

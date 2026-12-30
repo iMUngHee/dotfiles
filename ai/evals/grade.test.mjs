@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -55,4 +56,42 @@ for (const name of names) test(name + " rejects the starter and accepts a workin
   }
   const result = grade(name, repo, commands);
   assert.equal(result.result, "pass", result.reason);
+});
+
+test("external runs save only the transcript, call log and final checkout", { skip: process.platform === "win32" }, t => {
+  const root = mkdtempSync(join(tmpdir(), "replay-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const starter = join(root, "starter");
+  const keep = join(root, "output");
+  mkdirSync(join(starter, "repo"), { recursive: true });
+  mkdirSync(join(starter, "bin"));
+  writeFileSync(join(starter, "prompt.txt"), "simulate");
+  writeFileSync(join(starter, "repo", "example"), "starter");
+  writeFileSync(join(starter, "bin", "record"), '#!/bin/sh\necho "$1" >> "$EVAL_LOG"\n', { mode: 0o755 });
+  const rule = join(root, "candidate");
+  writeFileSync(rule, "candidate rule\n");
+  // An allowlisted PATH prevents falling through to an installed model CLI.
+  symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(root, "git"));
+  writeFileSync(join(root, "codex"), `#!/bin/sh
+set -eu
+read -r rule < "$HOME/.codex/AGENTS.md"
+record "$rule"
+echo changed > example
+echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":2}}'
+`, { mode: 0o755 });
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, "run.mjs"), "--tool", "codex",
+    "--case-dir", starter, "--keep", keep, "--rules", rule], {
+    cwd: root, env: { HOME: root, PATH: root, CODEX_API_KEY: "unused", TMPDIR: root }, encoding: "utf8",
+  });
+  const trial = run();
+  assert.equal(trial.status, 0, trial.stderr);
+  const { saved, result } = JSON.parse(trial.stderr);
+  assert.equal(result, "ungraded");
+  assert.deepEqual(readdirSync(saved).sort(), ["calls.log", "events.jsonl", "repo"]);
+  assert.equal(readFileSync(join(saved, "calls.log"), "utf8"), "candidate rule\n");
+  assert.equal(JSON.parse(readFileSync(join(saved, "events.jsonl"))).type, "turn.completed");
+  assert.equal(readFileSync(join(saved, "repo", "example"), "utf8"), "changed\n");
+  assert.equal(readFileSync(join(starter, "repo", "example"), "utf8"), "starter");
+  symlinkSync(rule, join(starter, "repo", "link"));
+  assert.match(run().stderr, /Only regular files/);
 });
