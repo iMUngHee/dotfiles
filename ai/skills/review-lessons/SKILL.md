@@ -151,7 +151,7 @@ marked `Source: LOCAL`.
   is invent one — record only what the user actually said, in their reasoning, so a wrong
   summary is visible and correctable rather than laundered into a rule.
 - A collection run never deletes `LOCAL` entries; they have no PR to re-derive them from.
-- In a repository that enforces its rules by machine — it has `scripts/check-data/banned-patterns.tsv`
+- In a repository that enforces its rules by machine — it has `<repo>/scripts/check-data/banned-patterns.tsv`
   or `.ai/rules` items tagged `[check: …]` — a lesson a machine could catch is not finished as
   prose. Give the entry `- Enforce: <the ban, banned-patterns line or tagged rule that would
   catch it>`, or `- Enforce: none — <why a machine cannot decide it>`. Writing that check is the
