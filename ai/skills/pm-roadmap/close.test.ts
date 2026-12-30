@@ -34,6 +34,10 @@ test("an item with a plan is closed only by complete", async (t) => {
     const refused = await pm(...args);
     assert.equal(refused.code, 1, args.join(" "));
     assert.match(refused.out, /complete/, `${args.join(" ")} names the command that closes both`);
+    if (!args.includes("--plan")) {
+      const command = args.includes("done") ? "--status done'" : `--status dropped --reason "<why it stopped>"'`;
+      assert.ok(refused.out.includes(`'pm complete TKA linked --plan ${plan} ${command}`), refused.out);
+    }
     assert.deepEqual(await files(), before, `${args.join(" ")} wrote nothing`);
   }
   assert.equal((await pm("complete", "TKA", "linked", "--plan", plan, "--status", "done")).code, 0);

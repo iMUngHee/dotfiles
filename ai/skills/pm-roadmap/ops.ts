@@ -421,7 +421,7 @@ async function _itemClose(root: string, key: string, id: string, o: { status: "d
   const it = bl.blocks[idx];
   const plan = getField(it, "Plan") ?? "-";
   // Closing only the item would leave its plan draft or active with no open item behind it.
-  if (plan && plan !== "-") throw new OpError(`item '${id}' has the plan ${plan}; close both with 'complete ${key} ${id} --plan ${plan} --status ${o.status}'`);
+  if (plan && plan !== "-") throw new OpError(`item '${id}' has the plan ${plan}; close both with 'pm complete ${key} ${id} --plan ${plan} --status ${o.status}${o.status === "dropped" ? ' --reason "<why it stopped>"' : ""}'`);
   // Without a plan the reason is the only record of what was done or why it stopped.
   if (!o.reason?.trim()) throw new OpError(`closing '${id}' as ${o.status} needs --reason "<${o.status === "done" ? "what was done" : "why it stopped"}>"`);
   bl.blocks.splice(idx, 1);
