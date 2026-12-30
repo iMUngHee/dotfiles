@@ -108,3 +108,29 @@ test('summarizes repeated controls and prioritizes clipped text over cosmetic di
   assert.doesNotMatch(stdout, /progress|rect|nth-of-type/);
   assert.ok(stdout.split('\n').length <= 24, stdout);
 });
+
+test('accepts rewritten queries, reports changed paths and groups generated IDs across screens', async t => {
+  const server = createServer((req, res) => {
+    const target = req.url === '/protected' ? '/signin?private' : '?normalized=1';
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<!doctype html><script>history.replaceState({}, '', '${target}')</script>
+    <style>button {height:18px;padding:0;border:0;line-height:12px}</style>
+    ${Array.from({length:7}, (_,i) =>
+      `<button class="tool" id="react-aria240-_r_${i}_">Edit ${i}</button>`).join('')}
+    <button class="menu" id=":r9:">Menu</button>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  await assert.rejects(measure(origin + '/?view=a', origin + '/?view=b', origin + '/protected'), error => {
+    assert.match(error.stderr, /3 unmeasured: redirect.*\/signin/);
+    assert.doesNotMatch(error.stderr, /private/);
+    assert.match(error.stdout, /2\/3 screens measured/);
+    assert.match(error.stdout, /1,2 target-size button\.tool .*Edit 0.*×14/);
+    assert.match(error.stdout, /1,2 target-size button\.menu .*Menu.*×2/);
+    assert.match(error.stdout, /16 DOM alerts in 2 groups/);
+    assert.equal(error.stdout.match(/target-size/g)?.length, 2);
+    assert.doesNotMatch(error.stdout, /react-aria|:r9:/);
+    return true;
+  });
+});

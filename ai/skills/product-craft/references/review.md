@@ -54,7 +54,8 @@ toolbar, list row, dialog and form. In each, check:
   The browser skill's driver uses fresh Chromium contexts. Screen numbers follow URL order.
   Check each loaded state. After 8s without stable content a screen counts as unmeasured.
   For custom loaders or persistent progress bars use `--ready` with a loaded-state selector.
-  The summary prioritizes clipped text and differing gaps. Use `--all` for every row or
+  The summary groups alerts by issue and element kind, with screen numbers and counts.
+  Check clipped text and differing gaps first. Use `--all` for every row or
   `--peers '.card, article'` to group unlike markup. Insets include borders and unused space.
   Gaps span the group along one axis. Mask private labels before sharing.
 - **Interactive states and web shells**. Evaluate `measure-dom.js` in the settled page.

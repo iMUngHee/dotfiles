@@ -54,24 +54,32 @@ async function inspect(page, url, { width, ready, peers }) {
   await page.setViewport({ width, height: 800 });
   // A sign-in redirect could measure the same screen in place of every requested route.
   await page.setRequestInterception(true);
-  let redirected = false;
+  const requested = new URL(url);
+  function redirectPath(address) {
+    const current = new URL(address);
+    if (current.origin === requested.origin && current.pathname === requested.pathname) return null;
+    return ['http:', 'https:'].includes(current.protocol) ? current.pathname : current.protocol;
+  }
+  let redirected;
   page.on('request', request => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()
-        && (request.redirectChain().length || request.url().split('#')[0] !== url.split('#')[0])) {
-      redirected = true;
-      return request.abort();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      redirected ||= redirectPath(request.url());
+      if (redirected) return request.abort();
     }
     return request.continue();
   });
   const response = await page.goto(url, { waitUntil: 'load', timeout: 15000 }).catch(() => null);
-  if (redirected) throw new Unmeasured('redirect');
+  if (redirected) throw new Unmeasured('redirect to ' + redirected);
   if (!response?.ok()) throw new Unmeasured(response ? 'HTTP ' + response.status() : 'navigation failed');
-  if (!await page.evaluate(settled, { ready, peers })) {
+  // Single-page apps can normalize their query or hash without leaving the route.
+  const stable = await page.evaluate(settled, { ready, peers });
+  const destination = redirected || redirectPath(page.url());
+  if (destination) throw new Unmeasured('redirect to ' + destination);
+  if (!stable) {
     throw new Unmeasured('content not ready or unstable after 8s. Check --ready and --peers.');
   }
   const report = await page.evaluate(source);
   if (peers) report.boxes = await page.evaluate(peers => window.measureDOM({ peers }).boxes, peers);
-  if (redirected || page.url() !== url) throw new Unmeasured('redirect');
   if (!report.boxes.length) throw new Unmeasured('no measurable content');
   return report;
 }
@@ -93,8 +101,18 @@ function print(reports, { peers, all }, total) {
   console.log(`Spacing: ${reports.size}/${total} screens measured, differing groups to review = ${differing.length}`);
   const priority = ['viewport', 'clipped-text', 'alignment', 'wrap', 'target-size', 'overflow'];
   alerts.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
-  for (const { screen, kind, element, ...details } of all ? alerts : alerts.slice(0, 5)) {
-    console.log(screen, kind, stripVTControlCharacters(element), JSON.stringify(details));
+  const causes = new Map();
+  for (const alert of alerts) {
+    const key = JSON.stringify([alert.kind, alert.elementKind]);
+    if (!causes.has(key)) causes.set(key, []);
+    causes.get(key).push(alert);
+  }
+  const alertRows = all ? alerts.map(alert => [alert]) : [...causes.values()].slice(0, 5);
+  for (const matches of alertRows) {
+    const { kind, element, screen, elementKind, ...details } = matches[0];
+    const screens = [...new Set(matches.map(item => item.screen))].join(',');
+    const count = matches.length > 1 ? ' ×' + matches.length : '';
+    console.log(screens, kind, stripVTControlCharacters(element), JSON.stringify(details) + count);
   }
   // A changed gap is less sensitive to text length and unused room than a changed inset.
   const variedGaps = variants => new Set([...variants.values()].map(v => v.gaps)).size > 1;
@@ -114,8 +132,8 @@ function print(reports, { peers, all }, total) {
       }
     }
   }
-  if (!all && (alerts.length > 5 || compact)) {
-    console.log(`Summary: ${alerts.length} DOM alerts, ${printed} spacing rows shown. Use --all for every row.`);
+  if (!all) {
+    console.log(`Summary: ${alerts.length} DOM alerts in ${causes.size} groups, ${printed} spacing rows shown. Use --all for every row.`);
   }
 }
 

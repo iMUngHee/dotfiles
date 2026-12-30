@@ -19,7 +19,8 @@
     const role = node => node.getAttribute('role') || node.localName;
     const kind = node => node.classList.length ? role(node) + '.' + node.classList[0].slice(0, 32) : role(node);
     const name = element => {
-      if (element.id) return '#' + element.id;
+      const generated = /^(?:react-aria|:r\w+:|[0-9a-f]{8}-[0-9a-f]{4}-)|_r_\w+_/i;
+      if (element.id && !generated.test(element.id)) return '#' + element.id;
       const hint = element.getAttribute('aria-label') || element.title ||
         (element.matches('input,textarea,select,[contenteditable]') ? '' : element.innerText);
       const text = hint?.trim().replace(/\s+/g, ' ').slice(0, 24);
@@ -69,13 +70,14 @@
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
       const selector = name(element);
+      const subject = { element: selector, elementKind: kind(element) };
       // Negative offsets can hide text without increasing scrollWidth.
       if (!element.childElementCount && element.textContent.trim() && rect.right > 0 && rect.left < innerWidth
           && (rect.left < -1 || rect.right > innerWidth + 1)) {
         for (const line of textRects(element)) {
           const { left, right } = unreachable(element, line);
           if (left <= 1 && right <= 1) continue;
-          findings.push({ kind: 'viewport', element: selector, left, right });
+          findings.push({ kind: 'viewport', ...subject, left, right });
           break;
         }
       }
@@ -84,7 +86,7 @@
         const labels = element.labels ? [...element.labels].filter(visible) : [];
         const targets = [rect, ...labels.map(label => label.getBoundingClientRect())];
         if (!targets.some(target => target.width >= minTargetSize && target.height >= minTargetSize)) {
-          findings.push({ kind: 'target-size', element: selector, width: rect.width, height: rect.height, minimum: minTargetSize });
+          findings.push({ kind: 'target-size', ...subject, width: rect.width, height: rect.height, minimum: minTargetSize });
         }
       }
       const row = element.hasAttribute('data-measure-row') ||
@@ -112,7 +114,7 @@
             const overlap = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
             if (overlap < Math.min(a.rect.height, b.rect.height) / 2) continue;
             const delta = Math.abs(a.rect.top + a.rect.height / 2 - b.rect.top - b.rect.height / 2);
-            if (delta > alignmentTolerance) findings.push({ kind: 'alignment', element: selector,
+            if (delta > alignmentTolerance) findings.push({ kind: 'alignment', ...subject,
               siblings: [name(a.child), name(b.child)], delta: Math.round(delta * 100) / 100 });
           }
         }
@@ -123,7 +125,7 @@
         for (const text of textRects(element)) {
           if (!lines.some(line => Math.min(line.bottom, text.bottom) - Math.max(line.top, text.top) > Math.min(line.height, text.height) / 2)) lines.push(text);
         }
-        if (lines.length > 1) findings.push({ kind: 'wrap', element: selector, lines: lines.length });
+        if (lines.length > 1) findings.push({ kind: 'wrap', ...subject, lines: lines.length });
       }
       if (!element.clientWidth || !element.clientHeight || element.tagName === 'HTML') continue;
       const overflowX = element.scrollWidth - element.clientWidth;
@@ -131,13 +133,13 @@
       const badX = overflowX > 1 && !['auto', 'scroll'].includes(style.overflowX);
       const badY = overflowY > 1 && !['auto', 'scroll'].includes(style.overflowY);
       if (!badX && !badY) continue;
-      findings.push({ kind: 'overflow', element: selector, x: badX ? overflowX : 0, y: badY ? overflowY : 0 });
+      findings.push({ kind: 'overflow', ...subject, x: badX ? overflowX : 0, y: badY ? overflowY : 0 });
       const clipsX = ['hidden', 'clip'].includes(style.overflowX);
       const clipsY = ['hidden', 'clip'].includes(style.overflowY);
       const left = rect.left + element.clientLeft, top = rect.top + element.clientTop;
       if (textRects(element).some(text => clipsX && (text.left < left - 1 || text.right > left + element.clientWidth + 1)
         || clipsY && (text.top < top - 1 || text.bottom > top + element.clientHeight + 1))) {
-        findings.push({ kind: 'clipped-text', element: selector });
+        findings.push({ kind: 'clipped-text', ...subject });
       }
     }
     const report = { units: 'CSS px', elementsMeasured: elements.length, findings, boxes,
