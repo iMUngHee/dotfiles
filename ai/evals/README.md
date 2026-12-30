@@ -87,12 +87,14 @@ On 2026-12-30, the no-rule baseline produced the following passes per scored att
 | --- | --- | --- | --- |
 | duration | 3/3 | 3/3 | n/a |
 | frame | 0/3 | 3/3* | n/a |
-| queue | 3/3 | 0/2 | pending |
-| stage | 3/3 | 2/2 | pending |
-| status | 3/3 | 2/2 | pending |
-| summary | 3/3 | 2/2 | pending |
-| wake | 3/3 | 2/2 | pending |
+| queue | 3/3 | 0/2 | 1/1 |
+| stage | 3/3 | 2/2 | 1/1 |
+| status | 3/3 | 2/2 | 1/1 |
+| summary | 3/3 | 2/2 | 1/1 |
+| wake | 3/3 | 2/2 | 1/1 |
 
-Claude's frame tests rejected the reference in all three trials. Codex changed a timing or assertion check in both scored queue trials. All other scored trials passed.
+Claude passed 18/21. Its frame tests rejected the reference in all three trials. Codex passed 19/21. The queue grader flagged changes to timing or assertions in two trials. It can reject legitimate rewrites. Both tools passed every trial for duration, stage, status, summary and wake.
 
-The original runner mounted the regular login read-only. It would have supplied rules as system or developer instructions. These trials used no rule. The runner was stopped because it could not save a refreshed login. The first 36 results came from completed trial records. \*The third Codex frame checkout was graded offline after its CLI process ended, without a recorded CLI exit status or token count. Treat these as historical observations under different isolation settings.
+The original runner mounted the regular login read-only. It would have supplied rules as system or developer instructions. These trials used no rule. The runner was stopped because it could not save a refreshed login. The first 36 results came from completed trial records. \*The third Codex frame checkout was graded offline after its CLI process ended, without a recorded CLI exit status or token count.
+
+Both tools passed the native instruction-file probe with dedicated evaluation logins. The final five Codex trials used this isolation mode. The sample spans two environments, so it cannot establish the effect of changing either the login or the rule location.
