@@ -2,11 +2,29 @@
 # Runs after every pull: a merge, a fast-forward, or (through post-rewrite) a rebase.
 root="$(git rev-parse --show-toplevel)"
 
+# bootstrap.sh points ~/.claude, ~/.codex and this repository's hooks and filters
+# at the checkout it runs from, so only the main checkout deploys. A linked
+# worktree shares these hooks but holds work in progress.
+if [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]; then
+    echo "[post-merge] linked worktree: nothing deployed"
+    exit 0
+fi
+
+# Git ignores this hook's exit status, so each step prints its own result.
+report() { # <step> <exit status> [hint]
+    if [ "$2" -eq 0 ]; then
+        echo "[post-merge] $1 ok"
+    else
+        echo "[post-merge] $1 FAILED (exit $2)${3:+: $3}"
+    fi
+}
+
 # Auto-run ai/ orchestrator bootstrap if any tier changed in the merge.
 changed=$(git diff-tree -r --name-only ORIG_HEAD HEAD -- ai/ claude/ codex/)
 if [ -n "$changed" ]; then
     echo "[post-merge] ai/claude/codex/ changed, running ai bootstrap..."
     "$root/ai/scripts/bootstrap.sh"
+    report deploy $? "the deployed files may be incomplete; fix the error above and re-run ai/scripts/bootstrap.sh"
 fi
 
 # Bring vendored code up to date. Here rather than in bootstrap.sh, which stays
@@ -17,11 +35,14 @@ vendor="$root/ai/scripts/vendor.sh"
 if [ -f "$vendor" ]; then
     echo "[post-merge] checking vendored code..."
     table="$(bash "$vendor" check)"
+    status=$?
     printf '%s\n' "$table"
     stale="$(printf '%s\n' "$table" | awk 'NR > 1 && ($5 == "update" || $5 == "missing") { print $1 }')"
-    if [ -n "$stale" ]; then
+    if [ "$status" -eq 0 ] && [ -n "$stale" ]; then
         echo "[post-merge] syncing:" $stale
         # shellcheck disable=SC2086 # entry names never contain spaces
-        bash "$vendor" sync $stale || echo "[post-merge] vendor sync reported a failure; run vendor.sh to see which entry"
+        bash "$vendor" sync $stale
+        status=$?
     fi
+    report vendor "$status" "run ai/scripts/vendor.sh to see which entry"
 fi
