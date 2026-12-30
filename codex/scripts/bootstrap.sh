@@ -254,9 +254,8 @@ fi
 # That is wrong for this repo in three ways:
 #   - it duplicates the hooks config.toml already defines, and Codex itself then
 #     warns "loading hooks from both ... prefer a single representation"
-#   - the imported set is CLAUDE's: stop-handler.sh, compact-restore.sh and
-#     log-instructions.sh have no codex counterpart, and codex's own stop-gate.sh
-#     is not among them
+#   - the imported set is CLAUDE's: it brings stop-handler.sh and leaves out
+#     codex's own stop-gate.sh
 #   - the commands point at the copies under ~/.codex/hooks/, so editing the
 #     real sources in ~/.config/codex/hooks/ silently stops taking effect
 # config.toml is this repo's single representation, so the import is removed.
