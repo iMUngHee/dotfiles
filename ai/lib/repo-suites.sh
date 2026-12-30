@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+# Picks and runs the test suites of this repository that a change can break.
+# The Stop hooks of both tools and the pre-commit hook call it, so the choice is
+# made in one place: a test runs when it changes itself, when a file of its skill
+# or mod changes, or when the table below connects it to the file.
+#
+# Paths come one per line on stdin:
+#   list     print the suites for these repo-relative paths
+#   run      run those suites in the checkout this script is in
+#   session  run the suites for these absolute paths, each in its own checkout;
+#            files of other repositories and files equal to HEAD are left out
+#   commit   run the suites for the staged changes on the staged content
+#
+# A run prints PASSED, FAILED or SKIPPED (with the reason) for each suite and
+# exits 1 when one failed.
+set -o pipefail
+# Paths and globs below must stay as written.
+set -f
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
+
+# <suite>... <- <glob>...   A `*` also matches `/`. Suites are test files, or
+# <runner>:<path> (see run_suites). Rows for one suite may repeat.
+# repo-suites.test.mjs fails when a script selects no suite, when a test names a
+# file that does not select it, and when a row names something that is gone.
+table() {
+  cat <<'TABLE'
+ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
+ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
+ai/lib/claude-agents.test.mjs <- claude/agents/*.md ai/skills/code-review/SKILL.md ai/skills/verify/SKILL.md
+ai/lib/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
+ai/lib/git-filter-machine-local.test.mjs <- lib/git-filter-machine-local.sh
+ai/lib/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh
+ai/lib/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
+ai/lib/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
+ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/config-audit/SKILL.md
+ai/lib/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
+ai/lib/project-bootstrap.test.mjs ai/lib/project-bootstrap-audit.test.mjs ai/lib/project-bootstrap-gate.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
+ai/lib/project-bootstrap-layers.test.mjs ai/lib/project-bootstrap-rules.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
+ai/lib/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
+ai/lib/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
+ai/lib/repo-suites.test.mjs <- *.sh *.ps1 *.mjs *.js *.ts *.tsx *.json *.template githooks/*
+ai/lib/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/* ai/skills/design/SKILL.md
+ai/lib/session-routing-consumers.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/guardrails.md ai/skills/*/SKILL.md
+ai/lib/session-routing-consumers.test.mjs <- claude/DEVGUARD.md claude/README.md claude/agents/pre-commit-verifier.md claude/extensions/statusline.sh claude/memory/*.md claude/mods/pm-band/hooks/register.tsx codex/DEVGUARD.md codex/README.md
+ai/lib/shell-env.test.mjs <- lib/shell-env.sh zsh/.zshenv
+ai/lib/stop-hooks.test.mjs <- ai/lib/repo-suites.sh claude/hooks/stop-handler.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh claude/settings.json
+ai/lib/stop-hooks.test.mjs <- codex/hooks/stop-gate.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
+ai/lib/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/AGENTS.manifest
+ai/lib/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
+ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
+ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/pm-roadmap/package.json
+ai/skills/code-review/commits.test.mjs <- ai/skills/pr-body/*
+ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/* ai/skills/product-craft/references/candidate-viewer.html
+codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
+codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
+go:ai/skills/config-audit/scripts <- ai/skills/config-audit/* claude/mods/* ai/*.md claude/*.md codex/*.md
+npm:ai/skills/pm-context <- ai/skills/pm-context/* ai/skills/pm-roadmap/*.ts
+npm:ai/skills/pm-roadmap <- ai/skills/pm-roadmap/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
+npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
+nvim:nvim/tests/inline_review_spec.lua <- nvim/*
+TABLE
+}
+
+# Suites for the repo-relative paths on stdin, those this checkout has.
+list_suites() {
+  local -a paths=()
+  local path suites suite globs glob
+  while IFS= read -r path; do
+    [[ -n "$path" ]] && paths+=("$path")
+  done
+  (( ${#paths[@]} )) || return 0
+  {
+    for path in "${paths[@]}"; do
+      # npm runs the tests under deps-tests/: they need installed packages.
+      [[ "$path" == *.test.mjs && "$path" != */deps-tests/* ]] && printf '%s\n' "$path"
+      if [[ "$path" =~ ^((ai|claude|codex)/skills/[^/]+)/ && -d "$ROOT/${BASH_REMATCH[1]}" ]]; then
+        (cd "$ROOT" && find "${BASH_REMATCH[1]}" \
+          \( -name node_modules -o -name deps-tests -o -name fixtures \) -prune -o -name '*.test.mjs' -print)
+      elif [[ "$path" =~ ^claude/mods/[^/]+/ ]]; then
+        printf 'plugin:%s\n' "${BASH_REMATCH[0]%/}"
+      fi
+    done
+    while IFS= read -r path; do
+      suites="${path%% <- *}" globs="${path#* <- }"
+      for glob in $globs; do
+        for path in "${paths[@]}"; do
+          # shellcheck disable=SC2053 # the right side is a pattern
+          [[ "$path" == $glob ]] || continue
+          # shellcheck disable=SC2086 # suite names never contain spaces
+          printf '%s\n' $suites
+          continue 3
+        done
+      done
+    done < <(table)
+  } | LC_ALL=C sort -u | while IFS= read -r suite; do
+    [[ -e "$ROOT/${suite#*:}" ]] && printf '%s\n' "$suite"
+  done
+  return 0
+}
+
+FAILED=0
+# run_one <label> <dir> <command>...: runs it there and prints the result.
+run_one() {
+  local label="$1" dir="$2" out
+  shift 2
+  out=$(mktemp "${TMPDIR:-/tmp}/repo-suites-out.XXXXXX") || return
+  if (cd "$ROOT/$dir" && "$@") < /dev/null > "$out" 2>&1; then
+    printf 'PASSED %s\n' "$label"
+  else
+    FAILED=1
+    printf 'FAILED %s\n' "$label"
+    # Node lists the failures once more at the end, after every passing test.
+    if grep -q 'failing tests:$' "$out"; then
+      sed -n '/failing tests:$/,$p' "$out" | head -n 60
+    else
+      tail -n 40 "$out"
+    fi
+  fi
+  rm -f "$out"
+}
+
+# Runs the suites on stdin.
+run_suites() {
+  local -a files=() others=()
+  local suite kind path
+  while IFS= read -r suite; do
+    case "$suite" in
+      '') ;;
+      *:*) others+=("$suite") ;;
+      *) files+=("$suite") ;;
+    esac
+  done
+  # A test started by another test run reports to that run instead of printing.
+  unset NODE_TEST_CONTEXT
+  if (( ${#files[@]} )); then
+    if command -v node > /dev/null; then
+      run_one "${files[*]}" . node --test --test-reporter=spec "${files[@]}"
+    else
+      printf 'SKIPPED %s: node is not on PATH\n' "${files[@]}"
+    fi
+  fi
+  (( ${#others[@]} )) || return 0
+  for suite in "${others[@]}"; do
+    kind="${suite%%:*}" path="${suite#*:}"
+    case "$kind" in
+      npm)
+        if ! command -v npm > /dev/null; then
+          echo "SKIPPED $suite: npm is not on PATH"
+        elif [[ ! -d "$ROOT/$path/node_modules" ]]; then
+          echo "SKIPPED $suite: run npm install in $path"
+        else
+          run_one "$suite" "$path" npm test --silent
+        fi ;;
+      go)
+        # These tests read files outside their module, which Go's test cache
+        # does not track; -count=1 keeps an old pass from standing in.
+        if command -v go > /dev/null; then
+          run_one "$suite" "$path" go test -count=1 ./...
+        else
+          echo "SKIPPED $suite: go is not on PATH"
+        fi ;;
+      plugin)
+        if command -v claude > /dev/null; then
+          run_one "$suite" . claude plugin test "$path"
+        else
+          echo "SKIPPED $suite: claude is not on PATH"
+        fi ;;
+      nvim)
+        # -u NONE keeps the user's plugins out.
+        if command -v nvim > /dev/null; then
+          run_one "$suite" . nvim --headless -u NONE --cmd "set rtp^=nvim" -l "$path"
+        else
+          echo "SKIPPED $suite: nvim is not on PATH"
+        fi ;;
+    esac
+  done
+}
+
+common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2> /dev/null; }
+
+# Runs the suites for the absolute paths on stdin, checkout by checkout.
+run_session() {
+  local own file dir name top prefix list="" tops="" status=0
+  own=$(common_dir "$ROOT") || return 0
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    # A deleted folder is looked up from the closest one that is left.
+    dir=$(dirname "$file") name=$(basename "$file")
+    while [[ ! -d "$dir" && "$dir" != "$(dirname "$dir")" ]]; do
+      name="$(basename "$dir")/$name" dir=$(dirname "$dir")
+    done
+    [[ "$(common_dir "$dir")" -ef "$own" ]] || continue
+    top=$(git -C "$dir" rev-parse --show-toplevel) || continue
+    prefix=$(git -C "$dir" rev-parse --show-prefix) || continue
+    [[ -n "$(git -C "$top" --literal-pathspecs status --porcelain -- "$prefix$name")" ]] || continue
+    list+="$top"$'\t'"$prefix$name"$'\n'
+    [[ $'\n'"$tops" == *$'\n'"$top"$'\n'* ]] || tops+="$top"$'\n'
+  done
+  while IFS= read -r top; do
+    [[ -n "$top" ]] || continue
+    if [[ ! -f "$top/ai/lib/repo-suites.sh" ]]; then
+      echo "SKIPPED $top: this checkout has no ai/lib/repo-suites.sh"
+      continue
+    fi
+    while IFS=$'\t' read -r dir name; do
+      if [[ "$dir" == "$top" ]]; then printf '%s\n' "$name"; fi
+    done <<< "$list" | bash "$top/ai/lib/repo-suites.sh" run || status=1
+  done <<< "$tops"
+  return "$status"
+}
+
+# Tests the staged content in a checkout of its own, so that neither unstaged
+# edits nor another session's files take part.
+run_commit() {
+  local paths index tree commit main dir
+  paths=$(git -c core.quotePath=false diff --cached --name-only --no-renames) || return
+  [[ -n "$(list_suites <<< "$paths")" ]] || return 0
+  TEMP=$(mktemp -d "${TMPDIR:-/tmp}/repo-suites.XXXXXX") || return
+  trap remove_checkout EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  # write-tree updates the index it reads, so it reads a copy.
+  index=$(git rev-parse --git-path index) || return
+  cp "$index" "$TEMP/index" || return
+  tree=$(GIT_INDEX_FILE="$TEMP/index" git write-tree) || return
+  # Git points a hook at the index being committed; the commands below must not
+  # write to it.
+  # shellcheck disable=SC2046 # variable names
+  unset $(git rev-parse --local-env-vars)
+  commit=$(git -C "$ROOT" -c user.name=repo-suites -c user.email=repo-suites@localhost \
+    commit-tree "$tree" -p HEAD -m "staged content under test") || return
+  # The machine's hooks stay out: they deploy or start this script again.
+  git -C "$ROOT" -c core.hooksPath=/dev/null worktree add -q --detach "$TEMP/checkout" "$commit" || return
+  # Installed packages are not tracked. Take them from this checkout, or from
+  # the main one when this is a linked worktree without its own.
+  main=$(dirname "$(common_dir "$ROOT")")
+  while IFS= read -r dir; do
+    dir=$(dirname "$dir")
+    if [[ -d "$ROOT/$dir/node_modules" ]]; then
+      ln -s "$ROOT/$dir/node_modules" "$TEMP/checkout/$dir/node_modules"
+    elif [[ -d "$main/$dir/node_modules" ]]; then
+      ln -s "$main/$dir/node_modules" "$TEMP/checkout/$dir/node_modules"
+    fi
+  done < <(git -C "$TEMP/checkout" ls-files '*/package.json')
+  bash "$TEMP/checkout/ai/lib/repo-suites.sh" run <<< "$paths"
+}
+
+remove_checkout() {
+  [[ -d "$TEMP/checkout" ]] && git -C "$ROOT" worktree remove --force "$TEMP/checkout"
+  rm -rf "$TEMP"
+}
+
+case "${1:-}" in
+  list) list_suites ;;
+  run)
+    # A calling Git hook selects a repository; the tests make their own.
+    # shellcheck disable=SC2046 # variable names
+    unset $(git rev-parse --local-env-vars)
+    run_suites < <(list_suites)
+    exit "$FAILED" ;;
+  session) run_session ;;
+  commit) run_commit ;;
+  *)
+    echo "usage: repo-suites.sh list|run|session|commit" >&2
+    exit 2 ;;
+esac
