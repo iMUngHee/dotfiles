@@ -5,7 +5,7 @@
 #   3. A failing suite blocks the stop (exit 2) up to MAX_RETRIES times. After
 #      that the session stops, the person is told, and the next Stop tests again.
 # The pre-commit hook covers what was changed through Bash. No type checker runs
-# here: that belongs to each project and to the language skills.
+# here: that belongs to each project and its CI.
 # codex/hooks/stop-gate.sh is the same gate for Codex.
 
 MAX_RETRIES=2

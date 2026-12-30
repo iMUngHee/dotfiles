@@ -1,5 +1,5 @@
 # windows/scripts/install-rust-tools.ps1 - cargo-nextest and cargo-mutants, the
-# test and mutation loop of the rust skill. The Brewfile and arch/packages.sh
+# Rust test and mutation tools. The Brewfile and arch/packages.sh
 # install the same two.
 #
 # Neither is in winget, and `cargo install` would need the MSVC linker from

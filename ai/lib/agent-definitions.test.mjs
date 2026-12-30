@@ -74,14 +74,11 @@ test("the pre-commit agent's last-commit fallback leaves out uncommitted edits",
   assert.equal(run(), "side.txt", "a merge shows what it brought in");
 });
 
-// Claude Code drops a preloaded skill it cannot find or may not invoke, and says so only in
-// its debug log.
-for (const [agent, skill] of [["reviewer", "code-review"], ["verifier", "verify"]]) {
-  test(`the ${agent} agent starts with the ${skill} skill loaded`, async () => {
-    const frontmatter = async (path) => (await readFile(join(repo, path), "utf8")).match(/^---\n([\s\S]*?)\n---\n/)[1];
-    assert.match(await frontmatter(`claude/agents/${agent}.md`), new RegExp(`^skills:\\n  - ${skill}$`, "m"));
-    const loaded = await frontmatter(`ai/skills/${skill}/SKILL.md`);
-    assert.match(loaded, new RegExp(`^name: ${skill}$`, "m"));
-    assert.doesNotMatch(loaded, /^disable-model-invocation: true$/m);
+for (const agent of ["reviewer", "verifier"]) {
+  test(`the ${agent} agent is read-only and self-contained`, async () => {
+    const source = await readFile(join(repo, "claude", "agents", `${agent}.md`), "utf8");
+    assert.match(source, /^tools: Read, Grep, Glob, Bash$/m);
+    assert.doesNotMatch(source, /^skills:/m);
+    assert.match(source, /read-only/);
   });
 }

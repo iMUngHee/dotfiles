@@ -20,7 +20,7 @@ Package the current session-bound plan so a fresh session or another agent can r
    - **`draft`** (unapproved) → hand off, but put "⚠ this plan is still `draft` (unapproved) — `/design continue` reviews it if needed and asks for `승인` before implementing" at the top of the prompt.
    - **`active`** → normal handoff.
    - **any other / unknown status** → report "invalid plan status" and stop (the lifecycle only creates draft/active/done/dropped; this is a guard).
-3. Extract from the plan: `id` / `title` / `status`, Goal, Verifiable Success Criteria, Risks, and the `## Implementation Steps` split into **done (`- [x]`)** and **remaining (`- [ ]`)**. If zero steps remain, put "all steps complete — run `/verify` then `/retro` in the fresh session" in the prompt instead of a resume pointer.
+3. Extract from the plan: `id` / `title` / `status`, Goal, Verifiable Success Criteria, Risks, and the `## Implementation Steps` split into **done (`- [x]`)** and **remaining (`- [ ]`)**. If zero steps remain, put "all steps complete — check the success criteria then run `/retro` in the fresh session" in the prompt instead of a resume pointer.
 4. For a pm-loop plan (`pm_loop: true`), pull the owning task's memory via `"$pm" get <id>` (id == plan slug). **On `"$pm" get` failure / item-not-found (linkage drift)** → note that fact and continue with a plan-only handoff (do not stop). Skip this step for a standalone (`pm_loop: false`) plan.
 5. Emit a paste-ready kickoff prompt containing the mapping and rooted resume commands:
    `codex -C <execution_root>` and `cd <execution_root> && claude`, plus `/design continue`.
@@ -36,4 +36,4 @@ Resume the in-flight plan in THIS session.
 2. Branch on frontmatter `status`: `draft` → unapproved, so go on with `SKILL.md`: step 6 if `## Plan Review Loop` records no finished review or `SKIP`, then step 7 / `done` · `dropped` (stale pointer) → report and stop / any other · unknown → report "invalid plan status" and stop.
 3. `active`:
    - **Unchecked `- [ ]` steps remain** → summarize the done steps, locate the first unchecked step, and resume implementation from there (honor the Rules of `SKILL.md`: check each step off with `"$pm" plan-step check` as it lands; implement only against the active plan).
-   - **No unchecked steps remain** (all `- [x]`) → implementation is complete. Do NOT create new work or re-run steps. Route the user to `/verify` then `/retro` to close it, and stop (the `done` transition is /retro-exclusive per the Rules of `SKILL.md`).
+   - **No unchecked steps remain** (all `- [x]`) → implementation is complete. Do NOT create new work or re-run steps. Check the success criteria before `/retro` to close it, and stop (the `done` transition is /retro-exclusive per the Rules of `SKILL.md`).

@@ -6,10 +6,10 @@ Claude Code-only deploy logic and Claude-native files. Shared content lives in [
 
 ```
 claude/
-├── CLAUDE.md                   # Entry point — @imports PERSONAL and guardrails (from ai/) and MEMORY; says what the hooks enforce
+├── CLAUDE.md                   # Imports the shared PERSONAL.md and guardrails.md
 ├── settings.json               # Claude Code settings (permissions, hooks, env, status line)
 ├── rules/
-│   └── claude-subagent-trust.md # Claude-only rule (subagent dispatch trust)
+│   └── claude-subagent-trust.md # Claude pre-commit instructions
 ├── memory/
 │   └── claude-feedback_*.md    # Claude-only feedback memories (claude- prefix)
 ├── skills/
@@ -96,7 +96,7 @@ sync-back copies the values of the keys the repo tracks from `~/.claude/settings
 ## Generated files (do not edit)
 
 - `~/.claude/MEMORY.md` — built from `ai/memory/`, `claude/memory/`, `ai/memory/private/` walks
-- `~/.codex/AGENTS.md` — built from `ai/AGENTS.manifest`, then local `ai/memory/private/*.md`
+- `~/.codex/AGENTS.md` — built from `ai/AGENTS.manifest`, then `codex/DEVGUARD.md`
 
 Direct edits are lost on the next bootstrap. Edit source files in `ai/` or `claude/` (or `codex/` for Codex-only) and re-run bootstrap.
 
@@ -114,7 +114,7 @@ Direct edits are lost on the next bootstrap. Edit source files in `ai/` or `clau
 | `pager hook` | SessionStart, UserPromptSubmit, Stop | Deliver mail from other sessions, when pager is installed |
 | `gaebu hook claude` | SessionStart, UserPromptSubmit, Stop | Inject the team position card and record prompt evidence, when gaebu is installed |
 
-No hook runs a type checker, for any language: checking belongs to each project and to the language skills.
+No hook runs a type checker, for any language: checking belongs to each project and its CI.
 
 ### Final gate (stop-handler.sh / codex stop-gate.sh)
 

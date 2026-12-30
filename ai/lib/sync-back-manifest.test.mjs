@@ -129,11 +129,26 @@ test("the main checkout is unaffected: nothing is stale and no INFO line is prin
 
 test("an unlisted private memory file is not drift, while an unlisted shared one still is", async () => {
   const { root, home } = await fixture();
-  // codex/scripts/bootstrap.sh collects memory/private/*.md without a manifest entry.
+  // Unlisted private notes are local references, outside the instruction build.
   await writeFile(join(root, "ai", "memory", "private", "unlisted.md"), "private, never listed\n");
   await writeFile(join(root, "ai", "memory", "unlisted.md"), "shared, never listed\n");
   const result = run(root, home);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /^ {2}memory\/unlisted\.md$/m);
   assert.doesNotMatch(result.stdout, /memory\/private\/unlisted\.md/);
+});
+
+test("evaluation notes stay out of the manifest while shared rules must be listed", async () => {
+  const { root, home } = await fixture();
+  await mkdir(join(root, "ai", "evals"));
+  await writeFile(join(root, "ai", "evals", "study.md"), "Evaluation results\n");
+  const notes = run(root, home);
+  assert.equal(notes.status, 0, notes.stdout + notes.stderr);
+
+  await mkdir(join(root, "ai", "rules"));
+  await writeFile(join(root, "ai", "rules", "unlisted.md"), "Shared rule\n");
+  const rules = run(root, home);
+  assert.equal(rules.status, 1, rules.stdout + rules.stderr);
+  assert.match(rules.stdout, /^ {2}rules\/unlisted\.md$/m);
+  assert.doesNotMatch(rules.stdout, /evals\/study\.md/);
 });

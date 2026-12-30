@@ -230,8 +230,8 @@ for (const tool of ["codex", "claude"]) {
       assert.equal(readFileSync(mine, "utf8"), "changed by another session\n", "an earlier edit grants nothing later");
     });
 
-    // Compiling, vetting and type checking belong to each project and to the
-    // language skills. The fixture has everything a checker would look for.
+    // Compiling, vetting and type checking belong to each project and its CI.
+    // The fixture has everything a checker would look for.
     test("runs no type checker", { skip: isWindows && "checker shims are bash scripts" }, () => {
       const f = fixture(tool);
       const log = join(f.home, "checkers");

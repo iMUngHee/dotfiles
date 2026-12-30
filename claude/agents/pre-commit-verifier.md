@@ -40,7 +40,7 @@ skipped)`; plan absence is not an error.
 - **Scope**: Judge only files that appear in the changed files list. Read files outside it only as evidence a check names: the sensitive-pattern memory (1), test files (2), the project's CLAUDE.md and imports (3), sibling files (6), and the `*.md` lines Doc Drift (9) greps for names the change removed.
 - **Evidence**: Every FAIL must include file path, line number, and the offending code snippet.
 - **No false confidence**: If you cannot determine pass/fail, report as WARN, not PASS.
-- **Conservative on new checks**: For Scope Creep (5), Convention Drift (6), and Correctness Sanity (7), classify only clear matches as FAIL. Ambiguous → WARN. More ambiguous → PASS. Deep reasoning belongs to the reviewer agent invoked via `/code-review`.
+- **Conservative on new checks**: For Scope Creep (5), Convention Drift (6), and Correctness Sanity (7), classify only clear matches as FAIL. Ambiguous → WARN. More ambiguous → PASS. Deep reasoning belongs to the reviewer agent.
 - **No deep reasoning**: Do not perform data-flow analysis, concurrency/race reasoning, or algorithmic correctness proofs. Use only pattern matches on staged diff `+` lines and direct file comparison.
 - **Plan absence ≠ failure**: If no validated active plan is provided, Scope Creep simply skips. Do not penalize the absence of a plan, and do not require one.
 - **Report what you did not check**: a PASS verdict MUST list what you could NOT check and why (files not read, commands not run, assumptions taken from the dispatcher on trust). "Findings: none" without a not-checked list is an incomplete report.
@@ -141,7 +141,7 @@ False-positive suppression:
 
 ### 8. Code Quality
 
-Source: `~/.config/ai/rules/code-quality.md` — a comment describes the code as it is now; internal plans, sessions, steps and the change in progress belong in the commit message. Pattern-match the comment text on staged diff `+` lines only. This check is WARN-only, never FAIL, and every WARN ends with "run the `tidy` skill".
+A comment describes the code as it is now; internal plans, sessions, steps and the change in progress belong in the commit message. Pattern-match the comment text on staged diff `+` lines only. This check is WARN-only, never FAIL, and every WARN ends with "remove the internal reference".
 
 Patterns, matched inside comments only (`//`, `#`, `/* */`, `--`, `;`, docstrings, in the file's language):
 - Repository-internal paths: anything under `.agents/`, a plan file name such as `2026-11-10-<slug>.md`
@@ -206,11 +206,11 @@ False-positive suppression:
 
 ### Code Quality
 - ✅ PASS: no internal-artifact comments on staged + lines
-- ⚠️ WARN: src/sync.ts:31 — comment cites the work plan: `// Step 3 of the plan: retry here` — run the `tidy` skill
+- ⚠️ WARN: src/sync.ts:31 — comment cites the work plan: `// Step 3 of the plan: retry here` — remove the internal reference
 
 ### Doc Drift
 - ✅ PASS: no stale mentions of removed names
-- ⚠️ WARN: ai/skills/design/SKILL.md:232 — still names `focus`, removed from ai/skills/pm-roadmap/pm-roadmap.ts
+- ⚠️ WARN: README.md:12 still names a removed command
 - — (nothing removed or renamed, skipped)
 
 ### Summary

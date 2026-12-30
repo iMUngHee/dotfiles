@@ -1,16 +1,16 @@
 ---
 name: korean-wording
-description: "Write or review Korean technical prose, including docs, comments, CLI messages, commits, issues and PR text. Check terminology, natural phrasing and meaning, or maintain the wording list. Leave PR structure and publication to pr-body."
+description: "Write or review Korean technical prose, including docs, comments, CLI messages, commits, issues and PR text. Check terminology, natural phrasing and meaning, or maintain the wording list. Skip PR structure and publication."
 argument-hint: "[file or text to review] | add <expression>"
 allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
 ---
 
-The list is `wordlist.tsv` beside this file; the always-on rule is `~/.config/ai/rules/korean-wording.md`. Some rows are adapted from the im-not-ai lexicon (https://github.com/epoko77-ai/im-not-ai, `skills/humanize-korean/references/lexicon.json` at commit e9793d7), MIT licensed; its notice is in `LICENSE-im-not-ai`, which travels with any copy of the list.
+The list is `wordlist.tsv` beside this file. Some rows are adapted from the im-not-ai lexicon (https://github.com/epoko77-ai/im-not-ai, `skills/humanize-korean/references/lexicon.json` at commit e9793d7), MIT licensed; its notice is in `LICENSE-im-not-ai`, which travels with any copy of the list.
 
 ## Precedence
 
-Follow the always-on rule's precedence for protected text, project conventions and required formats. Established technical terms in any language take priority over list suggestions.
+Preserve code, commands, quotes, names, project conventions and required output formats. Established technical terms in any language take priority over list suggestions.
 
 ## Write and review
 

@@ -19,8 +19,6 @@ import (
 // four memory files. Both Stop gates run this module when such a file changes,
 // tracked or not yet added, so new files are listed alongside tracked ones.
 func TestRepoFrontmatterParses(t *testing.T) {
-	// git resolves the physical working directory, so this also holds when the
-	// module is run through the deployed ~/.claude/skills symlink.
 	top, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		t.Skipf("not inside a git work tree: %v", err)
@@ -56,7 +54,7 @@ func TestRepoFrontmatterParses(t *testing.T) {
 		}
 		var node yaml.Node
 		if err := yaml.Unmarshal([]byte(yamlText), &node); err != nil {
-			t.Errorf("%s: frontmatter YAML cannot be parsed: %s (quote a value that contains \": \" or \" #\")", relativePath, firstLine(err.Error()))
+			t.Errorf("%s: frontmatter YAML cannot be parsed: %s (quote a value that contains \": \" or \" #\")", relativePath, strings.SplitN(err.Error(), "\n", 2)[0])
 			continue
 		}
 		if len(node.Content) > 0 && node.Content[0].Kind != yaml.MappingNode {

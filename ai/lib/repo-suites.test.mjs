@@ -108,8 +108,8 @@ test("a change selects its own suites and no other", () => {
   assert.deepEqual(suitesFor("ai/skills/korean-wording/wordlist.tsv"), [self, "ai/skills/korean-wording/check.test.mjs"]);
   assert.deepEqual(suitesFor("ai/lib/new-script-without-extension"), [self]);
   assert.deepEqual(suitesFor("ai/lib/vendor.test.mjs"), [self, "ai/lib/vendor.test.mjs"]);
-  assert.deepEqual(suitesFor("ai/lib/no-longer-here.test.mjs", "ai/skills/no-longer-here/notes.md"), [self, "go:ai/skills/config-audit/scripts"]);
-  assert.deepEqual(suitesFor("claude/mods/pm-band/hooks/plan.ts"), [self, "go:ai/skills/config-audit/scripts", "plugin:claude/mods/pm-band"]);
+  assert.deepEqual(suitesFor("ai/lib/no-longer-here.test.mjs", "ai/skills/no-longer-here/notes.md"), [self, "go:ai/lib/frontmatter"]);
+  assert.deepEqual(suitesFor("claude/mods/pm-band/hooks/plan.ts"), [self, "go:ai/lib/frontmatter", "plugin:claude/mods/pm-band"]);
   assert.deepEqual(suitesFor("README.md", "windows/README.md"), []);
 });
 

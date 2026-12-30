@@ -40,10 +40,10 @@ brew "awscli" unless File.exist?(File.join(Dir.home, ".config", ".lock_version")
 # ── Languages / runtimes / build ─────────────────────────────
 brew "luajit"   # neovim runtime dep, pinned explicitly
 brew "go"
-brew "staticcheck"     # ai/skills/go lint step
+brew "staticcheck"     # Go linting
 brew "rustup"
-brew "cargo-nextest"  # ai/skills/rust test loop
-brew "cargo-mutants"  # ai/skills/rust mutation check
+brew "cargo-nextest"  # Rust tests
+brew "cargo-mutants"  # Rust mutation testing
 brew "kotlin"
 brew "gradle"
 brew "pipenv"

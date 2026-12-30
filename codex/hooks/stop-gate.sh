@@ -5,7 +5,7 @@
 #   3. A failing suite blocks the stop (exit 2) up to MAX_RETRIES times. After
 #      that the session stops, the person is told, and the next Stop tests again.
 # The pre-commit hook covers what was changed through the shell. No type checker
-# runs here: that belongs to each project and to the language skills.
+# runs here: that belongs to each project and its CI.
 # claude/hooks/stop-handler.sh is the same gate for Claude Code.
 set -euo pipefail
 

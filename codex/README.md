@@ -22,12 +22,12 @@ Called from `ai/scripts/bootstrap.sh` (or directly).
 
 1. **`~/.codex/AGENTS.md`** built from `ai/AGENTS.manifest`:
    - concat sources in manifest order; a source that is missing stops the build and leaves the deployed file as it was
-   - append local `ai/memory/private/*.md` files not already in the manifest; private filenames stay out of tracked files and a missing directory is skipped
+   - skip private memory, including entries left in legacy manifests
    - the leading frontmatter block of each file stripped; one that never closes stops the build
    - tokens sed-expanded for Codex (`{{TOOL_HOME}}` → `~/.codex`, `{{PLAN_DIR}}` → `.agents/plans`, etc.)
    - appends `codex/DEVGUARD.md` as the Codex-only addendum
    - `AUTO-GENERATED` header — direct edits are lost
-   - written with mode 0600, like `config.toml`: it can hold private memory
+   - written with mode 0600, like `config.toml`
    - the orchestrator then runs `ai/lib/verify-agents-md-size.sh`, which fails when the file is over this repository's budget. Codex itself does not cut this file
 
 2. **`~/.codex/config.toml`** deep-merged with `config.toml.template`:

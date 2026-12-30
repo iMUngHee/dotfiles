@@ -37,7 +37,7 @@ claude plugin test ~/.config/claude/mods/pm-band         # likewise pager-view a
 ```
 
 `tsc -p claude/mods/<mod>` needs a TypeScript; `ai/skills/pm-roadmap/node_modules/.bin/tsc`
-works when none is installed. The `config-audit` skill checks the deployed tool homes.
+works when none is installed.
 
 When a pull changes Codex hook definitions (matchers included), open the Codex TUI on
 **each machine** and review them in `/hooks`. Trust is local, bootstrap does not grant it,
@@ -89,7 +89,7 @@ an earlier include named is then unused and can be deleted. Check with
 
 ## macOS
 
-- `/bin/bash` is 3.2 and the coreutils are BSD; see `ai/rules/portability.md`.
+- `/bin/bash` is 3.2 and the coreutils are BSD.
 - Some tests run only here and on Linux. They are skipped on Windows with the
   reason in the skip message (e.g. a backslash inside a filename in
   `ai/lib/raw-tool-input-hooks.test.mjs`).
@@ -102,7 +102,7 @@ an earlier include named is then unused and can be deleted. Check with
 
 ## Linux
 
-- GNU coreutils, but scripts must still run on macOS; see `ai/rules/portability.md`.
+- GNU coreutils, but scripts must still run on macOS.
 - The same Unix-only tests as macOS run here. Run the suite as a normal user:
   `vendor.test.mjs` skips its unreadable-manifest test under root, where mode
   000 does not stop a read.
@@ -159,6 +159,8 @@ Everything here passed on Linux on 2026-12-30.
       project-bootstrap files, of the BSD `mv -h` fallback for skill links, of the BSD awk
       and grep paths in `shell-env`, and of `stage-plan` reading a piped plan. On both it is
       the first run of the longer `sed -E` script in `protect-files.sh`.
+- [ ] On macOS and Windows, redeploy both tools in a temporary home. Check that custom
+      skill aliases survive, retired links disappear and private notes stay out of AGENTS.md.
 - [ ] `node --test ~/.config/ai/skills/design/commands.test.mjs`, which runs the commands
       written in the design and retro skills.
 - [ ] One commit by an agent that touches a skill with a test: it prints `PASSED`, and
@@ -172,16 +174,13 @@ Everything here passed on Linux on 2026-12-30.
       and `~/.claude/commands` are gone, your own settings stay, and the second deploy
       changes nothing. On Windows also check the path separators in
       `CLAUDE_CODE_PLUGIN_DIRS`.
-- [ ] `go test -v -run TestRepoFrontmatterParses .` from
-      `~/.claude/skills/config-audit/scripts` passes through the symlink and does not skip.
+- [ ] Run `go test ./...` from `ai/lib/frontmatter` on macOS and Windows.
 - [ ] `claude plugin test` for gaebu (39), pager-view (67) and pm-band (53), and `/clear`
       with all three loaded.
 - [ ] `ask-codex`, `ask-claude` and the status line, each once. On Windows check that they
       find Git Bash, and how far Codex's read-only sandbox can read.
 - [ ] `style-census.mjs` and `tiles.mjs` of product-craft through the deployed skill link,
       and that the browser skill stops on HTTP 403.
-- [ ] review-lessons `collect.mjs`: run once on each, and against a GitHub Enterprise host.
-      pr-body `read-pr.mjs` and its re-read before the write: update one real PR on each.
 - [ ] The publish check: from an agent session, `gh issue comment 1 -R rust-lang/rust -b x`
       is refused before it runs, and `git status` is not. On Windows the answers sent from
       Discord have no test. Approve the hook in Codex `/hooks` first.
@@ -208,8 +207,7 @@ Everything here passed on Linux on 2026-12-30.
       machine-local filter is `required`, so a failing smudge would stop the pull.
 - [ ] `homebrew/bootstrap.sh`: the managed block in `~/.zshenv` sources `zsh/.zshenv`, and
       with no mise installed `zsh -c 'whence -p node'` still gives fnm's or Homebrew's node.
-      `staticcheck -version` and `gremlins --version` answer in a new terminal; then run the
-      go skill's mutation step on a changed module.
+      `staticcheck -version` and `gremlins --version` answer in a new terminal; then run gremlins on a changed module.
 - [ ] `command -v gaebu pager` in a new terminal finds both in `~/.local/bin`.
 - [ ] Codex pager names: `/rename other`, send a prompt, and the name returns to
       `pager whoami`; once more with the CLI daemon stopped.
@@ -233,8 +231,7 @@ Everything here passed on Linux on 2026-12-30.
 - [ ] `windows/bootstrap.ps1` under PowerShell 5.1 and 7: `cargo nextest` and
       `cargo mutants` answer `--version` in a new terminal, and a second run reports them
       present.
-- [ ] The go skill's `staticcheck` and `gremlins` are not installed there. Add a step like
-      `install-rust-tools.ps1`, or say in the skill what is skipped.
+- [ ] Check Windows installation of `staticcheck` and `gremlins` separately.
 - [ ] pager's cross-machine relay against a real peer.
 
 ### Any machine

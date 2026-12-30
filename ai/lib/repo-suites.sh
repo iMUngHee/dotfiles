@@ -26,7 +26,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 table() {
   cat <<'TABLE'
 ai/evals/grade.test.mjs <- ai/evals/*
-ai/lib/agent-definitions.test.mjs <- claude/agents/*.md ai/skills/code-review/SKILL.md ai/skills/verify/SKILL.md
+ai/lib/agent-definitions.test.mjs <- claude/agents/*.md
 ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
 ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
 ai/lib/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
@@ -34,7 +34,7 @@ ai/lib/git-filter-machine-local.test.mjs <- lib/git-filter-machine-local.sh
 ai/lib/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh
 ai/lib/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
 ai/lib/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
-ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/config-audit/SKILL.md
+ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 ai/lib/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
 ai/lib/project-bootstrap.test.mjs ai/lib/project-bootstrap-audit.test.mjs ai/lib/project-bootstrap-gate.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
 ai/lib/project-bootstrap-layers.test.mjs ai/lib/project-bootstrap-rules.test.mjs <- ai/lib/project-bootstrap-fixture.mjs ai/skills/project-bootstrap/*
@@ -51,12 +51,11 @@ ai/lib/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/AGENTS.mani
 ai/lib/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
 ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/pm-roadmap/package.json
-ai/skills/code-review/commits.test.mjs <- ai/skills/pr-body/*
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/retro/SKILL.md
 ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
 codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
-go:ai/skills/config-audit/scripts <- ai/skills/config-audit/* claude/mods/* ai/*.md claude/*.md codex/*.md
+go:ai/lib/frontmatter <- ai/lib/frontmatter/* claude/mods/* ai/*.md claude/*.md codex/*.md
 npm:ai/skills/pm-roadmap <- ai/skills/pm-roadmap/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
 nvim:nvim/tests/inline_review_spec.lua <- nvim/*

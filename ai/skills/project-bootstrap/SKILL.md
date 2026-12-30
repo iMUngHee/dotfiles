@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: Install or realign, once, a repository-owned engineering quality floor - a written architecture and conventions grounded in reasoned decisions and published guides, structure that makes the wrong change hard, a gate that rejects what remains, and maintenance the repository carries on without this skill - and lay out the decisions this project still has to make. Use on a new project or for the first quality setup of an existing one. Skip routine feature work, isolated lint changes, and adding property, fuzz, mutation, model-checking or proof methods (advanced-verification).
+description: Install or realign, once, a repository-owned engineering quality floor - a written architecture and conventions grounded in reasoned decisions and published guides, structure that makes the wrong change hard, a gate that rejects what remains, and maintenance the repository carries on without this skill - and lay out the decisions this project still has to make. Use on a new project or for the first quality setup of an existing one. Skip routine feature work, isolated lint changes, and adding property, fuzz, mutation, model-checking or proof methods.
 disable-model-invocation: false
 ---
 

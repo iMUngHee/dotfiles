@@ -24,4 +24,4 @@ The 2026-11-17 harness and its results are archived on the Omarchy desktop only,
 
 Keep a new wording only if it clears baseline + 0.05 and either beats the current text or is shorter and within 0.03 of it.
 
-Enforcement does not rest on the rule alone: the `tidy` skill cleans a diff, and on Claude pre-commit-verifier Check 8 flags artifact comments. Codex has the rule and `tidy` but no commit-time check.
+The deployed rule keeps the evaluated prose and omits only the final call to a retired pre-commit skill. The trials excluded user skills and did not measure the effect of removing that line. Claude's pre-commit verifier still flags comments about internal work.

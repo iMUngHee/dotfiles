@@ -139,8 +139,7 @@ cargo_edition() {
 
 # detect_formatter <file> <project_root>: sets FMT_CMD, the formatter for
 # <file>, or "" for none. The hooks only format: type checking, vetting and
-# compiling belong to each project (its CI) and to the language skills
-# (ai/skills/rust, ai/skills/go), for every language alike.
+# compiling belong to each project and its CI.
 detect_formatter() {
   local file="$1" root="$2"
   FMT_CMD=""

@@ -105,14 +105,8 @@ test("statusline, pm-band and pre-commit contracts contain no checkout-current r
 });
 
 test("every interactive current-plan consumer declares session-aware routing or launcher exemption", async () => {
-  const sessionAware = [
-    "ai/skills/plan-review/SKILL.md",
-    "ai/skills/verify/SKILL.md",
-    "ai/skills/retro/SKILL.md",
-  ];
-  for (const path of sessionAware) {
-    assert.match(await readFile(join(repo, path), "utf8"), /resolve-session/, `${path} must resolve the originating session`);
-  }
+  const retro = await readFile(join(repo, "ai/skills/retro/SKILL.md"), "utf8");
+  assert.match(retro, /resolve-session/);
 
   const worktree = await readFile(join(repo, "ai/skills/worktree/SKILL.md"), "utf8");
   assert.match(worktree, /bind-session/);
@@ -146,11 +140,4 @@ test("every interactive current-plan consumer declares session-aware routing or 
     const source = await readFile(join(repo, path), "utf8");
     assert.match(source, /restored|compacted|summary-only/i, `${path} must document continuation-guard delivery`);
   }
-
-  const audit = await readFile(join(repo, "ai/skills/config-audit/SKILL.md"), "utf8");
-  assert.match(audit, /ensure-session/);
-  assert.match(audit, /unbound main/);
-  assert.match(audit, /session_id/);
-  assert.match(audit, /continuation guard/);
-  assert.match(audit, /every\s+branch without a validated/);
 });

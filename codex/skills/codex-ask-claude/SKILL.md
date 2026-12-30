@@ -1,6 +1,6 @@
 ---
 name: ask-claude
-description: "Delegate a user-approved question to Claude Code CLI in read-only headless mode with a bounded context packet (paths, excerpts, conversation summary) when the user explicitly wants a second opinion from Claude. Skip when Codex should answer directly, when hidden session state cannot be shared, for trivial lookups, and while another skill is mid-flight, except a plan-review reviewer round."
+description: "Delegate a user-approved question to Claude Code CLI in read-only headless mode with a bounded context packet (paths, excerpts, conversation summary) when the user explicitly wants a second opinion from Claude. Skip when Codex should answer directly, when hidden session state cannot be shared, for trivial lookups, and while another skill is mid-flight."
 argument-hint: "<free-form instruction for Claude>"
 disable-model-invocation: false
 ---

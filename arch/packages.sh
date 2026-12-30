@@ -58,9 +58,9 @@ PACMAN_CLI=(
 PACMAN_LANG=(
     luajit              # brew "luajit" — neovim runtime dep, pinned explicitly
     go                  # brew "go" — REQUIRED to build notifier/linux
-    staticcheck         # brew "staticcheck" — ai/skills/go lint step
+    staticcheck         # brew "staticcheck" — Go linting
     rustup              # brew "rustup"
-    cargo-nextest       # brew "cargo-nextest" — ai/skills/rust test loop
+    cargo-nextest       # brew "cargo-nextest" — Rust tests
     kotlin              # brew "kotlin"
     gradle              # brew "gradle"
     jdk21-openjdk       # NOT in the Brewfile. mason builds groovy-language-server
@@ -104,7 +104,7 @@ PACMAN_FONTS=(
 # ── AUR ─────────────────────────────────────────────────────────────────────
 AUR=(
     ccusage             # brew "ccusage" — Claude Code usage CLI, AUR only
-    cargo-mutants       # brew "cargo-mutants" — ai/skills/rust mutation check, AUR only
+    cargo-mutants       # brew "cargo-mutants" — Rust mutation testing, AUR only
 )
 
 # ── Deliberately NOT installed here ─────────────────────────────────────────

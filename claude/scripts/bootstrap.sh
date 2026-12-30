@@ -154,9 +154,9 @@ sweep_repo_skill_links() {
     [ -d "$dir" ] || return 0
     while IFS= read -r link; do
         target="$(readlink "$link" 2>/dev/null)" || continue
-        case "$target" in
-            "$ROOT_DIR"/*)
-                name="$(basename "$link")"
+        name="$(basename "$link")"
+        case "${target%/}" in
+            "$AI_DIR/skills/$name"|"$AI_DIR/skills/private/$name"|"$REPO_DIR/skills/$name")
                 if [ -f "$AI_DIR/skills/$name/SKILL.md" ] ||
                     [ -f "$AI_DIR/skills/private/$name/SKILL.md" ] ||
                     [ -f "$REPO_DIR/skills/$name/SKILL.md" ]; then

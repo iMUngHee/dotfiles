@@ -105,6 +105,7 @@ for (const tool of ["codex", "claude"]) {
     t.after(() => rm(outside, { recursive: true, force: true }));
     await writeFile(join(outside, "SKILL.md"), "External skill\n");
     await symlink(outside, join(skills, "external"), "dir");
+    await symlink(join(f.root, "ai", "skills", "demo"), join(skills, "my-alias"), "dir");
 
     f.run();
 
@@ -113,6 +114,7 @@ for (const tool of ["codex", "claude"]) {
     assert.equal(await readFile(join(link, "SKILL.md"), "utf8"), "Native overlay\n");
     assert.equal(await readFile(join(skills, "external", "SKILL.md"), "utf8"), "External skill\n");
     await assert.rejects(lstat(join(skills, "retired")), { code: "ENOENT" });
+    assert.match(await readFile(join(skills, "my-alias", "SKILL.md"), "utf8"), /Current skill/);
   });
 
   for (const mode of ["native", "bsd-fallback", "failure"]) {
@@ -157,33 +159,36 @@ export -f mv
   }
 }
 
-test("Codex deploy includes local private memory once with token expansion and no frontmatter", async (t) => {
+test("Codex expands manifest sources and leaves private notes on disk", async (t) => {
   const f = await fixture("codex");
   t.after(() => rm(f.root, { recursive: true, force: true }));
   const memory = join(f.root, "ai", "memory", "private");
   await mkdir(memory, { recursive: true });
-  await writeFile(join(memory, "local rule.md"), "---\nname: Local rule\n---\nPrivate rule for {{TOOL_NAME}} at {{TOOL_HOME}}\n");
+  await writeFile(join(f.root, "ai", "shared.md"), "---\nname: Local rule\n---\nShared rule for {{TOOL_NAME}} at {{TOOL_HOME}}\n");
+  await writeFile(join(memory, "unlisted.md"), "Unlisted private rule");
   await writeFile(join(memory, "listed.md"), "Listed private rule\n");
   await writeFile(join(memory, "notes.txt"), "Not an instruction\n");
   await mkdir(join(memory, "directory.md"));
-  await writeFile(join(f.root, "ai", "AGENTS.manifest"), "PERSONAL.md\nmemory/private/listed.md\n");
+  await writeFile(join(f.root, "ai", "AGENTS.manifest"), "PERSONAL.md\nshared.md\nmemory/private/listed.md\n");
   await writeFile(join(f.root, "codex", "DEVGUARD.md"), "Native addendum\n");
   const deployed = f.run('printf "fixture_home=%s\\n" "$HOME"');
   const agents = await readFile(join(f.home, ".codex", "AGENTS.md"), "utf8");
   // Windows: Git Bash expands HOME to its POSIX spelling, including /tmp aliases.
   const shellHome = deployed.stdout.match(/^fixture_home=(.*)$/m)?.[1].trim();
   assert.ok(shellHome, deployed.stdout);
-  assert.ok(agents.includes(`Private rule for Codex CLI at ${shellHome}/.codex`));
-  assert.equal(agents.split("Listed private rule").length - 1, 1);
+  assert.ok(agents.includes(`Shared rule for Codex CLI at ${shellHome}/.codex`));
+  assert.doesNotMatch(agents, /Listed private rule|Unlisted private rule|memory\/private\//);
+  assert.equal(await readFile(join(memory, "unlisted.md"), "utf8"), "Unlisted private rule");
   assert.doesNotMatch(agents, /name: Local rule|Not an instruction|directory\.md|\{\{TOOL_/);
-  assert.ok(agents.indexOf("Fixture instructions") < agents.indexOf("Private rule for"));
-  assert.ok(agents.indexOf("Private rule for") < agents.indexOf("Native addendum"));
+  assert.match(agents, /Fixture instructions/);
+  assert.ok(agents.indexOf("Fixture instructions") < agents.indexOf("Shared rule for"));
+  assert.ok(agents.indexOf("Shared rule for") < agents.indexOf("Native addendum"));
   f.run();
   assert.equal(await readFile(join(f.home, ".codex", "AGENTS.md"), "utf8"), agents);
   await rm(memory, { recursive: true });
   await writeFile(join(f.root, "ai", "AGENTS.manifest"), "PERSONAL.md\n");
   f.run();
-  assert.doesNotMatch(await readFile(join(f.home, ".codex", "AGENTS.md"), "utf8"), /Private rule for|memory\/private\/|Listed private rule/);
+  assert.doesNotMatch(await readFile(join(f.home, ".codex", "AGENTS.md"), "utf8"), /Shared rule for|memory\/private\/|Listed private rule/);
 });
 
 test("Codex deploy removes retired network config while preserving local MCP servers", async () => {

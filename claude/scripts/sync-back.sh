@@ -168,12 +168,11 @@ if [ -f "$MANIFEST" ]; then
     actual=$(cd "$AI_DIR" && find . -type f -name '*.md' \
         -not -path './skills/*' \
         -not -path './scripts/*' \
+        -not -path './evals/*' \
         -not -path './lib/*' \
         -not -name 'README.md' \
         | sed 's|^\./||' | sort -u)
-    # codex/scripts/bootstrap.sh collects memory/private/*.md without a manifest
-    # entry, and naming one here is drift on every other machine, so an unlisted
-    # private file is not missing. Listed ones still count toward stale below.
+    # Local notes are read on demand. Check stale entries in old manifests below.
     missing=$(comm -23 <(echo "$actual" | sed '/^memory\/private\/[^/]*$/d') <(echo "$listed"))
     stale=$(comm -13 <(echo "$actual") <(echo "$listed"))
 

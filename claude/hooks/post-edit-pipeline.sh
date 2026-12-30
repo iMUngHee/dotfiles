@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PostToolUse hook (Edit|Write): auto-format. No type checker runs here: that
-# belongs to each project and to the language skills.
+# belongs to each project and its CI.
 # Debounce gates the formatting, not the record of edited files
 # Always exit 0 (informational only, never block)
 

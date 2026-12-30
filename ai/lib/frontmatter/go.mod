@@ -1,4 +1,4 @@
-module skillcatalog
+module frontmatter
 
 go 1.22
 

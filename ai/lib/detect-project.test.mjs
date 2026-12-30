@@ -321,7 +321,7 @@ for (const tool of ["claude", "codex"]) {
 }
 
 // No language gets a type checker from the hooks: compiling, vetting and type
-// checking belong to each project (its CI) and to the language skills. A file
+// checking belong to each project and its CI. A file
 // gets its formatter, and detect_formatter leaves CHECK_CMD/LANG_LABEL alone.
 for (const tool of ["claude", "codex"]) {
   test(`${tool} detect_formatter sets a formatter and no checker`, () => {

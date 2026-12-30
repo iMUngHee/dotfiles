@@ -19,4 +19,3 @@ CONVENTIONS.md or lint configuration wins where it says otherwise.
   explains a constraint.
 - Size data structures and algorithms to the expected input, and claim a
   performance effect only alongside a measurement.
-- Before committing code, run the `tidy` skill over the diff.

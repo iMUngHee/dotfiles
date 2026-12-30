@@ -7,11 +7,11 @@ Single source of truth for **tool-agnostic** rules, memory, and skills shared be
 ```
 ai/
 ├── PERSONAL.md                 # Collaboration rules (addressing, response style, etc.)
-├── guardrails.md               # Verification, absence proofs, scope resolution, pre-implementation gate
+├── guardrails.md               # Verification and session boundaries
 ├── AGENTS.manifest             # Concat order for ~/.codex/AGENTS.md build
 ├── evals/                      # Replay synthetic failures against rule variants. See evals/README.md for the manual runner.
-├── rules/                      # Session rules — always-on unless `paths:`-scoped (see Rule load scope)
-├── memory/                     # Tool-agnostic feedback memories
+├── rules/                      # Shared session rules
+├── memory/                     # Shared notes and local references
 │   └── private/                # gitignored (sensitive references, internal scan rules)
 ├── skills/                     # Skills usable from any AI assistant
 │   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
@@ -24,15 +24,16 @@ ai/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
     ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in repo-suites.test.mjs
+    ├── frontmatter/            # YAML metadata, agent fields and mod command conflicts
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
-    ├── project-bootstrap-fixture.mjs     # Throwaway repositories for the project-bootstrap tests
+    ├── project-bootstrap-fixture.mjs  # Throwaway repositories for the project bootstrap tests
     ├── verify-no-residual-tokens.sh
     └── verify-agents-md-size.sh
 ```
 
 ## Token substitution
 
-Files under `ai/` use double-mustache placeholders for tool-varying paths/names. The model substitutes them at runtime per `memory/feedback_ai_config_structure.md`:
+Files under `ai/` use double-mustache placeholders for tool-varying paths/names. These are the supported substitutions.
 
 | Token | Claude Code | Codex CLI |
 |---|---|---|
@@ -67,38 +68,27 @@ Three shared skills form one project-management system over those `.agents/` art
 | `ai/*.md` | `~/.claude/<file>` symlink | concat → `~/.codex/AGENTS.md` |
 | `ai/rules/*.md` | `~/.claude/rules/<file>` symlink | included in AGENTS.md |
 | `ai/memory/*.md` | `~/.claude/memory/<file>` symlink | included in AGENTS.md |
-| `ai/memory/private/*.md` | `~/.claude/memory/private/<file>` symlink (gitignored) | included in AGENTS.md (gitignored, local-only) |
+| `ai/memory/private/*.md` | `~/.claude/memory/private/<file>` symlink (gitignored) | read on demand only |
 | `ai/skills/*/` | `~/.claude/skills/<name>/` symlink | `~/.agents/skills/<name>/` symlink |
 | `ai/skills/private/*/` | same overlay | same overlay |
 
 `~/.claude/MEMORY.md` and `~/.codex/AGENTS.md` are **auto-generated**. They carry an `AUTO-GENERATED` header. Do not edit them — edit the source files in `ai/` (or `claude/`, `codex/` for tool-only content) and re-run bootstrap.
 
-## Rule load scope
+## Instruction loading
 
-Deploying a rule is not the same as having it read. A file in `rules/` is loaded into every
-Claude session by default; a `paths:` frontmatter block makes it **path-scoped**, and Claude
-then loads it only when the session touches a file matching one of the globs:
+Before editing the code quality rule, repeat the [wording comparison](evals/code-quality.md).
 
-```yaml
----
-paths:
-  - "**/*.test.*"
----
-```
-
-So the block is a load-time decision, not documentation. Omit it when the rule must hold no
-matter what the session touches — `pager.md` and `code-review.md` depend on that.
-
-**Codex has no equivalent.** `codex/scripts/bootstrap.sh` strips frontmatter before concat,
-so every manifest entry is unconditionally present in `~/.codex/AGENTS.md`. A path-scoped
-rule is narrow on Claude and always-on for Codex; write one only when that asymmetry is
-acceptable.
-
-Only `portability.md` is path-scoped today. Do not scope a rule that applies to any change:
-`testing.md` once had a `paths:` list, and a list of source extensions always misses some
-(`.mjs` and `.ps1` were not in it).
+Claude imports PERSONAL.md and guardrails.md from its copied entry point and reads
+the shared and native rules through symlinks. The generated MEMORY.md is a reference
+index. Consult it when a task calls for local context. Codex builds one file from
+the same shared sources and its own DEVGUARD.md. Compare the deployed files, counting
+each Claude import once and including native instructions.
 
 ## Skill naming
+
+Each tool gets 10 repository skills. Both share `browser`, `product-craft`,
+`korean-wording`, `project-bootstrap`, `design`, `gaebu-rules`, `pm-roadmap`,
+`retro` and `worktree`. Claude adds `ask-codex` and Codex adds `ask-claude`.
 
 Tool-specific skill directories use native prefixes for ownership:
 
@@ -109,9 +99,9 @@ The `SKILL.md` frontmatter `name:` is the user-facing invocation/display name. I
 
 ## AGENTS.manifest
 
-Codex sees no index file — it reads `AGENTS.md` body directly. `ai/AGENTS.manifest` declares the concat order. New `ai/*.md` files MUST be added to the manifest, otherwise Codex never sees them — except `ai/memory/private/*.md`, below. `feedback_ai_config_structure.md` MUST stay first in the memory section so Codex receives token rules before any token-using content.
-
-Local `ai/memory/private/*.md` files are discovered automatically after the manifest entries and before the Codex-only addendum, with the same frontmatter stripping and token expansion. Keep private filenames out of the tracked manifest; files already listed there are included only once. Machines without private memory skip this step.
+List each shared instruction in reading order. Keep private notes out of the manifest.
+The Codex builder skips private memory entries even in old manifests. Neither tool
+needs the contents of a local note until a task calls for it.
 
 `ai/scripts/sync-back.sh` warns about manifest drift, and fails on it with `--strict`. It also writes, unless `--check` is given: see [Orchestrator](#orchestrator).
 
@@ -119,7 +109,7 @@ Local `ai/memory/private/*.md` files are discovered automatically after the mani
 
 When adding new content, decide where it belongs:
 
-- `ai/`: tool-agnostic. No dependence on one tool's own systems: custom slash commands, subagent dispatch, `EnterPlanMode`/`EnterWorktree`, `~/.claude/`-only paths. Two things are not dependencies: `/<name>` written as shorthand for a shared skill (read it as "the `<name>` skill" on either tool), and a per-tool note beside a tool-neutral instruction — config-audit's test is to delete one tool from the file and see whether the advice still stands.
+- `ai/`: tool-agnostic. No dependence on one tool's own systems: custom slash commands, subagent dispatch, `EnterPlanMode`/`EnterWorktree`, `~/.claude/`-only paths. Two things are not dependencies: `/<name>` written as shorthand for a shared skill (read it as "the `<name>` skill" on either tool), and a per-tool note beside a tool-neutral instruction.
 - `claude/`: depends on Claude-specific systems (subagents, custom slash commands, hooks, settings.json permissions). Files in its `rules/`, `memory/` and `skills/` carry a `claude-` prefix; other folders do not.
 - `codex/`: depends on Codex-specific systems (sandbox modes, `codex exec`, `~/.agents/skills/` discovery, `[mcp_servers.*]`). The same three folders carry a `codex-` prefix.
 
@@ -190,5 +180,6 @@ delete it and sync again. On Windows the links need Developer Mode.
 
 ### Diagram engine
 
-`ai/skills/diagram` is a router: Mermaid by default (and for ERD/class/gantt), archify only when a polished, shareable, interactive technical HTML is asked for. archify is deliberately **not** a skill in either tool: vendor.sh clones it as a `release` entry, outside `~/.claude/skills` and `~/.agents/skills`, so the skill listing carries only the router's description and the engine's own SKILL.md is read on demand. Its ref follows release tags (`v*`), never the dev `main`; write an exact tag in the manifest to pin. archify's own update notice stays on: its receipts carry an update check it caches for a day, and it never installs anything — when it fires, the router points at `vendor.sh sync archify`. Hosts without a shell (Claude Cowork, the Codex desktop app) always get the Mermaid route. Evaluated and not adopted on 2026-09-07: cathrynlavery/diagram-design (hand-placed SVG, ~1,000 instruction lines per diagram).
+The vendor manifest installs archify outside the skill directories as a release.
+Use an exact release tag to pin the engine.
 

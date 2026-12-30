@@ -41,15 +41,13 @@ description.
 (retro · memory | pm-roadmap · backlog)  ──▶  design · plan
 ```
 
-A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. `/verify`
-checks it against its success criteria, and `/retro` closes it.
+A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. Check it against its success criteria before closing it with `/retro`.
 
 ## Product-Surface Integration
 
 When the request is for a new or materially changed client surface, `product-craft` comes
 first: it settles the references, the direction, the object × action matrix and the journeys
-in `design-contract.md`. PR/diff feedback stays with `code-review` and completed-feature
-confirmation with `verify`.
+in `design-contract.md`.
 
 This skill then plans the technical change whenever its own trigger applies — including every
 expected three-or-more-file change:
@@ -117,7 +115,7 @@ mechanical work last. Use these sections in this order:
   create, modify and test with what each is for. Show a before/after sketch of every non-trivial
   change; an edit described in prose cannot be reviewed.
 - **Decisions**
-- **Verifiable Success Criteria**: conditions of the goal, which `/verify` runs or observes later.
+- **Verifiable Success Criteria**: conditions of the goal, to check after implementation.
 
   | Condition | Proof command or observable | PASS condition |
   | --- | --- | --- |
@@ -192,9 +190,8 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 
 ### 6. Have it reviewed
 
-When the plan is high-risk, multi-file, architectural or costly to undo, run the `plan-review` skill
-on it (`run <plan>`) without asking, and follow it to its end. A change to one file that is costly
-to undo counts. For any other plan, or when 대협 does not want a review, have it record the `SKIP`.
+Check high-risk or multi-file plans against the constraints and success criteria. Record findings
+in the Plan Review Loop. Record `SKIP` when review is unnecessary or declined.
 
 ### 7. Ask once
 
@@ -209,7 +206,7 @@ Present in one message:
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
 | `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
-| A change | Edit the plan and ask again. When the change alters the approach, review it again first; the three rounds of `plan-review` start over. |
+| A change | Edit the plan and ask again. When the change alters the approach, review it again first. |
 
-While implementing, find out why whenever the output differs from the plan's. At the end, point to
-`/verify`, then `/retro`.
+While implementing, find out why whenever the output differs from the plan's. Check the
+success criteria before closing with `/retro`.

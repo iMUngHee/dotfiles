@@ -82,7 +82,7 @@ The last three cases reproduce observed failure patterns with new names and data
 
 ## History
 
-On 2026-12-30, the earlier four-case experiment on Claude Opus 5.6 passed 3/3 each for duration, frame, queue and wake. It loaded an existing rule set without the proposed additions. Its prompts, environment and grading differ from the fresh baseline here. The separate [code quality wording evaluation](../skills/config-audit/references/code-quality-eval.md) has its own scoring and adoption threshold.
+On 2026-12-30, the earlier four-case experiment on Claude Opus 5.6 passed 3/3 each for duration, frame, queue and wake. It loaded an existing rule set without the proposed additions. Its prompts, environment and grading differ from the fresh baseline here. The [code quality comparison](code-quality.md) uses separate tasks and scoring.
 
 On 2026-12-30, the no-rule baseline produced the following passes per scored attempt.
 

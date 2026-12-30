@@ -340,7 +340,6 @@ test("no retired token-saving integration survives in the deployed contract", as
   for (const rel of [
     "claude/settings.json",
     "codex/config.toml.template",
-    "ai/skills/config-audit/SKILL.md",
     "claude/CLAUDE.md",
   ]) {
     const text = await readFile(join(repo, rel), "utf8");
