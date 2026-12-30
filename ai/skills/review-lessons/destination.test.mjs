@@ -56,7 +56,9 @@ describe("the lessons file is written only where Git ignores it", () => {
 
   test("a Git error is refused", () => {
     ignore();
-    writeFileSync(join(repo, ".git", "config"), "[core\n");
-    assert.notEqual(allowed(repo).status, 0);
+    writeFileSync(join(repo, ".git", "index"), "not an index");
+    const run = allowed(repo);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /^not saved: /m);
   });
 });

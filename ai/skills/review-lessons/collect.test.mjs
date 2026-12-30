@@ -100,6 +100,18 @@ describe("a collection is complete or it fails", { skip: process.platform === "w
     assert.deepEqual(run.calls.filter((args) => args.includes("graphql")), []);
   });
 
+  test("it asks the repository's own host for the user's own latest PRs", () => {
+    const run = collect({ numbers: [12], nodes: 60 });
+    const list = run.calls.find((args) => args[0] === "pr");
+    for (const [flag, value] of [["--repo", "git.example.com/acme/shop"], ["--author", "@me"], ["--state", "all"], ["--limit", "40"]]) {
+      assert.equal(list[list.indexOf(flag) + 1], value, flag);
+    }
+    const queries = run.calls.filter((args) => args[0] === "api");
+    assert.ok(queries.length > 1, "the fixture needs a second page");
+    for (const args of queries) assert.equal(args[args.indexOf("--hostname") + 1], "git.example.com");
+    assert.equal(JSON.parse(run.text).pullRequests[0].reviewThreads[0].isResolved, true);
+  });
+
   test("the eleventh reply of a thread is collected", () => {
     const run = collect({ numbers: [12], nodes: 11 });
     assert.equal(run.status, 0, run.stderr);
