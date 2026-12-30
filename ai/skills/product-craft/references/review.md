@@ -50,14 +50,13 @@ toolbar, list row, dialog and form. In each, check:
 
 ## 2. Measure — do not trust the eye for geometry
 
-- **Local web**. Run the command in *Scope before depth* at each supported extreme
-  (`--width 390`, default 1280). It uses installed Chromium and the browser skill's driver
-  in a temporary profile. Use trusted local test URLs only. Screen numbers follow URL order.
-  It reports alignment, wrap, clipping, overflow and small targets, then groups containers
-  by role or tag and child kinds. The table shows groups with differing insets or gaps in
-  CSS pixels. Insets include borders and unused space. Gaps span the group along one axis.
-  Add `--peers '.card, article'` to list every match across different markup, even if equal.
-  Check loaded states in person. A late render, redirect or missing match needs another look.
+- **Local web**. Run *Scope before depth* at supported extremes (`--width 390`, default 1280).
+  The browser skill's driver uses fresh Chromium contexts. Screen numbers follow URL order.
+  Check each loaded state. After 8s without stable content a screen counts as unmeasured.
+  For custom loaders or persistent progress bars use `--ready` with a loaded-state selector.
+  The summary prioritizes clipped text and differing gaps. Use `--all` for every row or
+  `--peers '.card, article'` to group unlike markup. Insets include borders and unused space.
+  Gaps span the group along one axis. Mask private labels before sharing.
 - **Interactive states and web shells**. Evaluate `measure-dom.js` in the settled page.
   Compare `measureDOM({peers: '.card, article'}).boxes` across states. Inspect frames,
   shadow roots and canvas separately.

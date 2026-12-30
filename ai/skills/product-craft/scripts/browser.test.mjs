@@ -58,3 +58,53 @@ test('one sweep finds inner differences with identical outer spacing and reports
     return true;
   });
 });
+
+test('waits through loading and layout changes, and never counts a stalled route', async t => {
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    const stuck = req.url === '/stuck';
+    res.end(`<!doctype html>
+      <style>.row {display:flex;gap:4px}button {height:32px}</style>
+      <nav>Menu</nav><main><div role="progressbar"><div style="width:25%">25%</div></div></main>
+      <script>
+        if (!${stuck}) setTimeout(() => {
+          document.querySelector('main').innerHTML =
+            '<div class="row"><button>Open</button><button>Edit</button></div>' +
+            '<svg><path d="M0 0h10v10z"/></svg>';
+          setTimeout(() => document.querySelector('.row').style.gap = '16px', 200);
+        }, 1300);
+      </script>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  await assert.rejects(measure('--all', origin, origin + '/stuck'), error => {
+    assert.match(error.stderr, /2 unmeasured: .*ready/);
+    assert.match(error.stdout, /1\/2 screens measured/);
+    assert.match(error.stdout, /\.row.*Open.*\s16\s+-/);
+    assert.doesNotMatch(error.stdout, /progressbar|25%|nth-of-type|path/);
+    return true;
+  });
+});
+
+test('summarizes repeated controls and prioritizes clipped text over cosmetic differences', async t => {
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<!doctype html><style>
+      body {overflow-x:auto} main {width:110vw}
+      button {height:16px} .tick {position:absolute;left:-9px;top:100px}
+      .card {display:grid;gap:8px;padding:6px} .card:last-child {gap:2px}
+    </style><main><div class="tick">January</div>
+    <progress value=".6"></progress>
+    ${Array.from({length:30}, (_,i) => `<section class="card">
+    <button><svg width="12" height="12"><rect width="8" height="8"/></svg>Item ${i}</button>
+    <div>Details</div></section>`).join('')}</main>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { stdout } = await measure('--ready', '.card', 'http://127.0.0.1:' + server.address().port);
+  assert.match(stdout, /viewport.*\.tick.*January.*9/);
+  assert.match(stdout, /\.card.*Item 29/);
+  assert.doesNotMatch(stdout, /progress|rect|nth-of-type/);
+  assert.ok(stdout.split('\n').length <= 24, stdout);
+});

@@ -6,7 +6,7 @@ import { vendor } from '../../browser/scripts/devtools.js';
 import { executableFor } from '../../browser/scripts/selection.js';
 import { liveTarget } from './board-live.mjs';
 
-const usage = 'node measure.mjs [--width 1280] [--peers ".card, article"] http://localhost:3000/ ...';
+const usage = 'node measure.mjs [--width 1280] [--ready ".loaded"] [--all] [--peers ".card, article"] http://localhost:3000/ ...';
 const source = readFileSync(new URL('./measure-dom.js', import.meta.url), 'utf8');
 class Unmeasured extends Error {}
 
@@ -23,7 +23,34 @@ async function openBrowser() {
   });
 }
 
-async function inspect(page, url, width, peers) {
+// A quiet network can still leave a spinner on screen while the app computes.
+async function settled({ ready, peers }) {
+  const visible = node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    && node.getClientRects().length;
+  const shown = selector => [...document.querySelectorAll(selector)].some(visible);
+  const loading = '[aria-busy="true"], progress, [role="progressbar"], .loading, .loader, .progress, .progress-bar, .spinner, .skeleton';
+  const start = performance.now();
+  let last, since;
+  while (performance.now() - start < 8000) {
+    const main = [...document.querySelectorAll('main, [role="main"]')].find(visible) || document.body;
+    const content = ready ? shown(ready) : !shown(loading) && main &&
+      (main.innerText.trim() || [...main.querySelectorAll('button, input, img, canvas, iframe')].some(visible));
+    if (content && (!peers || shown(peers)) && document.fonts.status === 'loaded') {
+      const layout = [...document.body.querySelectorAll('*')]
+        .filter(node => node instanceof HTMLElement && visible(node))
+        .map(node => [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight]).join('|');
+      if (layout !== last) since = performance.now();
+      else if (performance.now() - since >= 400) return true;
+      last = layout;
+    } else {
+      last = undefined;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+async function inspect(page, url, { width, ready, peers }) {
   await page.setViewport({ width, height: 800 });
   // A sign-in redirect could measure the same screen in place of every requested route.
   await page.setRequestInterception(true);
@@ -39,9 +66,9 @@ async function inspect(page, url, width, peers) {
   const response = await page.goto(url, { waitUntil: 'load', timeout: 15000 }).catch(() => null);
   if (redirected) throw new Unmeasured('redirect');
   if (!response?.ok()) throw new Unmeasured(response ? 'HTTP ' + response.status() : 'navigation failed');
-  await page.waitForNetworkIdle({ idleTime: 200, timeout: 5000 });
-  if (peers) await page.waitForSelector(peers, { visible: true, timeout: 3000 });
-  await page.evaluate(async () => { await document.fonts.ready; });
+  if (!await page.evaluate(settled, { ready, peers })) {
+    throw new Unmeasured('content not ready or unstable after 8s. Check --ready and --peers.');
+  }
   const report = await page.evaluate(source);
   if (peers) report.boxes = await page.evaluate(peers => window.measureDOM({ peers }).boxes, peers);
   if (redirected || page.url() !== url) throw new Unmeasured('redirect');
@@ -49,39 +76,57 @@ async function inspect(page, url, width, peers) {
   return report;
 }
 
-function print(reports, peers, total) {
-  const groups = new Map();
+function print(reports, { peers, all }, total) {
+  const groups = new Map(), alerts = [];
   for (const [screen, { findings, boxes }] of reports) {
-    console.log(`Screen ${screen}: ${boxes.length} boxes, ${findings.length} DOM alerts`);
-    for (const item of findings) console.log(screen, JSON.stringify(item));
+    for (const item of findings) alerts.push({ screen, ...item });
     for (const { group, element, inset, x, y } of boxes) {
       if (!groups.has(group)) groups.set(group, new Map());
       const variants = groups.get(group);
-      const values = [inset.join(' '), x.join(',') || '-', y.join(',') || '-'].join('\t');
-      if (!variants.has(values)) variants.set(values, []);
-      variants.get(values).push([screen, element]);
+      const gaps = [x.join(',') || '-', y.join(',') || '-'].join('\t');
+      const values = inset.join(' ') + '\t' + gaps;
+      if (!variants.has(values)) variants.set(values, { gaps, rows: [] });
+      variants.get(values).rows.push([screen, element]);
     }
   }
-  const differences = [...groups.values()].filter(variants => variants.size > 1).length;
-  console.log(`Spacing: ${reports.size}/${total} screens measured, differing groups to review = ${differences}`);
-  if (!peers && !differences) return;
-  console.log('Screen\tElement\tInset T R B L (CSS px)\tX gaps\tY gaps');
-  for (const [group, variants] of groups) {
-    if (!peers && variants.size === 1) continue;
+  const differing = [...groups].filter(([, variants]) => variants.size > 1);
+  console.log(`Spacing: ${reports.size}/${total} screens measured, differing groups to review = ${differing.length}`);
+  const priority = ['viewport', 'clipped-text', 'alignment', 'wrap', 'target-size', 'overflow'];
+  alerts.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
+  for (const { screen, kind, element, ...details } of all ? alerts : alerts.slice(0, 5)) {
+    console.log(screen, kind, stripVTControlCharacters(element), JSON.stringify(details));
+  }
+  // A changed gap is less sensitive to text length and unused room than a changed inset.
+  const variedGaps = variants => new Set([...variants.values()].map(v => v.gaps)).size > 1;
+  const compact = !peers && !all;
+  const entries = compact ? differing.sort((a, b) => variedGaps(b[1]) - variedGaps(a[1])).slice(0, 4) : [...groups];
+  if (entries.length) console.log('Screen\tElement\tInset T R B L (CSS px)\tX gaps\tY gaps');
+  let printed = 0;
+  for (const [group, variants] of entries) {
     console.log(stripVTControlCharacters(group), `(${variants.size} variants)`);
-    for (const [values, matches] of variants) {
-      for (const [screen, element] of matches) console.log([screen, stripVTControlCharacters(element), values].join('\t'));
+    const byCount = [...variants].sort((a, b) => b[1].rows.length - a[1].rows.length);
+    const choices = compact && byCount.length > 1 ? [byCount[0], byCount.at(-1)] : byCount;
+    for (const [values, { rows }] of choices) {
+      for (const [screen, element] of compact ? rows.slice(0, 1) : rows) {
+        const count = compact && rows.length > 1 ? ' ×' + rows.length : '';
+        console.log([screen, stripVTControlCharacters(element), values + count].join('\t'));
+        printed++;
+      }
     }
+  }
+  if (!all && (alerts.length > 5 || compact)) {
+    console.log(`Summary: ${alerts.length} DOM alerts, ${printed} spacing rows shown. Use --all for every row.`);
   }
 }
 
 async function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+    ready: { type: 'string' }, all: { type: 'boolean' },
     width: { type: 'string', default: '1280' }, peers: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) return console.log(usage);
   const width = Number(values.width);
-  if (!Number.isInteger(width) || width < 1 || width > 16384 || !positionals.length || values.peers === '') throw new Error(usage);
+  if (!Number.isInteger(width) || width < 1 || width > 16384 || !positionals.length || values.peers === '' || values.ready === '') throw new Error(usage);
   const urls = positionals.map(input => {
     try {
       const url = liveTarget(input);
@@ -93,21 +138,22 @@ async function main() {
   const browser = await openBrowser();
   try {
     for (const [index, url] of urls.entries()) {
-      const page = await browser.newPage();
+      // Isolate service workers and storage across routes.
+      const context = await browser.createBrowserContext();
       try {
-        reports.set(index + 1, await inspect(page, url, width, values.peers));
+        reports.set(index + 1, await inspect(await context.newPage(), url, { ...values, width }));
       } catch (error) {
         const reason = error instanceof Unmeasured ? error.message : 'check the page and selector';
         console.error(`Screen ${index + 1} unmeasured: ${reason}`);
         process.exitCode = 1;
       } finally {
-        await page.close();
+        await context.close();
       }
     }
   } finally {
     await browser.close();
   }
-  print(reports, values.peers, urls.length);
+  print(reports, values, urls.length);
 }
 
 main().catch(error => {

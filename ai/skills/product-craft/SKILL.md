@@ -28,8 +28,9 @@ Use trusted local test URLs. For other media use the rectangles or tiles in
 node "$HOME/.config/ai/skills/product-craft/scripts/measure.mjs" http://localhost:3000/ http://localhost:3000/items
 ```
 
-Check each difference for intent. Apply the same check to states behind interactions and
-to matching instances too, since the same defect can occur everywhere. Record missed states.
+For late content add `--ready '.result'` with a selector unique to the loaded state.
+Check the summary against the running UI. Use `--all` for omitted rows. Check hidden states
+and equal values too, since the same defect can recur everywhere. Record missed states.
 For a UI audit use **Audit mode** below.
 
 ## Depth

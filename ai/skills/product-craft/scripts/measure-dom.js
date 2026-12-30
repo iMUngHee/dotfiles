@@ -1,6 +1,6 @@
 /* Evaluate in the inspected page; returns a report and installs measureDOM(options).
    Run after fonts and images settle. Units are CSS pixels, not screenshot pixels.
-   boxes lists visible child bounds. Pass peers as a CSS selector to group unlike markup.
+   Each box describes visible child bounds. Pass peers as a CSS selector to group unlike markup.
    data-measure-ignore excludes a subtree; data-measure-wrap="allow" permits a wrapped label.
    data-measure-row opts a container into centre-line checks; data-measure-single-line
    opts text into wrap checks. Intentional scroll containers are excluded from overflow.
@@ -9,20 +9,23 @@
   window.measureDOM = ({ root = document.body, alignmentTolerance = 2, minTargetSize = 24, peers } = {}) => {
     const findings = [], boxes = [];
     const visible = element => {
+      if (element.closest('progress, [role="progressbar"], .progress, .progress-bar, .spinner, .skeleton')) return false;
       const style = getComputedStyle(element);
       return !element.closest('[data-measure-ignore]') && style.visibility !== 'hidden'
         && style.display !== 'none' && element.getClientRects().length > 0;
     };
-    const elements = [root, ...root.querySelectorAll('*')].filter(visible);
-    const name = element => element.id ? `#${element.id}` : (() => {
-      const parts = [];
-      for (let node = element; node && node !== root.parentElement; node = node.parentElement) {
-        const siblings = node.parentElement ? [...node.parentElement.children].filter(item => item.tagName === node.tagName) : [node];
-        parts.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${siblings.indexOf(node) + 1})`);
-        if (node === root) break;
-      }
-      return parts.join(' > ');
-    })();
+    // Include the icon's outer box when measuring its parent, never the drawing primitives.
+    const elements = [root, ...root.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
+    const role = node => node.getAttribute('role') || node.localName;
+    const kind = node => node.classList.length ? role(node) + '.' + node.classList[0].slice(0, 32) : role(node);
+    const name = element => {
+      if (element.id) return '#' + element.id;
+      const hint = element.getAttribute('aria-label') || element.title ||
+        (element.matches('input,textarea,select,[contenteditable]') ? '' : element.innerText);
+      const text = hint?.trim().replace(/\s+/g, ' ').slice(0, 24);
+      if (/^(?:[a-z]+:|\/|~\/)/i.test(text)) return kind(element);
+      return kind(element) + (text ? ' “' + text + '”' : '');
+    };
     const lineRects = node => {
       if (!node.textContent.trim()) return [];
       const range = document.createRange();
@@ -49,11 +52,33 @@
       }
       return [round(children[0][start] - frame[start]), round(frame[end] - edge), [...gaps].sort((a, b) => a - b)];
     };
-    const role = node => node.getAttribute('role') || node.localName;
+    // Extra room on the right cannot reveal text cut off on the left.
+    const unreachable = (element, line) => {
+      let left = -line.left, right = line.right - innerWidth;
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (!['auto', 'scroll'].includes(style.overflowX)) continue;
+        const range = parent.scrollWidth - parent.clientWidth;
+        const offset = parent.scrollLeft + (style.direction === 'rtl' ? range : 0);
+        left -= offset;
+        right -= range - offset;
+      }
+      return { left: round(Math.max(0, left)), right: round(Math.max(0, right)) };
+    };
     for (const element of elements) {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
       const selector = name(element);
+      // Negative offsets can hide text without increasing scrollWidth.
+      if (!element.childElementCount && element.textContent.trim() && rect.right > 0 && rect.left < innerWidth
+          && (rect.left < -1 || rect.right > innerWidth + 1)) {
+        for (const line of textRects(element)) {
+          const { left, right } = unreachable(element, line);
+          if (left <= 1 && right <= 1) continue;
+          findings.push({ kind: 'viewport', element: selector, left, right });
+          break;
+        }
+      }
       if (element.matches('button,a[href],input:not([type="hidden"]),select,textarea,[role="button"],[role="tab"]')
         && !element.matches(':disabled')) {
         const labels = element.labels ? [...element.labels].filter(visible) : [];
@@ -76,7 +101,7 @@
           const [left, right, x] = axis(rect, bounds, 'left', 'right');
           const [top, bottom, y] = axis(rect, bounds, 'top', 'bottom');
           const kinds = [...new Set(children.map(item => role(item.child)))].sort();
-          const group = peers ? 'selected' : role(element) + ' > ' + (kinds.join('+') || 'text');
+          const group = peers ? 'selected' : kind(element) + ' > ' + (kinds.join('+') || 'text');
           boxes.push({ group, element: selector, inset: [top, right, bottom, left], x, y });
         }
       }
