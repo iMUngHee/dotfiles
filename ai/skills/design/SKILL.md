@@ -204,8 +204,9 @@ single-file plan or when 대협 declines review.
 
 ### 7. Ask once
 
-If 대협 explicitly authorized proceeding without another question, report the plan and review,
-then follow the approval row below. Otherwise present in one message:
+If the request that started this design says to go on without asking, report the plan and review,
+then follow the approval row below. A general permission to publish is not such a request.
+Otherwise present in one message:
 
 - the design and the plan, in the order of step 4, with the path of the saved plan
 - the outcome of the review: its rounds, what it changed, and every `high` finding that is still open

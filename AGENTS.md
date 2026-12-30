@@ -21,16 +21,17 @@ change the line in the same work.
 - **Delete over keep.** Unused, replaced or finished things go, backups and leftovers included; git
   brings them back. What 대협 chose and brought in stays until 대협 drops it, used or not.
 - **Redesign over patch** when the premise is old. The size of the change is no objection.
-- **The smallest mechanism over the complete one.** A line before a skill, a skill before a hook, a
-  hook before a program. Drop machinery that costs more upkeep than the mistake it prevents.
+- **The smallest mechanism over the complete one** in agent machinery: a line before a skill, a skill
+  before a hook, a hook before a program. Drop what costs more upkeep than the mistake it prevents.
+  What people see and use aims at the best of its kind instead.
 - **What others have proved over our own experiments.** Look outside first. Between candidates, ours
   included, compare once on the same task. Take advice only where it changes a result here.
 - **One form for every tool, language and system** over the best one for each.
 - **Do it yourself over handing 대협 steps:** clicks, downloads, sign-in pages, long pastes. Leave
   only what needs 대협's hands or password.
 - An example 대협 gives stands for its whole kind. Find and handle the rest too.
-- Finish what the work turns up in the same run. "Noted for later" is no end state; what 대협 put off
-  stays out until 대협 brings it back.
+- Finish what belongs to the work in the same run; "noted for later" is no end state for it. Unrelated
+  finds go to the backlog. What 대협 put off stays out until 대협 brings it back.
 - Tools taken from outside follow their latest release, checked at every pull.
 - After a defect, say which check should have caught it, and add that one.
 - What belongs to one machine stays untracked, in the `private` files.

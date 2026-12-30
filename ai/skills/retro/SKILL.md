@@ -76,15 +76,16 @@ A request to finish covers recording the outcome and closing a verified, landed 
 permission for commits, merges and publication within its scope. Respect holds and required checks.
 Never infer permission to abandon a plan.
 
-If 대협 asked to choose, show the requested list before applying it. Otherwise ask once only about
-unresolved choices, such as which optional follow-ups to keep. Give each option a number, its
-destination and its effect. Honor the selection without asking again about the rest of the work.
+If 대협 asked to choose, show the requested list before applying it. Otherwise put follow-ups in the
+backlog and durable decisions in the task memory without asking, and ask once only about a choice
+that changes what 대협 gets. Give each option a number, its destination and its effect. Honor the
+selection without asking again about the rest of the work.
 
 ### 4. Apply
 
 Apply the authorized items. Keep any unresolved choice out of the close transaction.
 
-**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. For selected follow-ups, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
+**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. For follow-ups, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
 
 CLI setup (`<id>` = the plan's frontmatter `id`). Shell variables do not outlive one Bash call, so set `pm` in every command that uses it:
 ```bash
@@ -123,7 +124,7 @@ pm="$HOME/.config/ai/skills/pm-roadmap/pm"
   "$pm" close <KEY> <id> --status done --reason "<what was done>"
   ```
 
-**Harvest durable decisions → task memory**: for each selected decision or gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
+**Harvest durable decisions → task memory**: for each decision or gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
 ```bash
 "$pm" memory <KEY> add "<note title>" --note "<one-line decision>" --date <YYYY-MM-DD>
 ```

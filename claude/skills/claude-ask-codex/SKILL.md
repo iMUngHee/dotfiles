@@ -1,6 +1,6 @@
 ---
 name: ask-codex
-description: "Delegate a free-form instruction to Codex CLI in read-only headless mode and surface its answer when the user explicitly wants a second opinion from Codex. Skip when Claude should answer directly, when the question depends on unseen session state, for trivial lookups, and while another skill is mid-flight."
+description: "Delegate a free-form instruction to Codex CLI in read-only headless mode and surface its answer when the user explicitly wants a second opinion from Codex. Skip when Claude should answer directly, when the question depends on session state that cannot be shared, for trivial lookups, and while another skill is mid-flight."
 argument-hint: "<free-form instruction for Codex>"
 allowed-tools: ["Bash(timeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)", "Bash(gtimeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)"]
 disable-model-invocation: false
