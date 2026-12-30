@@ -33,7 +33,7 @@ const COMMAND = {
   presentation: { isFullscreen: true, columns: 160 },
 }
 
-type Message = { id: number; to: string; from: string; fromSession: string; body: string; human?: boolean }
+type Message = { id: number; to: string; from: string; fromSession: string; body: string; human?: boolean; at?: string }
 
 const POLL = 5_000
 /** How often pager-view looks at the session id, well inside POLL. */
@@ -47,6 +47,8 @@ function exited(exitCode: number, stdout: string, stderr = '') {
 // Fixture mail is stamped 05:<id % 60> on 2026-10-07; the clock starts at 06:00.
 const NOW = Date.parse('2026-10-07T06:00:00.000Z')
 const isoOf = (id: number) => `2026-10-07T05:${String(id % 60).padStart(2, '0')}:00.000Z`
+/** A time that keeps rising past id 60, for a store longer than an hour of fixture mail. */
+const lateOf = (id: number) => new Date(Date.parse('2026-10-07T03:00:00.000Z') + id * 1_000).toISOString()
 
 function world(on: On, store: Record<string, unknown> = {}, env: Record<string, string> = { HOME: '/Users/u' }) {
   const clock = mock.clock(on, { now: NOW })
@@ -124,7 +126,7 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
         JSON.stringify({
           v: 1,
           id: m.id,
-          created_at: isoOf(m.id),
+          created_at: m.at ?? isoOf(m.id),
           alias: m.to,
           sender_session: m.fromSession,
           sender_label: m.from,
@@ -515,6 +517,23 @@ describe('chats', () => {
     expect(await chips(ui, ' 1 ')).toHaveLength(1)
   })
 
+  test('a quiet chat keeps its row and its unread however much mail other chats bring', async ($, on) => {
+    const w = world(on, { 'baseline:sid-a': 0 })
+    const late = (id: number, from: string): Message => ({ ...MAIL(id), from, at: lateOf(id) })
+    w.messages = [late(1, 'oldpeer'), ...Array.from({ length: 199 }, (_, i) => late(2 + i, 'buni'))]
+    await started($, w)
+    const ui = await opened($, w)
+    const seen = async () => {
+      const text = textOf(await ui.drawn())
+      return [text.includes('oldpeer: mail 1'), /\d+ unread/.exec(text)?.[0]]
+    }
+    expect(await seen()).toEqual([true, '200 unread'])
+
+    w.messages.push(late(201, 'buni'))
+    await w.clock.advance(POLL)
+    expect(await seen()).toEqual([true, '201 unread'])
+  })
+
   test('j, k and o move the cursor and open its room; b returns; a new session returns to the chats', async ($, on) => {
     const w = world(on)
     w.who = `${w.who}kiwi  codex   /k         live  1m ago\n`
@@ -767,6 +786,28 @@ describe('room', () => {
     expect(text).toMatch(/─ new ─/)
     expect(text.indexOf(' new ')).toBeLessThan(text.indexOf('u43 '))
     expect(text.indexOf(' new ')).toBeGreaterThan(text.indexOf('earlier messages not shown'))
+  })
+
+  test('a long room counts every earlier message, and mail unread under many replies is new once, then read', async ($, on) => {
+    const w = world(on, { 'baseline:sid-a': 0 })
+    const reply = (id: number): Message => ({ id, to: 'buni', from: 'wogi', fromSession: 'sid-a', body: `reply ${id}`, at: lateOf(id) })
+    w.messages = [{ ...MAIL(1), at: lateOf(1) }, ...Array.from({ length: 230 }, (_, i) => reply(2 + i))]
+    await started($, w)
+    const ui = await opened($, w)
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+
+    await ui.press({ key: 'chat-buni' })
+    let text = textOf(await ui.drawn())
+    expect(text).toContain('171 earlier messages not shown')
+    expect(text.indexOf(' new ')).toBeGreaterThan(text.indexOf('earlier messages not shown'))
+    expect(text.indexOf(' new ')).toBeLessThan(text.indexOf('reply 172'))
+
+    w.panes = []
+    await w.clock.advance(POLL)
+    await ui.press({ key: 'back' })
+    text = textOf(await ui.drawn())
+    expect(text).toContain('you: reply 231')
+    expect(text).not.toContain('unread')
   })
 
   test('mail landing while the room is open stays whole after newer mail follows it', async ($, on) => {

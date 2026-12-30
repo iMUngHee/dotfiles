@@ -62,10 +62,11 @@
 | /pager | no name | `This session has no pager name yet.` | — |
 | /pager chats | no conversation at all | bold `No conversations yet.`, then dim `Messages <name> sends or receives show up here.` (the header keeps the live count) | a message appears on the next refresh |
 | /pager chats | a peer without messages | not listed | its first message lists it |
+| /pager chats | another conversation is far busier | every conversation keeps its row, last message and unread count; none is pushed out | — |
 | /pager chats | unread in a room | an unread chip with the count on its row; the total in the header | opening the room clears it |
 | /pager | open behind another tab, or not yet placed | nothing is read: the band badge and the room's unread count keep growing | the first refresh once the pane is on screen |
 | /pager room | no messages with the peer | `No messages with <peer> yet.` | — |
-| /pager room | more than 60 messages, or more unfolded text than a drawing holds | the newest 60 that fit 80,000 characters of bodies, `<N> earlier messages not shown` above them; the newest message and the bottom bar always stay | fold (`e`) to bring the older back; `pager export` |
+| /pager room | more than 60 messages, or more unfolded text than a drawing holds | the newest 60 that fit 80,000 characters of bodies, `<N> earlier messages not shown` above them, counted over the whole conversation; the newest message and the bottom bar always stay | fold (`e`) to bring the older back; `pager export` |
 | /pager room | unread at open | a `new` divider before the first unread message; the window opens with it at the top; those messages and any arriving while the room is open are whole | leaving the room clears the divider |
 | /pager room | an older message over 8 lines | the first 8 lines cut at a word boundary with `…`, then `▾ <N> more lines` (the newest and the unread at open are never folded by default) | press it: unfolds; `▴ fold` folds again; `e` unfolds or folds them all |
 | /pager room | body over 6,000 characters | the first 6,000 (unfolded), then `… N more characters · full text: pager export (#id)` | run `pager export` |
@@ -131,7 +132,7 @@
 ## Performance & Formatting
 
 - Times: a sender line `HH:MM` local, a day separator `MM-DD`; ages `now`, `<n>m`, `<n>h`, `<n>d` from the refresh's `now`.
-- A room draws its newest 60 messages; folded messages draw at most 8 lines; a body is capped at 6,000 characters; the graph at 120 nodes (`+N more`); backlog titles at 200 characters (the engine refuses a drawing over 100,000 characters of text).
+- Rows, unread counts and `earlier messages` are counted over the whole conversation; only bodies are limited. A room keeps and draws its newest 60 messages; folded messages draw at most 8 lines; a body is capped at 6,000 characters; the graph at 120 nodes (`+N more`); backlog titles at 200 characters (the engine refuses a drawing over 100,000 characters of text).
 
 ## Do / Don't
 

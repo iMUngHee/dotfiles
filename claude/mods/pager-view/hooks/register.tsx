@@ -7,7 +7,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine, On, RenderElement, RenderInput } from 'claude-code'
 
-import type { Entry, Opened, PagerState } from '../types'
+import type { Entry, Opened, PagerState, Tally } from '../types'
 import {
   agoOf,
   cellsOf,
@@ -18,10 +18,10 @@ import {
   foldOf,
   inboundOf,
   isMissing,
+  keptOf,
   liveOf,
   nameOf,
   newCountOf,
-  newestInOf,
   newestOf,
   peersOf,
   revealOf,
@@ -30,7 +30,7 @@ import {
   rowOf,
   runStartsOf,
   seenOf,
-  unreadOf,
+  talliesOf,
 } from './pager'
 import type { Exported, Failure, Room, Run } from './pager'
 
@@ -39,8 +39,7 @@ const POLL_MS = 5_000
 const REFRESH_DEBOUNCE_MS = 300
 // How often the session id is compared, well inside POLL_MS; see watchSession.
 const SESSION_WATCH_MS = 1_000
-const SHOWN_ENTRIES = 200
-/** The newest messages a room draws: the engine refuses a drawing over 100,000 characters. */
+/** The newest messages a room keeps and draws: the engine refuses a drawing over 100,000 characters. */
 const ROOM_MESSAGES = 60
 /**
  * The body text a room's messages may draw together, leaving the rest of the
@@ -70,7 +69,7 @@ const EMPTY: PagerState = {
   lastAgo: null,
   now: 0,
   error: null,
-  unread: {},
+  tallies: {},
 }
 
 const pager = atom({ plugin: 'pager-view', key: 'pager' } as const, EMPTY)
@@ -240,22 +239,22 @@ async function refreshOnce($: Engine): Promise<void> {
   if (await isStale()) return
 
   const { prior, next: baseline } = await baselineAt($, sessionId, newestOf(inbound), isSeen)
-  const entries = conversationOf(rows, inbound, sessionId).slice(-SHOWN_ENTRIES)
+  const conversation = conversationOf(rows, inbound, sessionId)
   const before = await storedSeen($, sessionId)
-  const seen = seenOf(before, entries, prior, shownRoom)
+  const seen = seenOf(before, conversation, prior, shownRoom)
   if (JSON.stringify(seen) !== JSON.stringify(before)) await $.store.set(seenKey(sessionId), seen)
-  const last = entries.at(-1)
+  const last = conversation.at(-1)
   await settle(() => ({
     sessionId,
     name,
-    entries,
+    entries: keptOf(conversation, ROOM_MESSAGES),
     peers: rosterOf(who, home),
     newCount: newCountOf(inbound, baseline),
     live: liveOf(who, name),
     lastAgo: last ? agoOf(last.at, now) : null,
     now,
     error: null,
-    unread: unreadOf(entries, seen),
+    tallies: talliesOf(conversation, seen),
   }))
 }
 
@@ -311,24 +310,19 @@ async function openRoom($: Engine, name: string): Promise<void> {
   const state = await read($, pager)
   const sessionId = await $.session.id()
   const isCurrent = state.sessionId === sessionId
-  const seen = isCurrent ? await storedSeen($, sessionId) : {}
-  const mark = seen[name]
-  const mine = isCurrent ? state.entries.filter(entry => entry.peer === name) : []
-  // Unread is what `unreadOf` counts: inbound past the room's mark. No mark, nothing unread.
-  const firstNew =
-    mark === undefined ? undefined : mine.find(entry => entry.direction === 'in' && entry.id > mark)?.id
-  const at: Opened = { room: name, firstNew: firstNew ?? null, newest: mine.at(-1)?.id ?? 0 }
+  const tally = isCurrent ? state.tallies[name] : undefined
+  const newest = isCurrent ? state.entries.findLast(entry => entry.peer === name)?.id : undefined
+  const at: Opened = { room: name, firstNew: tally?.firstUnread ?? null, newest: newest ?? 0 }
   await update($, opened, () => at)
   await update($, folds, () => ({}))
   await update($, room, () => name)
   await update($, cursor, () => name)
-  if (isCurrent) {
-    const newest = newestInOf(state.entries, name)
-    if (newest > (mark ?? 0)) await $.store.set(seenKey(sessionId), { ...seen, [name]: newest })
-    if ((state.unread[name] ?? 0) > 0) {
-      const rest = (unread: Record<string, number>) =>
-        Object.fromEntries(Object.entries(unread).filter(([peer]) => peer !== name))
-      await update($, pager, prev => ({ ...prev, unread: rest(prev.unread) }))
+  if (tally !== undefined) {
+    const seen = await storedSeen($, sessionId)
+    if (tally.newestIn > (seen[name] ?? 0)) await $.store.set(seenKey(sessionId), { ...seen, [name]: tally.newestIn })
+    if (tally.unread > 0) {
+      const cleared: Tally = { ...tally, unread: 0, firstUnread: null }
+      await update($, pager, prev => ({ ...prev, tallies: { ...prev.tallies, [name]: cleared } }))
     }
   }
   if (at.firstNew === null) return scrollTo($, 'end')
@@ -556,7 +550,7 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
   const { Box, Text, Button } = $.ui.resolve(e)
   const { state } = view
   const rooms = roomsOf(state.entries, state.peers, self)
-  const total = Object.values(state.unread).reduce((sum, count) => sum + count, 0)
+  const total = Object.values(state.tallies).reduce((sum, tally) => sum + tally.unread, 0)
   const header = (
     <Text wrap="truncate-end">
       <Text backgroundColor="claude" color="inverseText" bold>{` ${self} `}</Text>
@@ -618,7 +612,7 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
 function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room, isCursor: boolean): RenderElement {
   const { Box, Text, Button } = $.ui.resolve(e)
   const isLive = one.peer?.host === 'live'
-  const unread = state.unread[one.name] ?? 0
+  const unread = state.tallies[one.name]?.unread ?? 0
   const age = agoOf(one.last.at, state.now)
   const bar = (
     <Box width={2} flexShrink={0}>
@@ -721,8 +715,7 @@ function roomBody($: Engine, e: RenderInput<'Pane'>, view: View, name: string, w
   const { state } = view
   const peer = state.peers.find(one => one.name === name) ?? null
   const isLive = peer?.host === 'live'
-  const all = state.entries.filter(entry => entry.peer === name)
-  const recent = all.slice(-ROOM_MESSAGES)
+  const recent = state.entries.filter(entry => entry.peer === name)
   const isTerminal = e.surface === 'terminal'
   const was = view.opened?.room === name ? view.opened : null
   // Whole by default: from the first unread at open (or the newest then) on.
@@ -845,10 +838,11 @@ function roomBody($: Engine, e: RenderInput<'Pane'>, view: View, name: string, w
   }
 
   const items: RenderElement[] = []
-  if (all.length > shown.length) {
+  const earlier = (state.tallies[name]?.total ?? 0) - shown.length
+  if (earlier > 0) {
     items.push(
       <Box key="earlier" justifyContent="center" marginTop={1}>
-        <Text dimColor>{`${all.length - shown.length} earlier messages not shown`}</Text>
+        <Text dimColor>{`${earlier} earlier messages not shown`}</Text>
       </Box>,
     )
   }

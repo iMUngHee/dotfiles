@@ -11,10 +11,10 @@ import {
   foldOf,
   inboundOf,
   isMissing,
+  keptOf,
   liveOf,
   nameOf,
   newCountOf,
-  newestInOf,
   newestOf,
   peersOf,
   revealOf,
@@ -23,7 +23,7 @@ import {
   rowOf,
   runStartsOf,
   seenOf,
-  unreadOf,
+  talliesOf,
 } from './pager'
 import type { Entry, Peer } from './pager'
 
@@ -232,15 +232,24 @@ describe('chats', () => {
 
     const first = seenOf({}, entries, 10, null)
     expect(first).toEqual({ buni: 10, lopu: 10 })
-    expect(unreadOf(entries, first)).toEqual({ buni: 1, lopu: 1 })
+    expect(talliesOf(entries, first)).toEqual({
+      buni: { total: 3, newestIn: 12, unread: 1, firstUnread: 12 },
+      lopu: { total: 1, newestIn: 13, unread: 1, firstUnread: 13 },
+    })
 
     const opened = seenOf(first, entries, 13, 'buni')
     expect(opened).toEqual({ buni: 12, lopu: 10 })
-    expect(unreadOf(entries, opened)).toEqual({ lopu: 1 })
-    expect(newestInOf(entries, 'buni')).toBe(12)
-    expect(newestInOf(entries, 'nobody')).toBe(0)
+    expect(talliesOf(entries, opened).buni).toEqual({ total: 3, newestIn: 12, unread: 0, firstUnread: null })
+    // A peer this session only wrote to has nothing unread.
+    expect(talliesOf([entry(14, 'out', 'kiwi')], opened).kiwi).toEqual({ total: 1, newestIn: 0, unread: 0, firstUnread: null })
     // A stored mark is kept, and sent messages never count.
     expect(seenOf({ buni: 12 }, entries, 0, null)).toEqual({ buni: 12, lopu: 0 })
+  })
+
+  test('every room keeps its own newest messages, in the order they came', () => {
+    const entries = [entry(1, 'in', 'lopu'), entry(2, 'in', 'buni'), entry(3, 'out', 'buni'), entry(4, 'in', 'buni')]
+    expect(keptOf(entries, 2).map(one => one.id)).toEqual([1, 3, 4])
+    expect(entries.map(one => one.id)).toEqual([1, 2, 3, 4])
   })
 
   test('cells count a Hangul syllable or jamo as two and a Latin letter as one', () => {

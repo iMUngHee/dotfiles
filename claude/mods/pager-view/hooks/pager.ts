@@ -1,7 +1,7 @@
 // Pure readers for pager-view: what the pager CLI prints, turned into this
 // session's name, its conversation and its peers. register.tsx does the I/O.
 
-import type { Entry, Peer } from '../types'
+import type { Entry, Peer, Tally } from '../types'
 
 export type { Entry, Peer }
 
@@ -231,13 +231,6 @@ export function runStartsOf(entries: readonly Entry[], firstNew: number | null):
   return starts
 }
 
-/** The highest id of what `peer` sent this session; 0 when nothing. */
-export function newestInOf(entries: readonly Entry[], peer: string): number {
-  let max = 0
-  for (const entry of entries) if (entry.direction === 'in' && entry.peer === peer && entry.id > max) max = entry.id
-  return max
-}
-
 /**
  * The per-room seen map after a refresh: the last inbound id counted as read,
  * per peer. A room met for the first time starts at `prior`, the session's
@@ -252,24 +245,39 @@ export function seenOf(
 ): Record<string, number> {
   const seen: Record<string, number> = { ...stored }
   for (const entry of entries) {
-    if (entry.direction === 'in' && seen[entry.peer] === undefined) seen[entry.peer] = prior
-  }
-  if (open !== null) {
-    const newest = newestInOf(entries, open)
-    if (newest > (seen[open] ?? 0)) seen[open] = newest
+    if (entry.direction !== 'in') continue
+    const mark = seen[entry.peer] ?? prior
+    seen[entry.peer] = entry.peer === open ? Math.max(mark, entry.id) : mark
   }
   return seen
 }
 
-/** Unread per room: what each peer sent past its seen id. Rooms with none are left out. */
-export function unreadOf(entries: readonly Entry[], seen: Readonly<Record<string, number>>): Record<string, number> {
-  const unread: Record<string, number> = {}
+/** Each room's figures over the whole conversation; a peer absent from `seen` has nothing unread. */
+export function talliesOf(entries: readonly Entry[], seen: Readonly<Record<string, number>>): Record<string, Tally> {
+  const tallies: Record<string, Tally> = {}
   for (const entry of entries) {
+    const tally = (tallies[entry.peer] ??= { total: 0, newestIn: 0, unread: 0, firstUnread: null })
+    tally.total += 1
     if (entry.direction !== 'in') continue
-    const mark = seen[entry.peer]
-    if (mark !== undefined && entry.id > mark) unread[entry.peer] = (unread[entry.peer] ?? 0) + 1
+    tally.newestIn = Math.max(tally.newestIn, entry.id)
+    if (entry.id <= (seen[entry.peer] ?? Number.POSITIVE_INFINITY)) continue
+    tally.unread += 1
+    tally.firstUnread ??= entry.id
   }
-  return unread
+  return tallies
+}
+
+/** The newest `count` messages of every room, in the order given, so no busy room pushes another's out. */
+export function keptOf(entries: readonly Entry[], count: number): Entry[] {
+  const taken = new Map<string, number>()
+  return entries
+    .toReversed()
+    .filter(entry => {
+      const nth = (taken.get(entry.peer) ?? 0) + 1
+      taken.set(entry.peer, nth)
+      return nth <= count
+    })
+    .reverse()
 }
 
 /** Whether a code point takes two terminal cells (East Asian Wide and Fullwidth, emoji). */

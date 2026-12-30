@@ -11,6 +11,19 @@ export type Entry = {
   isHuman: boolean
 }
 
+/**
+ * What a room's whole history adds up to, of which `entries` keeps the newest
+ * messages. Unread is what the peer sent since the room was last opened.
+ */
+export type Tally = {
+  total: number
+  /** The newest message the peer sent; 0 when it sent none. */
+  newestIn: number
+  unread: number
+  /** The oldest unread message, which may be older than any kept; null when all is read. */
+  firstUnread: number | null
+}
+
 export type Peer = { name: string; tool: string; root: string; host: string; last: string }
 
 /**
@@ -21,6 +34,7 @@ export type Peer = { name: string; tool: string; root: string; host: string; las
 export type PagerState = {
   sessionId: string
   name: string | null
+  /** Every room's newest messages, as many as a room draws, oldest first. */
   entries: Entry[]
   peers: Peer[]
   newCount: number
@@ -31,8 +45,8 @@ export type PagerState = {
   /** When that refresh ran (ms since the epoch): the ages the pane draws count from it. */
   now: number
   error: string | null
-  /** Per peer, what it sent since its room was last opened; rooms with none are absent. */
-  unread: Record<string, number>
+  /** Per peer with messages. */
+  tallies: Record<string, Tally>
 }
 
 /**
