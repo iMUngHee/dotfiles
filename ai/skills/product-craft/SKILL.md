@@ -27,7 +27,7 @@ Three habits produce generic, gap-ridden surfaces. Each step below exists to bre
 - New or materially changed surface, redesign, or a `design-contract.md` to write or update →
   run the loop.
 - "Review / audit this UI" on an existing surface → **Audit mode** below.
-- PR or diff review → `code-review`. Confirming a finished feature meets its goal → `verify`.
+- PR or diff review, or confirming that a finished feature meets its goal → not this skill.
 - A routine edit with no UX or visual decision → no contract needed; just do it, then run the
   review step on what you touched.
 
@@ -159,10 +159,9 @@ and a proposed fix for each. Wait for a separate request before applying fixes.
 
 ## Working with other skills
 
-- **`design`** plans the technical change when it spans files or needs architecture. Settle
-  the contract here first; the plan then cites the contract path and turns each journey and
-  required matrix cell into a success criterion.
-- **`verify`** confirms the finished feature against the plan; it replays the journeys.
+- **A technical plan**, when the change spans files or needs architecture, comes after the
+  contract: it cites the contract path and turns each journey and required matrix cell into
+  a success criterion. The final check of the finished feature replays the journeys.
 - **Toolkit skills** (for example a WinUI skill) own toolkit facts: which control, which API,
   which pitfalls. This skill owns what the surface should be and whether it turned out well.
   Where a look decision and a toolkit rule collide, keep the look and pay the cost the

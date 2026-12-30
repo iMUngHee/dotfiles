@@ -12,8 +12,8 @@ over without loss.
    styling conventions, and tests. Extend those; do not start a parallel system.
 3. If a toolkit skill is installed for this stack, load it now. It decides which control or
    API realises a design, and what the toolkit's pitfalls are.
-4. If the plan spans several files or changes architecture, the technical plan comes first
-   (`design`), built from the contract.
+4. If the plan spans several files or changes architecture, the technical plan comes first,
+   built from the contract.
 
 ## Carrying the look
 
