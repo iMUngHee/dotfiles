@@ -101,7 +101,7 @@ export function rowOf(line: string): Exported | null | Failure {
 /** The most of a body kept and drawn; the rest is named, with the way to read it. */
 export const BODY_CAP = 6_000
 
-/** A body on one line, as the band and the message index show it. */
+/** A body on one line, as the band and the chat rows show it. */
 export function flatOf(body: string): string {
   return body.trim().replace(/\s*\n\s*/g, ' ⏎ ')
 }
@@ -147,8 +147,8 @@ export function peersOf(run: Run): Peer[] | Failure {
 }
 
 /**
- * The peers as the pane lists them: live hosts first, then the order pager gave
- * (latest activity first), the home folder shown as `~`.
+ * pager's roster with live hosts first and the home folder shown as `~`. The pane
+ * looks a peer up in it by name; the order of the chats is `roomsOf`'s.
  */
 export function rosterOf(peers: readonly Peer[], home: string): Peer[] {
   const tilde = (root: string) =>

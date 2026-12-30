@@ -7,7 +7,6 @@
 - **Override rules:** this contract owns what the two mods show and how. Their data and refresh contracts (read-only CLIs, no I/O while drawing, session-tagged single-flight refresh, the pager badge baseline) are upstream inputs recorded in `.agents/plans/2026-10-07-claude-mods-pm-pager.md` and stay authoritative; the per-room `seen` map of 2026-10-09 follows the same rules (kept in `$.store` per session id, moved only by refreshes and handlers). UI engineering may update only Implementation Bridge after build authorization.
 - **Owner:** 대협.
 - **Depth:** Full.
-- **Last updated:** 2026-10-30.
 
 ## Surface Type & Craft Profile
 
@@ -35,11 +34,11 @@
 - **`/pm` pane:** tab strip `1 steps`, `2 backlog`, `3 graph`.
   - steps: plan id, status chip, `done/total · pct` at the right, the plan title, the gauge; then the `NOW` card with the current step's full text, so it is on screen in an inline pane (about eleven rows); then every step, the current one marked `▶`; then the key bar.
   - backlog: one section per task (key, rule, item count), then rows of marker, priority chip, id, `⤷ needs X` / `⤷ after X` and title; the current plan's item marked; the inbox count, then the key bar.
-  - graph: the drawing (task hubs, items, task/dependency/order links), then the detail line of the picked node and the key bar. VS Code and mobile show the backlog list instead.
+  - graph: the drawing (task hubs, items, task/dependency/order links), then one line: the picked node's detail, or the key bar while nothing is picked. VS Code and mobile show the backlog list instead.
 - **`/pager` pane:** two views in one pane; no tabs.
   - chats (default): a header with this session's name as a chip, the live count and the total unread; then one two-line row per conversation — the peers this session has sent to or received from, by their last message, newest first. Peers without messages are not listed (2026-10-30); this session is never a row.
   - room: a header with the back control, the peer's name, presence, tool and root; then the conversation oldest to newest as a transcript: runs (one side, within 10 minutes) under one sender line, bodies in Markdown, a day separator when the date changes, a `new` divider before the first message unread at open; then a bottom bar with the back control, the peer and presence, and the fold-all control. The view opens at the `new` divider, or at the end when nothing is unread.
-- **Content priority:** must see — current step, new-mail count, unread per room, the newest and unread messages whole, graph structure. Should see — ages, priorities, blocking reasons, presence. On demand — folded message lines, full titles and notes (node detail), bodies past 6,000 characters (`pager export`).
+- **Content priority:** must see — current step, new-mail count, unread per room, the newest and unread messages whole, graph structure. Should see — ages, priorities, blocking reasons, presence. On demand — folded message lines, a picked node's task, title and needs (one line, cut at the edge), bodies past 6,000 characters (`pager export`).
 
 ## Data & State Model
 
@@ -98,7 +97,7 @@
 - **Type:** terminal — one monospace size; hierarchy by bold, dim, chips and position. Desktop — the surface's system face at its body size; the same hierarchy.
 - **Shape:** round borders (`╭╮╰╯`, the engine's own prompt box) for cards; the engine's `quote` border (`▎`) for the sent runs' bar on the terminal; `─` rules; `━` for the active tab and the gauge fill; `▰▱` meter segments; `●○◌▶✓▌` glyph markers. No emoji.
 - **Spacing:** the pane content is inset one column each side; one blank row between header, body and key bar; runs one blank row apart (a sent run's `quote` border supplies its own), messages of a run one row apart; chat rows one blank row apart.
-- **Motion:** none beyond the terminal graph settling.
+- **Motion:** none beyond the graph settling, on the terminal and the desktop alike.
 - **Signature moment:** the room — it reads like the transcript beside it: the peer's runs as `●` replies in Markdown, your own under the accent bar, a `new` rule where reading resumes, and the way back always in the bottom bar.
 
 ## Component Rules
@@ -108,7 +107,7 @@
 | Tab strip | terminal: plain Buttons with digit hotkeys 3 cells apart, then a rule the content width: `━` in `claude` under the shown tab, `─` in `subtle` elsewhere; desktop and others: native Buttons, the shown one `primary` | shown: full strength + underline; other: dim | /pm |
 | Chip | ` text ` (one space each side) in `inverseText`, bold, on a role background | — | headers, band, unread, priorities |
 | Card | round border, padding 1 across, a dim bold label as its first row | — | `NOW` (border `warning`), right under the steps gauge |
-| Key bar | plain hotkey Buttons (`j: down`) then dim hints after `·`; where a view has no keys of its own (pm steps, backlog) dim text naming the tab digits and the scroll, on the terminal | — | every pane view (off the terminal, pm steps and backlog draw none: the native tab Buttons stand alone) |
+| Key bar | plain hotkey Buttons (`j: down`) then dim hints after `·`; where a view has no keys of its own (pm steps, backlog) dim text naming the tab digits and the scroll, on the terminal | — | every pane view, except the graph while a node is picked (its detail line takes the place); off the terminal, pm steps and backlog draw none: the native tab Buttons stand alone |
 | Chat row | line 1: cursor bar (`▌` in `claude` or a space), presence (`●` `success` / `○` dim), name Button, tool (dim), flexible gap, age (dim); line 2: the bar again, two spaces, the preview after `you: ` / `<peer>: ` (dim when read, full strength when unread; truncated at the edge), the unread chip pinned right; one blank row between rows | cursor: bar; unread: chip + preview at full strength (a Button carries no weight, so the name cannot be bold) | /pager chats |
 | Received run | a sender line `● ` + peer (bold) + two spaces + `HH:MM` (dim) [+ `(human)` in `suggestion`]; each body a `Markdown` in a Box indented two cells; a later message of the run starts with a blank row and its dim time | folded: 8 lines + `▾ N more lines`; unfolded: all + `▴ fold`; capped: the truncation line | /pager room |
 | Sent run | the received run's parts with `you` (bold `claude`) for the sender, inside a left bar in `claude`: terminal a Box `borderStyle="quote"` (the engine's `▎`); desktop and others a row with a one-cell `claude`-filled Box beside the content (the desktop draws any `borderStyle` as a full rounded box) | as received | /pager room |
