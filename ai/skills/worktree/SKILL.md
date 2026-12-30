@@ -22,12 +22,13 @@ root="$(git rev-parse --show-toplevel)" || exit 1
 engine="$HOME/.config/ai/lib/worktree.mjs"
 ```
 
-Fetch an explicitly remote base before `ensure`; do not silently fall back after a
-failed fetch. Local-only refs may be passed directly.
+For a base on a remote, fetch it and pass the remote ref: a plain `<base-ref>` names the local
+branch, which the fetch does not move. Do not silently fall back after a failed fetch. Pass a
+local-only ref directly.
 
 ```bash
 git fetch origin <base-ref>
-node "$engine" ensure --root "$root" --id <id> --base <base-ref>
+node "$engine" ensure --root "$root" --id <id> --base origin/<base-ref>
 ```
 
 The JSON result is authoritative and contains `base_branch`, immutable `base_commit`,
