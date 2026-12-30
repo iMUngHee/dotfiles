@@ -322,7 +322,9 @@ export async function readReservation(root, id) {
   const main = mainCheckout(root);
   const paths = reservationPaths(main, id);
   const raw = await readText(paths.json);
-  return raw ? { ...JSON.parse(raw), paths } : null;
+  if (!raw) return null;
+  try { return { ...JSON.parse(raw), paths }; }
+  catch (error) { throw new Error(`reservation ${paths.json} is not valid JSON: ${error.message}`); }
 }
 
 export async function stagePlan({ root = process.cwd(), id, content }) {

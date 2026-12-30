@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli, SESSION_BINDING_FAILURES, SESSION_BINDING_PARTIAL_EXIT } from "./pm-roadmap.ts";
 import type { Candidate } from "./join.ts";
+import { initRepo, reservePlan } from "./test-repo.ts";
 
 async function makePlan(root: string, rel: string, status = "draft", id = "p"): Promise<void> {
   await mkdir(join(root, ".agents", "plans"), { recursive: true });
@@ -15,6 +16,7 @@ async function main() {
   const root = await mkdtemp(join(tmpdir(), "cli-test-"));
   const cli = (...a: string[]) => runCli(root, a);
   try {
+    await initRepo(root);
     assert.equal((await cli("task", "create", "ALPHA", "--title", "Alpha")).code, 0);
     assert.equal((await cli("add", "a-1", "--task", "ALPHA", "--title", "One")).code, 0);
     assert.equal((await cli("add", "inb-1", "--inbox", "--title", "I")).code, 0);
@@ -159,9 +161,9 @@ async function main() {
     assert.equal((await cli("bogus")).code, 1);
 
     // design persist hook + retro complete hook (with ## Deferred harvest)
-    await mkdir(join(root, ".agents", "plans"), { recursive: true });
-    await writeFile(join(root, ".agents/plans/2026-06-22-pi.md"), "---\nid: p\nstatus: draft\npm_loop: true\n---\n# p\n\n## Deferred\n\n- **followup-x** — Follow up\n  - Priority: P2\n  - Note: later\n");
-    const persistedWithoutSession = await cli("persist", "ALPHA", "pi-item", ".agents/plans/2026-06-22-pi.md", "--title", "PI");
+    const pi = await reservePlan(root, "pi-item", { body: "# pi\n\n## Deferred\n\n- **followup-x** — Follow up\n  - Priority: P2\n  - Note: later\n" });
+    const piCli = (...a: string[]) => runCli(pi.cwd, a);
+    const persistedWithoutSession = await piCli("persist", "ALPHA", "pi-item", pi.plan, "--title", "PI");
     assert.equal(persistedWithoutSession.code, 0);
     assert.equal(persistedWithoutSession.out.split("\n").at(-1), "session_binding: not_requested", "launcher-only callers do not invent a session binding");
     assert.equal(SESSION_BINDING_PARTIAL_EXIT, 2, "post-commit binding failure has one frozen exit code");
@@ -171,7 +173,7 @@ async function main() {
       "binding_store_unsafe", "binding_store_error",
     ], "typed unbound reasons are frozen for callers");
     assert.ok((await cli("get", "pi-item")).out.includes("pi-item"), "persist created+linked the item");
-    assert.equal((await cli("complete", "ALPHA", "pi-item", "--plan", ".agents/plans/2026-06-22-pi.md", "--status", "done")).code, 0);
+    assert.equal((await piCli("complete", "ALPHA", "pi-item", "--plan", pi.plan, "--status", "done")).code, 0);
     assert.ok((await cli("recent")).out.includes("pi-item"), "completed item lands in recent");
     assert.ok((await cli("tree")).out.includes("followup-x"), "## Deferred harvested into backlog");
 

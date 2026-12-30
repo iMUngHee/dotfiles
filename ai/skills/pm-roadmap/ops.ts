@@ -707,11 +707,13 @@ export const reservedIds = (root: string, o: LockOpts = {}) => {
 
 async function reconcileMappedPlanOwner(root: string, id: string, planPath: string, key?: string): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
   const canonical = await readStamped(pathJoin(root, planPath));
-  if (!canonical) throw new OpError(`plan not found: ${planPath}`);
-  const fields = parseFrontmatter(canonical.content).fields;
+  const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
   const worktree = getFmField(fields, "worktree");
   const branch = getFmField(fields, "branch");
-  if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft" || !worktree || !branch) {
+  if (!worktree || !branch) {
+    throw new OpError(`no reservation for '${id}', and ${planPath} is not a saved plan with a worktree; run 'pm worktree ensure' and 'worktree.mjs stage-plan' first`);
+  }
+  if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft") {
     throw new OpError(`canonical mapped owner is not a retryable draft: ${planPath}`);
   }
   const pmLoop = (getFmField(fields, "pm_loop") ?? "true").toLowerCase() !== "false";
@@ -745,10 +747,9 @@ async function _createPlanAndBacklogItem(
   key: string,
   it: ItemInput,
   planPath: string,
-  nowDate: string,
-  reservationPaths?: { json: string; stage: string },
+  reservationPaths: { json: string; stage: string },
   transaction: TransactionOptions = {},
-): Promise<{ outcome: "persisted_selected" | "persisted_parked" | "persisted_legacy" }> {
+): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
     await assertActiveTask(root, key);
     const backlogPath = taskFile(root, key, "backlog.md");
     const backlog = await loadBlocks(backlogPath);
@@ -759,11 +760,8 @@ async function _createPlanAndBacklogItem(
       const existingPlan = getField(existing, "Plan");
       const existingStatus = getField(existing, "Status");
       const exactRetry = existingPlan === planPath && existingStatus === "draft";
-      linkExisting = !!reservationPaths && existingPlan === "-" && existingStatus === "open";
+      linkExisting = existingPlan === "-" && existingStatus === "open";
       if (!exactRetry && !linkExisting) {
-        if (!reservationPaths && existingPlan === "-" && existingStatus === "open") {
-          throw new OpError(`existing item '${it.id}' requires reservation-backed persist`);
-        }
         if (existingPlan !== planPath) throw new OpError(`id '${it.id}' already used by another plan`);
         throw new OpError(`existing item '${it.id}' is not a retryable draft (status: ${existingStatus ?? "missing"})`);
       }
@@ -774,28 +772,24 @@ async function _createPlanAndBacklogItem(
     }
 
     const targets: TransactionTarget[] = [];
-    let reservation: any = null;
-    let preflightTargetCurrent = "";
-    if (reservationPaths) {
-      const reservationStamped = await readStamped(reservationPaths.json);
-      const stageStamped = await readStamped(reservationPaths.stage);
-      if (!reservationStamped) throw new OpError(`reservation '${it.id}' is missing its JSON`);
-      reservation = JSON.parse(reservationStamped.content);
-      const canonical = await readStamped(pathJoin(root, planPath));
-      const ownerContent = stageStamped?.content ?? canonical?.content;
-      if (!ownerContent) throw new OpError(`reservation '${it.id}' has neither a staged nor canonical plan`);
-      const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
-      if (reservation.id !== it.id || reservation.stage_sha256 !== ownerHash) throw new OpError(`reservation '${it.id}' owner hash mismatch`);
-      const stagedFm = parseFrontmatter(ownerContent).fields;
-      for (const [field, expected] of [["id", it.id], ["status", "draft"], ["branch", reservation.branch], ["worktree", reservation.worktree], ["base_commit", reservation.base_commit]] as [string, string][]) {
-        if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
-      }
-      if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
-      if (!canonical) targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
-      const targetRoot = pathJoin(root, reservation.worktree);
-      preflightTargetCurrent = await readState(targetRoot, "current.txt");
-      if (preflightTargetCurrent && preflightTargetCurrent !== planPath) throw new OpError(`target current conflict: ${preflightTargetCurrent}`);
-    } else if (!(await exists(pathJoin(root, planPath)))) throw new OpError(`plan not found: ${planPath}`);
+    const reservationStamped = await readStamped(reservationPaths.json);
+    const stageStamped = await readStamped(reservationPaths.stage);
+    if (!reservationStamped) throw new OpError(`reservation '${it.id}' is missing its JSON`);
+    const reservation = JSON.parse(reservationStamped.content);
+    const canonical = await readStamped(pathJoin(root, planPath));
+    const ownerContent = stageStamped?.content ?? canonical?.content;
+    if (!ownerContent) throw new OpError(`reservation '${it.id}' has neither a staged nor canonical plan`);
+    const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
+    if (reservation.id !== it.id || reservation.stage_sha256 !== ownerHash) throw new OpError(`reservation '${it.id}' owner hash mismatch`);
+    const stagedFm = parseFrontmatter(ownerContent).fields;
+    for (const [field, expected] of [["id", it.id], ["status", "draft"], ["branch", reservation.branch], ["worktree", reservation.worktree], ["base_commit", reservation.base_commit]] as [string, string][]) {
+      if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
+    }
+    if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
+    if (!canonical) targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
+    const targetRoot = pathJoin(root, reservation.worktree);
+    const targetObserved = await readState(targetRoot, "current.txt");
+    if (targetObserved && targetObserved !== planPath) throw new OpError(`target current conflict: ${targetObserved}`);
 
     if (!existing) {
       backlog.blocks.push(backlogBlock({ ...it, plan: planPath }, "draft"));
@@ -807,42 +801,23 @@ async function _createPlanAndBacklogItem(
     }
     if (targets.length) await runTransaction(root, "persist-plan", targets, transaction);
 
-    if (reservation) {
-      const targetRoot = pathJoin(root, reservation.worktree);
-      const targetSeed = await writeCurrentCAS(targetRoot, preflightTargetCurrent, planPath);
-      if (!targetSeed.updated && targetSeed.current !== planPath) throw new OpError(`target pointer reconciliation failed: ${targetSeed.current}`);
-      const mainResult = await writeCurrentCAS(root, reservation.expected_main_current ?? "", planPath);
-      const outcome = mainResult.updated || mainResult.current === planPath ? "persisted_selected" : "persisted_parked";
-      await unlink(reservationPaths!.stage).catch(() => {});
-      await unlink(reservationPaths!.json).catch(() => {});
-      return { outcome };
-    }
-    const observed = await readState(root, "current.txt");
-    const mainResult = await writeCurrentCAS(root, observed, planPath);
-    return { outcome: mainResult.updated || mainResult.current === planPath ? "persisted_legacy" : "persisted_parked" };
+    const targetSeed = await writeCurrentCAS(targetRoot, targetObserved, planPath);
+    if (!targetSeed.updated && targetSeed.current !== planPath) throw new OpError(`target pointer reconciliation failed: ${targetSeed.current}`);
+    const mainResult = await writeCurrentCAS(root, reservation.expected_main_current ?? "", planPath);
+    const outcome = mainResult.updated || mainResult.current === planPath ? "persisted_selected" : "persisted_parked";
+    await unlink(reservationPaths.stage).catch(() => {});
+    await unlink(reservationPaths.json).catch(() => {});
+    return { outcome };
 }
 
-export const createPlanAndBacklogItem = async (root: string, key: string, it: ItemInput, planPath: string, o: { nowDate?: string } & LockOpts = {}) => {
-  let reservation: any = null;
-  let canonicalRoot = root;
-  try {
-    canonicalRoot = mainCheckout(root);
-    reservation = await readReservation(canonicalRoot, it.id);
-  } catch {
-    reservation = null;
+export const createPlanAndBacklogItem = async (root: string, key: string, it: ItemInput, planPath: string, o: LockOpts = {}) => {
+  const main = mainCheckout(root);
+  // A successful persist removes its reservation, so a retry has only the saved plan to go by.
+  if (!(await readReservation(main, it.id))) {
+    return withLock(main, "createPlanAndBacklogItem", () => reconcileMappedPlanOwner(main, it.id, planPath, key), o);
   }
-  if (!reservation) {
-    return withLock(canonicalRoot, "createPlanAndBacklogItem", async () => {
-      const canonical = await readStamped(pathJoin(canonicalRoot, planPath));
-      const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
-      if (canonical && getFmField(fields, "worktree") && getFmField(fields, "branch")) {
-        return reconcileMappedPlanOwner(canonicalRoot, it.id, planPath, key);
-      }
-      return _createPlanAndBacklogItem(canonicalRoot, key, it, planPath, o.nowDate ?? today(), undefined, o.transaction);
-    }, o);
-  }
-  return withReservationLock(canonicalRoot, it.id, ({ json, stage }: { json: string; stage: string }) =>
-    withLock(canonicalRoot, "createPlanAndBacklogItem", () => _createPlanAndBacklogItem(canonicalRoot, key, it, planPath, o.nowDate ?? today(), { json, stage }, o.transaction), o));
+  return withReservationLock(main, it.id, ({ json, stage }: { json: string; stage: string }) =>
+    withLock(main, "createPlanAndBacklogItem", () => _createPlanAndBacklogItem(main, key, it, planPath, { json, stage }, o.transaction), o));
 };
 
 export const createStandalonePlan = async (root: string, id: string, planPath: string, o: LockOpts = {}) => {

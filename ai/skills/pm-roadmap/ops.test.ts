@@ -1,6 +1,5 @@
 // Tests for ops.ts. Run: ./node_modules/.bin/tsx ops.test.ts
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,6 +7,7 @@ import * as ops from "./ops.ts";
 import { type Block, taskFile, inboxPath, parseBlocks, serializeBlocks, parseFrontmatter, getField, setField, getFmField, readStamped } from "./store.ts";
 import { listTransactions, makeTarget, regularDescriptor } from "./transaction.ts";
 import { ensureManagedWorktree, reservationPaths, stagePlan } from "../../lib/worktree.mjs";
+import { initRepo } from "./test-repo.ts";
 
 const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
 
@@ -162,34 +162,16 @@ async function main() {
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-one", title: "reuse" }, O), ops.OpError); // closed id reserved
     assert.equal((await readStamped(join(root, ".agents", "state", "focus.txt")))!.content, "stale-selector\n", "item close ignores stale selector files");
 
-    // ── createPlanAndBacklogItem transaction: item+plan+current together ──
     await makePlan(root, ".agents/plans/2026-06-22-a-two.md");
-    await ops.createPlanAndBacklogItem(root, "ALPHA", { id: "a-two", title: "Two" }, ".agents/plans/2026-06-22-a-two.md", O);
-    assert.equal(await field(BL("ALPHA"), "a-two", "Plan"), ".agents/plans/2026-06-22-a-two.md");
-    assert.equal((await readStamped(join(root, ".agents", "state", "current.txt")))!.content.trim(), ".agents/plans/2026-06-22-a-two.md");
-
-    // Existing Plan:- items remain rejected on the legacy (reservation-free) persist path.
-    const legacyExistingPlan = ".agents/plans/2026-06-22-legacy-existing.md";
-    await ops.itemAdd(root, { task: "ALPHA" }, { id: "legacy-existing", title: "Legacy existing" }, O);
-    await makePlan(root, legacyExistingPlan, "draft", "legacy-existing");
-    const legacyBefore = (await readStamped(BL("ALPHA")))!.content;
-    await assert.rejects(
-      () => ops.createPlanAndBacklogItem(root, "ALPHA", { id: "legacy-existing", title: "Legacy existing" }, legacyExistingPlan, O),
-      /reservation|already used/,
-    );
-    assert.equal((await readStamped(BL("ALPHA")))!.content, legacyBefore, "legacy refusal leaves backlog byte-identical");
+    await ops.itemAdd(root, { task: "ALPHA" }, { id: "a-two", title: "Two" }, O);
+    await ops.itemSetPlan(root, "ALPHA", "a-two", ".agents/plans/2026-06-22-a-two.md", O);
+    await writeFile(join(root, ".agents", "state", "current.txt"), ".agents/plans/2026-06-22-a-two.md\n");
 
     // Reservation-backed persist links one exact open/Plan:- owner, preserves its block,
     // rejects owners in every reserved domain, and rolls back both transaction targets.
     const mappedRoot = await mkdtemp(join(tmpdir(), "ops-mapped-persist-"));
     try {
-      const git = (...args: string[]) => execFileSync("git", args, { cwd: mappedRoot, encoding: "utf8" });
-      git("init", "-b", "main");
-      git("config", "user.email", "test@example.com");
-      git("config", "user.name", "Test");
-      await writeFile(join(mappedRoot, "README.md"), "x\n");
-      git("add", "README.md");
-      git("commit", "-m", "init");
+      await initRepo(mappedRoot);
 
       await ops.taskCreate(mappedRoot, "MAP", "Mapped", O);
       await ops.taskCreate(mappedRoot, "OTHER", "Other", O);
@@ -208,6 +190,17 @@ async function main() {
       setField(mappedItem, "DependsOn", "mapped-dependency");
       setField(mappedItem, "AuditNote", "unknown-field");
       await writeFile(mappedBacklogPath, serializeBlocks(mappedBacklog.title, mappedBacklog.blocks));
+
+      // Without a reservation there is nothing that says which worktree the plan runs in.
+      await makePlan(mappedRoot, ".agents/plans/2026-07-15-unreserved.md", "draft", "unreserved");
+      const unreservedBefore = (await readStamped(mappedBacklogPath))!.content;
+      for (const plan of [".agents/plans/2026-07-15-unreserved.md", ".agents/plans/2026-07-15-absent.md"]) {
+        await assert.rejects(ops.createPlanAndBacklogItem(mappedRoot, "MAP", { id: "unreserved", title: "U" }, plan, O), /no reservation for 'unreserved'/);
+      }
+      assert.equal((await readStamped(mappedBacklogPath))!.content, unreservedBefore, "the refusal writes nothing");
+      await mkdir(dirname(reservationPaths(mappedRoot, "broken").json), { recursive: true });
+      await writeFile(reservationPaths(mappedRoot, "broken").json, "{");
+      await assert.rejects(ops.createPlanAndBacklogItem(mappedRoot, "MAP", { id: "broken", title: "B" }, ".agents/plans/2026-07-15-unreserved.md", O), /broken\.json is not valid JSON/);
 
       const ensured = await ensureManagedWorktree({ root: mappedRoot, id: "mapped-existing", base: "main" });
       const mappedPlan = ".agents/plans/2026-07-15-mapped-existing.md";

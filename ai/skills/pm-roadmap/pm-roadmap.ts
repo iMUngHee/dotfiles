@@ -65,9 +65,7 @@ async function assertLifecycleRoot(root: string, plan: string): Promise<void> {
 }
 
 async function assertPersistRoot(root: string, id: string, plan: string): Promise<void> {
-  let reservation = null;
-  try { reservation = await readReservation(root, id); } catch { reservation = null; }
-  if (reservation) {
+  if (await readReservation(root, id)) {
     await assertReservationRoot({ root, id });
     return;
   }
