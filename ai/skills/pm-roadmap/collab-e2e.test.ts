@@ -1,18 +1,15 @@
 // Hard end-to-end collaboration-mode test.
-// Runs the real CLI process and a live pm-context HTTP server against throwaway git roots.
+// Runs the real CLI process against throwaway git roots.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, execFileSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const PM_CONTEXT = join(HERE, "..", "pm-context");
 const TSX = join(HERE, "node_modules", "tsx", "dist", "cli.mjs");
 const CLI = join(HERE, "pm-roadmap.ts");
-const SERVER = join(PM_CONTEXT, "server.ts");
 
 type RunResult = { code: number | null; out: string; err: string };
 
@@ -65,114 +62,6 @@ function block(content: string, id: string): string {
 
 async function taskFile(root: string, key: string, file: string): Promise<string> {
   return readFile(join(root, ".agents", "tasks", key, file), "utf8");
-}
-
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = createNetServer();
-    srv.on("error", reject);
-    srv.listen(0, () => {
-      const addr = srv.address();
-      if (typeof addr !== "object" || !addr) return reject(new Error("no port"));
-      srv.close(() => resolve(addr.port));
-    });
-  });
-}
-
-async function reservePort(): Promise<{ port: number; release: () => Promise<void> }> {
-  const srv = createNetServer();
-  srv.on("connection", (socket) => socket.destroy());
-  await new Promise<void>((resolve, reject) => {
-    srv.once("error", reject);
-    srv.listen(0, () => resolve());
-  });
-  const addr = srv.address();
-  assert.ok(typeof addr === "object" && addr, "reserved port has an address");
-  return {
-    port: addr.port,
-    release: () => new Promise((resolve, reject) => srv.close((err) => err ? reject(err) : resolve())),
-  };
-}
-
-type Dashboard = {
-  port: number;
-  child: ChildProcessWithoutNullStreams;
-  attempts: number;
-  stop: () => Promise<void>;
-};
-
-class DashboardStartError extends Error {
-  constructor(message: string, readonly portBusy: boolean) {
-    super(message);
-  }
-}
-
-async function isPortBusy(port: number): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const srv = createNetServer();
-    srv.once("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "EADDRINUSE") resolve(true);
-      else reject(error);
-    });
-    srv.listen(port, () => srv.close(() => resolve(false)));
-  });
-}
-
-async function startDashboardAttempt(root: string, port: number): Promise<Omit<Dashboard, "attempts">> {
-  const child = spawn(process.execPath, [TSX, SERVER], {
-    cwd: PM_CONTEXT,
-    env: cleanEnv(root, { TASK_CONTEXT_ROOT: root, TASK_CONTEXT_PORT: String(port) }),
-  });
-  let log = "";
-  let closed = false;
-  child.stdout.on("data", (b) => { log += b.toString(); });
-  child.stderr.on("data", (b) => { log += b.toString(); });
-  child.on("error", (error) => { log += `${error.stack ?? error.message}\n`; });
-  const waitForClose = new Promise<void>((resolve) => {
-    child.once("close", () => {
-      closed = true;
-      resolve();
-    });
-  });
-
-  const url = `http://127.0.0.1:${port}/api/tasks`;
-  for (let i = 0; i < 60; i++) {
-    if (closed) throw new DashboardStartError(`server exited early:\n${log}`, await isPortBusy(port));
-    try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(250) });
-      if (r.ok) {
-        return {
-          port,
-          child,
-          stop: () => new Promise((resolve) => {
-            if (child.exitCode !== null) return resolve();
-            child.once("exit", () => resolve());
-            child.kill("SIGTERM");
-          }),
-        };
-      }
-    } catch {
-      // server not listening yet
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  child.kill("SIGTERM");
-  await waitForClose;
-  throw new Error(`server did not start:\n${log}`);
-}
-
-async function startDashboard(root: string, firstPort?: number): Promise<Dashboard> {
-  for (let attempts = 1; attempts <= 3; attempts++) {
-    const port = attempts === 1 && firstPort !== undefined ? firstPort : await freePort();
-    try {
-      return { ...await startDashboardAttempt(root, port), attempts };
-    } catch (error) {
-      const retryable = error instanceof DashboardStartError
-        && (error.portBusy || error.message.includes("EADDRINUSE"));
-      if (attempts === 3 || !retryable) throw error;
-    }
-  }
-  throw new Error("dashboard startup exhausted retries");
 }
 
 async function main() {
@@ -257,11 +146,9 @@ async function main() {
       await rm(gitFb, { recursive: true, force: true });
     }
 
-    // D5: By on collab memory/links.
+    // D5: By on collab memory.
     pm(root, ["memory", "COLLAB", "add", "decision", "--note", "keep", "--actor", "alice"]);
-    pm(root, ["links", "COLLAB", "add", "spec", "--url", "https://example.com/spec", "--actor", "bob"]);
     assert.match(block(await taskFile(root, "COLLAB", "memory.md"), "decision"), /^  - By: alice$/m);
-    assert.match(block(await taskFile(root, "COLLAB", "links.md"), "spec"), /^  - By: bob$/m);
 
     // D6: ClosedBy on drop, close, and retro-complete.
     pm(root, ["add", "drop-1", "--task", "COLLAB", "--title", "Drop"]);
@@ -345,9 +232,7 @@ async function main() {
       assert.match(pm(aliceRoot, ["who"]).out, /alice \(1\)[\s\S]*bob \(1\)/);
 
       pm(aliceRoot, ["memory", "TEAM", "add", "alice-decision", "--note", "from alice checkout"]);
-      pm(bobRoot, ["links", "TEAM", "add", "bob-doc", "--url", "https://example.com/bob"]);
       assert.match(block(await taskFile(sharedRoot, "TEAM", "memory.md"), "alice-decision"), /^  - By: alice$/m);
-      assert.match(block(await taskFile(sharedRoot, "TEAM", "links.md"), "bob-doc"), /^  - By: bob$/m);
       pm(bobRoot, ["drop", "TEAM", "team-bob", "--reason", "done elsewhere"]);
       assert.match(block(await taskFile(sharedRoot, "TEAM", "closed.md"), "team-bob"), /^  - ClosedBy: bob$/m);
     } finally {
@@ -369,37 +254,6 @@ async function main() {
     const absentMeta = await taskFile(root, "ABSENT", "task.md");
     await writeFile(join(root, ".agents/tasks/ABSENT/task.md"), absentMeta.replace(/^mode: .*$\n/m, ""));
     assert.doesNotMatch(pm(root, ["validate"]).out, /C12/);
-
-    // D7a: live pm-context HTTP GET -> PUT round trip must not erase collab By fields.
-    pm(root, ["task", "create", "LIVE", "--title", "Live", "--mode", "collab"]);
-    pm(root, ["links", "LIVE", "add", "live-spec", "--url", "https://example.com/live", "--actor", "alice"]);
-    pm(root, ["memory", "LIVE", "add", "live-decision", "--note", "n", "--actor", "bob"]);
-    const reserved = await reservePort();
-    let dash: Awaited<ReturnType<typeof startDashboard>>;
-    try {
-      dash = await startDashboard(root, reserved.port);
-    } finally {
-      await reserved.release();
-    }
-    try {
-      assert.ok(dash.attempts >= 2, "dashboard startup retries after an occupied-port collision");
-      const base = `http://127.0.0.1:${dash.port}`;
-      const got = await fetch(`${base}/api/tasks/LIVE`);
-      assert.equal(got.status, 200);
-      const payload = await got.json() as any;
-      assert.equal(payload.links[0].label, "live-spec");
-      assert.equal(payload.memory[0].title, "live-decision");
-      const put = await fetch(`${base}/api/tasks/LIVE`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      assert.equal(put.status, 200);
-    } finally {
-      await dash.stop();
-    }
-    assert.match(block(await taskFile(root, "LIVE", "links.md"), "live-spec"), /^  - By: alice$/m);
-    assert.match(block(await taskFile(root, "LIVE", "memory.md"), "live-decision"), /^  - By: bob$/m);
 
     console.log("collab-e2e.test.ts OK");
   } finally {

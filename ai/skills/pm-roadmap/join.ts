@@ -143,44 +143,12 @@ export async function nextCandidates(root: string): Promise<{ eligible: Candidat
   return { eligible, blocked, inbox };
 }
 
-export type CurrentPlanView =
-  | { state: "empty" }
-  | { state: "linked"; pointer: string; plan: PlanInfo; item: Candidate }
-  | { state: "standalone"; pointer: string; plan: PlanInfo }
-  | { state: "stale"; pointer: string; reason: "invalid_pointer" | "missing_plan" | "terminal_plan" | "invalid_plan_status" | "unmapped_plan" | "unlinked_plan"; planStatus?: string };
-
-function validPlanPointer(pointer: string): boolean {
-  return pointer.startsWith(".agents/plans/") && !pointer.split(/[\\/]/).includes("..");
-}
-
-function hasExecutionMapping(info: PlanInfo): boolean {
-  return Boolean(info.baseBranch && /^[0-9a-f]{40}$/i.test(info.baseCommit) && info.branch && info.worktree);
-}
-
-// Dashboard/CLI projection of checkout-local current.txt. It deliberately reads no other selector.
-export async function resolveCurrentPlan(root: string, candidates?: { eligible: Candidate[]; blocked: Candidate[] }): Promise<CurrentPlanView> {
-  const pointer = (await read(pathJoin(root, ".agents", "state", "current.txt")))?.trim() ?? "";
-  if (!pointer) return { state: "empty" };
-  if (!validPlanPointer(pointer)) return { state: "stale", pointer, reason: "invalid_pointer" };
-  const md = await read(pathJoin(root, pointer));
-  if (!md) return { state: "stale", pointer, reason: "missing_plan" };
-  const info = planInfo(pointer, md);
-  if (info.status === "done" || info.status === "dropped") return { state: "stale", pointer, reason: "terminal_plan", planStatus: info.status };
-  if (info.status !== "draft" && info.status !== "active") return { state: "stale", pointer, reason: "invalid_plan_status", planStatus: info.status };
-  if (!hasExecutionMapping(info)) return { state: "stale", pointer, reason: "unmapped_plan", planStatus: info.status };
-  const nc = candidates ?? await nextCandidates(root);
-  const item = [...nc.eligible, ...nc.blocked].find((candidate) => candidate.plan === pointer);
-  if (item) return { state: "linked", pointer, plan: info, item };
-  if (!info.pmLoop) return { state: "standalone", pointer, plan: info };
-  return { state: "stale", pointer, reason: "unlinked_plan", planStatus: info.status };
-}
-
 // ── item join view ──
 export interface SiblingNote { id: string; notes: string; }
 export interface ItemView {
   key: string; id: string; title: string; priority: string; note: string; status: string; closed: boolean;
   owner: string; ownerNote: string; mode: string; dependsOn: string[];
-  plan: PlanInfo | null; links: Block[]; memory: Block[]; siblings: SiblingNote[]; siblingsTotal: number;
+  plan: PlanInfo | null; memory: Block[]; siblings: SiblingNote[]; siblingsTotal: number;
 }
 
 function closedDateOf(b: Block): string { return getField(b, "Closed") ?? ""; }
@@ -219,7 +187,6 @@ export async function resolveItem(root: string, key: string, id: string, cap = D
     mode: await taskMode(root, key),
     dependsOn: parseIdList(getField(b, "DependsOn")),
     plan,
-    links: await blocksOf(taskFile(root, key, "links.md")),
     memory: await blocksOf(taskFile(root, key, "memory.md")),
     siblings: cap > 0 ? allSiblings.slice(0, cap) : allSiblings,
     siblingsTotal: allSiblings.length,
@@ -279,10 +246,7 @@ export function buildNextPrompt(v: ItemView, inbox = 0): string {
     for (const s of v.siblings) L.push(`- [${s.id}] ${s.notes.split("\n")[0]}`);
     L.push("");
   }
-  L.push(`## External refs (${v.key} links)`);
-  if (v.links.length) for (const l of v.links) { const url = getField(l, "URL") ?? ""; const sum = getField(l, "Summary") ?? ""; const by = getField(l, "By"); L.push(`- ${l.title || l.id}: ${url}${sum ? ` — ${sum}` : ""}${by ? ` _(by ${by})_` : ""}`); }
-  else L.push(`- (none yet)`);
-  L.push("", "## Prior plan state");
+  L.push("## Prior plan state");
   if (v.plan) {
     L.push(`- ${v.plan.path} (${v.plan.status})${v.plan.nextStep ? ` → next step: ${v.plan.nextStep}` : ""}`);
     if (v.plan.worktree) {

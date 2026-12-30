@@ -1,6 +1,6 @@
 // ops.ts — deterministic atomic lifecycle transitions on top of store.ts.
 // Every mutating op runs under the repo lock; illegal transitions throw OpError.
-// The CLI (pm-roadmap.ts), design, retro, and the GUI all call these — nothing
+// The CLI (pm-roadmap.ts), design and retro all go through these — nothing
 // hand-edits markdown. Internal _impl helpers assume the lock is already held;
 // public ops wrap them in withLock so composites reuse one lock (no re-entrancy).
 import { readdir, mkdir, rename, stat, unlink } from "node:fs/promises";
@@ -41,7 +41,6 @@ function assertItemId(id: unknown, label: string): asserts id is string {
 export interface ItemInput { id: string; title: string; priority?: string; order?: string; note?: string; plan?: string; }
 export interface Deferred { id: string; title: string; priority?: string; order?: string; note?: string; }
 export interface MemoryInput { title: string; note?: string; date?: string; by?: string; }
-export interface LinkInput { label: string; url: string; triggers?: string; summary?: string; by?: string; }
 
 const today = () => new Date().toISOString().slice(0, 10);
 const archiveDir = (root: string) => pathJoin(tasksDir(root), "archive");
@@ -57,7 +56,7 @@ async function loadBlocks(path: string): Promise<{ title: string; blocks: Block[
 // ── D9: never overwrite content the parser did not understand ──
 // serializeBlocks writes back only the parsed model, so rewriting a document that carries
 // orphans destroys them. Every writer passes through here; scan-only loaders (reservedIds,
-// planInUse, assertNoOtherOwners) and the read paths in join/validate/server stay lenient so
+// planInUse, assertNoOtherOwners) and the read paths in join/validate stay lenient so
 // a damaged store remains browsable and diagnosable while that one document is unwritable.
 function orphanRefusal(path: string, orphans: Orphan[]): OpError {
   // Transaction paths use forward slashes everywhere; a native Windows path uses backslashes.
@@ -95,13 +94,6 @@ async function writeBlocksAll(docs: { path: string; title: string; blocks: Block
   for (const r of rendered) await writeCAS(r.path, r.content, null);
 }
 
-// Pre-validate a set of documents without writing any of them. The dashboard PUT replaces
-// links and memory through two separate ops calls, so it must check both up front — otherwise
-// a rejected memory note lands after links have already been replaced (D7).
-export async function assertDocumentsWritable(docs: { path: string; title: string; blocks: Block[] }[]): Promise<void> {
-  await Promise.all(docs.map((d) => renderChecked(d.path, d.title, d.blocks)));
-}
-
 // D9 for transaction targets. makeTarget captures `before` with its own read, and
 // runTransaction enforces only `current === target.before`, so checking the file separately
 // beforehand is a TOCTOU hole: orphans appearing between the check and the capture would
@@ -119,7 +111,7 @@ async function runTransaction(
   return runTransactionRaw(root, operation, targets, opts);
 }
 
-const BLOCK_DOCS = new Set(["backlog.md", "closed.md", "links.md", "memory.md", "_inbox.md"]);
+const BLOCK_DOCS = new Set(["backlog.md", "closed.md", "memory.md", "_inbox.md"]);
 function assertTargetsWritable(targets: TransactionTarget[]): void {
   for (const target of targets) {
     // Transaction paths use forward slashes on every platform.
@@ -1114,35 +1106,6 @@ export const planStep = (root: string, planPath: string, step: number, checked: 
     ]);
   }, o);
 
-// pm-context link write: upsert a single link by label (lock-held).
-// Block shape mirrors migrate's linkBlock: id = label, no inline title, URL + Triggers + Summary.
-async function _addTaskLink(root: string, key: string, l: LinkInput): Promise<void> {
-  const label = l.label.trim();
-  if (!label || /[*\n\r]/.test(label)) throw new OpError("link label must be non-empty and free of '*' or newlines (it becomes the block id)");
-  if (!/^https?:\/\//.test(l.url)) throw new OpError(`link URL must be http(s): '${l.url}'`);
-  await assertActiveTask(root, key); // task must exist (refuses bare links.md / archived task)
-  const f = await loadBlocks(taskFile(root, key, "links.md"));
-  let b = f.blocks.find((x) => x.id.toLowerCase() === label.toLowerCase()); // labels are case-insensitive unique (upsert)
-  const dupUrl = f.blocks.find((x) => x !== b && (getField(x, "URL") ?? "").toLowerCase() === l.url.toLowerCase());
-  if (dupUrl) throw new OpError(`URL already linked under '${dupUrl.id}' (URL must be unique per task)`);
-  if (!b) { b = { id: label, title: "", fields: [] }; f.blocks.push(b); }
-  setField(b, "URL", l.url);
-  setField(b, "Triggers", l.triggers ?? "");
-  setField(b, "Summary", l.summary ?? "");
-  if (l.by) setField(b, "By", l.by); // collab publisher (CLI stamps only on collab tasks)
-  await writeBlocks(taskFile(root, key, "links.md"), f.title || `${key} — Links`, f.blocks);
-}
-
-// pm-context link removal: drop every link whose label or URL contains `match` (lock-held).
-async function _removeTaskLink(root: string, key: string, match: string): Promise<void> {
-  await assertActiveTask(root, key);
-  const f = await loadBlocks(taskFile(root, key, "links.md"));
-  const m = match.toLowerCase();
-  const kept = f.blocks.filter((b) => !(b.id.toLowerCase().includes(m) || (getField(b, "URL") ?? "").toLowerCase().includes(m)));
-  if (kept.length === f.blocks.length) throw new OpError(`no link matching '${match}' in ${key}`);
-  await writeBlocks(taskFile(root, key, "links.md"), f.title || `${key} — Links`, kept);
-}
-
 // retro memory write: upsert a single durable-decision note by title (lock-held).
 // Block shape mirrors migrate's memBlock: id = title, no inline title, Note + Date.
 async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate: string): Promise<void> {
@@ -1158,16 +1121,6 @@ async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate
   await writeBlocks(taskFile(root, key, "memory.md"), f.title || `${key} — Memory`, f.blocks);
 }
 
-// GUI write ops (links/memory full-state write through the same lock).
-export const updateTaskLinks = (root: string, key: string, links: Block[], o: LockOpts = {}) =>
-  withLock(root, "updateTaskLinks", () => writeBlocks(taskFile(root, key, "links.md"), `${key} — Links`, links), o);
-// pm-context's single-link writers (the CLI `links <KEY> add|remove` surface).
-export const addTaskLink = (root: string, key: string, l: LinkInput, o: LockOpts = {}) =>
-  withLock(root, "addTaskLink", () => _addTaskLink(root, key, l), o);
-export const removeTaskLink = (root: string, key: string, match: string, o: LockOpts = {}) =>
-  withLock(root, "removeTaskLink", () => _removeTaskLink(root, key, match), o);
-export const updateTaskMemory = (root: string, key: string, memory: Block[], o: LockOpts = {}) =>
-  withLock(root, "updateTaskMemory", () => writeBlocks(taskFile(root, key, "memory.md"), `${key} — Memory`, memory), o);
 // retro's single-note memory writer (the CLI `memory <KEY> add` surface).
 export const addTaskMemory = (root: string, key: string, m: MemoryInput, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "addTaskMemory", () => _addTaskMemory(root, key, m, o.nowDate ?? today()), o);

@@ -54,7 +54,6 @@ ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/p
 codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
 codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
 go:ai/skills/config-audit/scripts <- ai/skills/config-audit/* claude/mods/* ai/*.md claude/*.md codex/*.md
-npm:ai/skills/pm-context <- ai/skills/pm-context/* ai/skills/pm-roadmap/*.ts
 npm:ai/skills/pm-roadmap <- ai/skills/pm-roadmap/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
 nvim:nvim/tests/inline_review_spec.lua <- nvim/*

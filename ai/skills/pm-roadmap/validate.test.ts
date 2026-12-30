@@ -99,14 +99,11 @@ async function main() {
       await writeFile(bl, `# first\n${clean}`);
       assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && /# first/.test(e.message)), "C17 reports an overwritten H1");
 
-      // links.md and memory.md are covered too — they share the grammar and the dashboard writes them
+      // memory.md shares the grammar, so it is covered too
       await writeFile(bl, clean);
-      for (const doc of ["links", "memory"] as const) {
-        const p = taskFile(root, "A", `${doc}.md`);
-        await writeFile(p, `# A — ${doc}\n\nORPHAN-IN-${doc.toUpperCase()}\n`);
-        assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && e.id === `A/${doc}`), `C17 covers ${doc}.md`);
-        await writeFile(p, `# A — ${doc}\n`);
-      }
+      await writeFile(taskFile(root, "A", "memory.md"), `# A — Memory\n\nORPHAN-IN-MEMORY\n`);
+      assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && e.id === "A/memory"), "C17 covers memory.md");
+      await writeFile(taskFile(root, "A", "memory.md"), `# A — Memory\n`);
       assert.ok(!has(await validateRoadmap(root), "C17"), "C17 clears once every document is repaired");
     }
 

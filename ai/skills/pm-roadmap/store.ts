@@ -10,7 +10,7 @@ import { readFile, writeFile, rename, stat, mkdir } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
 import { acquireOwnerLock, OwnerLockError, releaseOwnerLock } from "../../lib/owner-lock.mjs";
 
-// ── block grammar (shared by backlog/closed/links/memory/inbox) ──
+// ── block grammar (shared by backlog/closed/memory/inbox) ──
 // `- **id** — title` (title optional) opens a block; `  - Key: Value` are its
 // ordered fields. Unknown keys and their order are preserved for lossless round-trip.
 export interface Block {

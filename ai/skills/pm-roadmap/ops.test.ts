@@ -365,16 +365,14 @@ async function main() {
       await writeFile(CL("ALPHA"), before);
     }
 
-    // ── D9: the dashboard's full-state replacement is refused too ──
-    // updateTaskMemory replaces the document wholesale, so it has no loaded model to inspect;
-    // the guard reads the file itself before writing.
+    // ── D9 outside a transaction: a single-document writer is refused too ──
     {
       const mem = taskFile(root, "ALPHA", "memory.md");
       await writeFile(mem, `# ALPHA — Memory\n\nSTRANDED-IN-MEMORY\n`);
       await assert.rejects(
-        () => ops.updateTaskMemory(root, "ALPHA", [testBlock("m1")], O),
+        () => ops.addTaskMemory(root, "ALPHA", { title: "m1" }, O),
         /refusing to write .*memory\.md/,
-        "D9 covers the dashboard full-state replacement path",
+        "D9 covers a plain document write",
       );
       assert.match((await readStamped(mem))!.content, /STRANDED-IN-MEMORY/, "refusal preserved the orphan text");
       await rm(mem, { force: true });
@@ -539,21 +537,6 @@ async function main() {
     await assert.rejects(() => ops.addTaskMemory(root, "ALPHA", { title: "bad*title" }, O), ops.OpError); // '*' breaks block id
     await assert.rejects(() => ops.addTaskMemory(root, "ALPHA", { title: "   " }, O), ops.OpError); // empty after trim
 
-    // ── addTaskLink/removeTaskLink: case-insensitive label upsert + URL uniqueness + guards ──
-    const LK = taskFile(root, "ALPHA", "links.md");
-    await ops.addTaskLink(root, "ALPHA", { label: "Wiki", url: "https://w.example.com/a", triggers: "x,y", summary: "S" }, O);
-    assert.deepEqual(await ids(LK), ["Wiki"]);
-    await ops.addTaskLink(root, "ALPHA", { label: "wiki", url: "https://w.example.com/b" }, O); // case-insensitive → upsert
-    assert.deepEqual(await ids(LK), ["Wiki"], "case-insensitive label upsert keeps a single block (no Wiki/wiki dup)");
-    assert.equal(await field(LK, "Wiki", "URL"), "https://w.example.com/b", "upsert updated URL");
-    await ops.addTaskLink(root, "ALPHA", { label: "Other", url: "https://other.example.com" }, O);
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "Third", url: "https://w.example.com/b" }, O), ops.OpError); // URL dup across labels
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "bad", url: "ftp://nope" }, O), ops.OpError); // non-http
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "a*b", url: "https://x.example.com" }, O), ops.OpError); // '*' in label
-    await assert.rejects(() => ops.removeTaskLink(root, "ALPHA", "nomatch", O), ops.OpError); // nothing matches
-    await ops.removeTaskLink(root, "ALPHA", "wiki", O); // case-insensitive remove
-    assert.deepEqual(await ids(LK), ["Other"], "wiki removed (case-insensitive), Other kept");
-
     // ── close/complete status guard: a non-{done,dropped} status is refused before any write ──
     await assert.rejects(() => ops.itemClose(root, "ALPHA", "followup-1", { status: "bogus" as "done", closedDate: "2026-06-22", ...O }), ops.OpError);
     assert.ok((await ids(BL("ALPHA"))).includes("followup-1"), "bad-status close left the item open (all-or-nothing)");
@@ -636,11 +619,9 @@ async function main() {
     await ops.itemAdd(root, { task: "SOLOT" }, { id: "s-itm", title: "S" }, O);
     await assert.rejects(() => ops.itemSetOwner(root, "SOLOT", "s-itm", "x", O), ops.OpError, "owner gate refuses solo task");
 
-    // By on memory/links; ClosedBy on drop
+    // By on memory; ClosedBy on drop
     await ops.addTaskMemory(root, "COLT", { title: "dec", note: "n", by: "alice" }, O);
     assert.equal(await field(taskFile(root, "COLT", "memory.md"), "dec", "By"), "alice");
-    await ops.addTaskLink(root, "COLT", { label: "docs", url: "https://x.test", by: "bob" }, O);
-    assert.equal(await field(taskFile(root, "COLT", "links.md"), "docs", "By"), "bob");
     await ops.itemAdd(root, { task: "COLT" }, { id: "cl-itm", title: "X" }, O);
     await ops.dropItem(root, "COLT", "cl-itm", { reason: "no", closedBy: "carol", ...O });
     assert.equal(await field(CL("COLT"), "cl-itm", "ClosedBy"), "carol");

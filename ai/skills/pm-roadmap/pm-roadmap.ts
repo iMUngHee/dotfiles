@@ -4,7 +4,7 @@
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as ops from "./ops.ts";
-import { nextCandidates, resolveCurrentPlan, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, taskMode, myItems, boardByOwner, type Candidate } from "./join.ts";
+import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, taskMode, myItems, boardByOwner, type Candidate } from "./join.ts";
 import { validateRoadmap, formatReport } from "./validate.ts";
 import { requireActor, resolveActor, resolveActorSource } from "./actor.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
@@ -398,24 +398,6 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       await ops.addTaskMemory(root, key, { title, note: str(opts.note), date: str(opts.date), by: await collabBy(root, key, opts) });
       return { out: `memory ${key}: + ${title}`, code: 0 };
     }
-    // pm-context link writes route here (single write path; lock + atomic write via ops).
-    case "links": {
-      const [key, sub] = pos;
-      if (sub === "add") {
-        const label = str(opts.label) ?? pos[2];
-        const url = str(opts.url);
-        if (!key || !label || !url) return { out: "links add needs <KEY> <label> --url <url> [--triggers <csv>] [--summary <text>]", code: 1 };
-        await ops.addTaskLink(root, key, { label, url, triggers: str(opts.triggers), summary: str(opts.summary), by: await collabBy(root, key, opts) });
-        return { out: `links ${key}: + ${label}`, code: 0 };
-      }
-      if (sub === "remove") {
-        const match = str(opts.match) ?? pos[2];
-        if (!key || !match) return { out: "links remove needs <KEY> <match>", code: 1 };
-        await ops.removeTaskLink(root, key, match);
-        return { out: `links ${key}: - ${match}`, code: 0 };
-      }
-      return { out: "links subcmd must be 'add' or 'remove'", code: 1 };
-    }
     // collab ownership: assign sets an explicit owner ('-' unassigns); claim self-assigns the resolved actor.
     case "assign": {
       const [key, id, owner] = pos;
@@ -455,13 +437,8 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       const { actor, source } = resolveActorSource(root, opts);
       return { out: actor ? `${actor}  (source: ${source})` : "(no actor — set PM_ACTOR, run 'pm whoami <name>', or set git user.email)", code: 0 };
     }
-    // Read-only launcher/dashboard projection for the checkout-local selected plan.
-    case "current-task": {
-      const current = await resolveCurrentPlan(root);
-      return { out: current.state === "linked" ? current.item.key : "", code: 0 };
-    }
     default:
-      return { out: `pm-roadmap <list|tree|get|next|recent|validate|migrate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|links|current-task|persist|complete|reclassify|plan-step|select|worktree|whoami|assign|claim|mine|who>`, code: cmd ? 1 : 0 };
+      return { out: `pm-roadmap <list|tree|get|next|recent|validate|migrate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree|whoami|assign|claim|mine|who>`, code: cmd ? 1 : 0 };
   }
 }
 

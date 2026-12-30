@@ -33,9 +33,7 @@ async function main() {
     assert.equal(getField(closed.blocks[0], "reason"), "(migrated)");
     assert.deepEqual(parseBlocks(serializeBlocks(closed.title, closed.blocks)), closed);
 
-    // links.md + memory.md (same grammar) round-trip
-    const links = parseBlocks(`# K — Links\n\n- **Wiki** — \n  - URL: https://x\n  - Triggers: a, b\n  - Summary: s\n`);
-    assert.deepEqual(parseBlocks(serializeBlocks(links.title, links.blocks)), links);
+    // memory.md (same grammar) round-trip
     const mem = parseBlocks(`# K — Memory\n\n- **decision** — \n  - Note: keep it\n  - Date: 2026-06-10\n`);
     assert.deepEqual(parseBlocks(serializeBlocks(mem.title, mem.blocks)), mem);
 
@@ -43,7 +41,7 @@ async function main() {
     // A well-formed document reports none, so the guard never fires on ordinary data.
     assert.deepEqual(parsed.orphans, []);
     assert.deepEqual(closed.orphans, []);
-    assert.deepEqual(links.orphans, []);
+    assert.deepEqual(mem.orphans, []);
 
     // A multi-line value: only the first line lands in the field, the rest is stranded.
     const stranded = parseBlocks(`# K — Backlog\n\n- **a** — t\n  - Note: one\n\nSTRANDED\n`);

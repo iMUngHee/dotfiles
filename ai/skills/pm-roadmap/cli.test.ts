@@ -210,43 +210,9 @@ async function main() {
     assert.equal((await cli("validate")).code, 0, "validate clean after memory write");
     assert.equal((await cli("memory", "ALPHA", "bogus")).code, 1, "unknown memory subcmd rejected");
 
-    // pm-context link writes route through ops (single write path; upsert by label)
-    assert.equal((await cli("links", "ALPHA", "add", "wiki", "--url", "https://wiki.example.com/x", "--triggers", "alpha,beta", "--summary", "Spec page")).code, 0);
-    let lk = await readFile(join(root, ".agents/tasks/ALPHA/links.md"), "utf8");
-    assert.ok(lk.includes("- **wiki**") && lk.includes("URL: https://wiki.example.com/x") && lk.includes("Triggers: alpha,beta") && lk.includes("Summary: Spec page"), "link written");
-    assert.equal((await cli("links", "ALPHA", "add", "wiki", "--url", "https://wiki.example.com/y")).code, 0); // same label → upsert
-    lk = await readFile(join(root, ".agents/tasks/ALPHA/links.md"), "utf8");
-    assert.equal((lk.match(/- \*\*wiki\*\*/g) ?? []).length, 1, "upsert by label: single block");
-    assert.ok(lk.includes("https://wiki.example.com/y"), "upsert updated the URL");
-    await assert.rejects(() => cli("links", "ALPHA", "add", "bad", "--url", "ftp://nope"), /http/); // non-http URL rejected (ops throws)
-    assert.equal((await cli("links", "ALPHA", "remove", "wiki")).code, 0);
-    assert.ok(!(await readFile(join(root, ".agents/tasks/ALPHA/links.md"), "utf8")).includes("wiki"), "link removed");
-    await assert.rejects(() => cli("links", "ALPHA", "remove", "wiki"), /no link/); // removing a missing link errors (ops throws)
-
-    // current-task resolves only the Task linked to the selected current plan.
-    const currentTaskPlan = ".agents/plans/2026-06-22-followup-x.md";
-    await writeFile(join(root, currentTaskPlan), `---
-id: followup-x
-title: Follow up
-status: draft
-pm_loop: true
-base_branch: main
-base_commit: 0123456789012345678901234567890123456789
-branch: agent/followup-x
-worktree: .agents/worktrees/followup-x
----
-# followup-x
-`);
-    assert.equal((await cli("plan", "ALPHA", "followup-x", currentTaskPlan)).code, 0);
-    await mkdir(join(root, ".agents", "state"), { recursive: true });
-    await writeFile(join(root, ".agents", "state", "current.txt"), `${currentTaskPlan}\n`);
-    assert.equal((await cli("current-task")).out.trim(), "ALPHA", "current-task = linked current plan's Task");
-    await writeFile(join(root, ".agents", "state", "current.txt"), "");
-    assert.equal((await cli("current-task")).out.trim(), "", "empty current plan → empty current-task");
-
     // path-traversal guard: a malformed / path-bearing task KEY is rejected at the taskDir chokepoint
     await assert.rejects(() => cli("get", "anything", "--task", "../evil"), /invalid task key/);
-    await assert.rejects(() => cli("links", "../evil", "add", "x", "--url", "https://x.example.com"), /invalid task key/);
+    await assert.rejects(() => cli("memory", "../evil", "add", "x"), /invalid task key/);
 
     // --status validation: close/complete reject a non-{done,dropped} status (code 1, before any write)
     assert.equal((await cli("close", "ALPHA", "whatever", "--status", "bogus")).code, 1, "close rejects bad --status");

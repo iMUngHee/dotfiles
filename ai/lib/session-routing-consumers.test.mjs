@@ -109,17 +109,11 @@ test("every interactive current-plan consumer declares session-aware routing or 
     "ai/skills/plan-review/SKILL.md",
     "ai/skills/verify/SKILL.md",
     "ai/skills/retro/SKILL.md",
-    "ai/skills/pm-context/SKILL.md",
     "ai/skills/grill/SKILL.md",
   ];
   for (const path of sessionAware) {
     assert.match(await readFile(join(repo, path), "utf8"), /resolve-session/, `${path} must resolve the originating session`);
   }
-
-  const pmContext = await readFile(join(repo, "ai/skills/pm-context/SKILL.md"), "utf8");
-  const listSection = pmContext.match(/### list\n([\s\S]*?)(?=\n### manage)/)?.[1] ?? "";
-  assert.match(listSection, /resolve-session/, "pm-context list must derive its marker from the session plan");
-  assert.doesNotMatch(listSection, /pm current-task/, "pm-context list must not consume launcher state");
 
   const worktree = await readFile(join(repo, "ai/skills/worktree/SKILL.md"), "utf8");
   assert.match(worktree, /bind-session/);
@@ -127,7 +121,7 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(worktree, /unbound main/);
 
   const roadmap = await readFile(join(repo, "ai/skills/pm-roadmap/SKILL.md"), "utf8");
-  assert.match(roadmap, /launcher\/dashboard/);
+  assert.match(roadmap, /launcher callers/);
   assert.match(roadmap, /session-routing block/);
 
   for (const path of ["claude/CLAUDE.md", "codex/DEVGUARD.md", "claude/README.md", "codex/README.md"]) {

@@ -89,34 +89,6 @@ worktree: .agents/worktrees/agent/a-current
 - [ ] wire the mapped checkout
 `);
     await ops.itemSetPlan(root, "A", "a-cur", currentPlan, O);
-    await mkdir(join(root, ".agents", "state"), { recursive: true });
-    await writeFile(join(root, ".agents", "state", "current.txt"), `${currentPlan}\n`);
-    const linkedCurrent = await j.resolveCurrentPlan(root);
-    assert.equal(linkedCurrent.state, "linked");
-    assert.equal(linkedCurrent.state === "linked" ? linkedCurrent.item.key : null, "A");
-    assert.equal(linkedCurrent.state === "linked" ? linkedCurrent.plan.nextStep : null, "wire the mapped checkout");
-
-    const standalonePlan = ".agents/plans/2026-06-22-standalone.md";
-    await writeFile(join(root, standalonePlan), `---
-id: standalone
-title: Standalone
-status: active
-pm_loop: false
-base_branch: main
-base_commit: 0123456789012345678901234567890123456789
-branch: agent/standalone
-worktree: .agents/worktrees/standalone
----
-# standalone
-`);
-    await writeFile(join(root, ".agents", "state", "current.txt"), `${standalonePlan}\n`);
-    assert.equal((await j.resolveCurrentPlan(root)).state, "standalone");
-    await writeFile(join(root, ".agents", "state", "current.txt"), ".agents/plans/missing.md\n");
-    const staleCurrent = await j.resolveCurrentPlan(root);
-    assert.equal(staleCurrent.state, "stale");
-    assert.equal(staleCurrent.state === "stale" ? staleCurrent.reason : null, "missing_plan");
-    await writeFile(join(root, ".agents", "state", "current.txt"), "");
-    assert.equal((await j.resolveCurrentPlan(root)).state, "empty");
 
     const view = await j.resolveItem(root, "A", "a-cur");
     assert.ok(view && view.key === "A" && !view.closed);

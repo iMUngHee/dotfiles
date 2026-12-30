@@ -122,9 +122,9 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
       taskModeVal = coerceMode(mode);
       roster = (getFmField(fm, "collaborators") || "").split(",").map((s) => s.trim()).filter(Boolean);
     }
-    // C17 — links.md and memory.md carry no other invariants, but they use the same grammar
-    // and are what the dashboard writes, so the orphan scan covers them too.
-    for (const sec of ["backlog", "closed", "links", "memory"] as const) {
+    // C17 — memory.md carries no other invariant, but it uses the same grammar, so the
+    // orphan scan covers it too.
+    for (const sec of ["backlog", "closed", "memory"] as const) {
       const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
       for (const o of await orphansOf(pathJoin(dir, key, `${sec}.md`))) {
         err("C17", `${key}/${sec}`, `line ${o.line} is outside any item block and the next write will destroy it: ${JSON.stringify(clip(o.text))}`);
@@ -266,7 +266,7 @@ export function formatReport(r: ValidationReport): string {
 }
 
 if (process.argv[1] && (await import("node:url")).fileURLToPath(import.meta.url) === process.argv[1]) {
-  const root = process.argv[2] || process.env.TASK_CONTEXT_ROOT || process.cwd();
+  const root = process.argv[2] || process.cwd();
   const report = await validateRoadmap(root);
   console.log(formatReport(report));
   process.exit(report.errors.length > 0 ? 1 : 0);
