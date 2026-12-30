@@ -34,14 +34,17 @@ What kind of app this is and what it is optimising for. The references studied, 
 and screenshot path, and which one the direction is taken from.
 
 ## Product Context
-Who uses it, for what jobs, what success looks like, what is out of scope.
+Who uses it, for what jobs, what success looks like, what is out of scope. What the owner has
+already said about this surface and others like it, in their words and without anything private.
 
 ## UX Model
-Screens and how they connect. The object × action matrix. The journeys, as replayable steps.
+The goal, how it is checked, the argument against it, what was dropped for it and how far the
+build got. Screens and how they connect. The object × action rows. The journeys, as replayable
+steps.
 
 ## Data & State Model
-What each object holds that the user sees. The states of each screen with their words and
-way out.
+What each object holds that the user sees, and how large the owner's real material is. The
+states of each screen with their words and way out.
 
 ## Interaction Model
 Keyboard map, pointer behaviour, destructive actions and their undo or confirmation,

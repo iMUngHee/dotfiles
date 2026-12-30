@@ -1,9 +1,12 @@
 # Review
 
-Find what is wrong with the running surface before the owner does. A whole-window screenshot
-looked at by the agent that built it catches almost nothing: the image reaches you scaled
-down, so a few pixels of misalignment vanish, and you see what you intended. Every step here
-exists to get around one of those two limits.
+Find what is wrong with the running surface before the owner does. The agent that built it
+cannot do that by looking: a whole-window screenshot reaches you scaled down, so a few pixels
+of misalignment vanish, and you see what you intended. So each question goes to whoever can
+answer it: geometry to scripts, behaviour to using it with real material, and what the screen
+means and whether it looks good to somebody who has never seen it. An audit, a touch-up or an
+older contract may have no goal, reference or recorded remarks: leave those questions out and
+say so.
 
 Scripts are in `../scripts/` relative to this file. The review `.mjs` scripts have no
 dependencies beyond Node; `measure-dom.js` runs inside the page, and `measure-uia.ps1` needs
@@ -11,8 +14,9 @@ PowerShell (`pwsh`) on Windows.
 
 ## 0. Capture
 
-Run the real build with realistic fixtures. Capture every in-scope screen and state at
-the medium's extremes (`media.md`). For build work, save captures in `.agents/design/review/`.
+Run the real build with a copy of the owner's own material at its full size. Capture every
+in-scope screen and state at the medium's extremes (`media.md`). For build work, save captures
+in `.agents/design/review/`, out of version control, and mask what is private in them.
 In Audit mode, keep captures and tiles outside the project in a temporary directory,
 then discard them. Report observations and measurements in the reply. Leave the
 contract and build unchanged.
@@ -29,7 +33,7 @@ leftover dialog over seven screens, a state that never loaded — and a reviewer
 them as the app's. A capture set that turns out to be invalid is redone, and the review of
 it does not count as a round.
 
-Replays act on throwaway fixtures only, never the owner's real data. Note anything a replay
+Replays act on copies only, never on the owner's real data. Note anything a replay
 leaves outside the fixture (files in the system trash, a file manager window).
 
 ## 1. Tiles — see real pixels
@@ -87,75 +91,72 @@ once in UI code usually is one. `--json` gives every location.
 Then compare screens with each other: the same kind of thing (section header, secondary
 text, list row, primary button) looks the same everywhere it appears.
 
-## 4. Replay and explore the running UI
+## 4. Use it
 
 Walk every journey in the contract on the running build, step by step, by actually
 operating it — with the pointer where a user would use the pointer and the keyboard where
 they would use the keyboard. At each step confirm the user sees what the journey says.
-A step you could not perform is recorded as not replayed, not as passed.
+A step you could not perform is recorded as not replayed, not as passed. For each `yes` cell
+of the matrix, do it once, and check each component kind's baseline.
 
-Then check the matrix: for each `yes` cell, do it once. For each component kind, check its
-baseline.
+Check the goal in the situation it names, the same way each round.
 
-After replay, explore every in-scope screen and its reachable controls, menus, overlays and
-links to related objects, including those missing from the contract. Use realistic fixtures
-and the roles and states that change what users can see or do. Record any area you could not
-exercise and why.
+Then be rough with it, with the largest material open: press the same thing many times
+quickly, drag, resize, hold the data back and look at the wait, press outside whatever is open.
+Watch for stutter, things that jump as they arrive, counts that grow by themselves, and
+anything slow enough to notice; measure what you noticed.
 
-In each area, attempt realistic tasks from a user goal and starting situation, without
-following the contract's click sequence. Follow questions that arise as you work. Can you
-inspect the item behind a summary, check what changed, find what depends on it, recover when
-a step fails, or tell whether the action took effect? Follow work across screens, related
-objects or tools as needed. Continue until you can verify the outcome, recover, hand off, or
-identify the first point where the work stops.
+Last, leave the journeys and explore. Reach every in-scope screen, menu, overlay and link to a
+related object, including those missing from the contract, in the roles and states that change
+what users can see or do. Attempt tasks from a goal and a starting situation instead of a click
+sequence, and follow the questions that arise: can you open the item behind a summary, check
+what changed, find what depends on it, recover when a step fails, tell whether it worked? Go on
+until the task is done, or to the first point where it stops. Record the starting state, what
+you tried, where it stopped, what was missing, and any area you could not exercise. Gaps the
+contract did not anticipate are findings too.
 
-Record the role and starting state, what the user tried, the exact point where it stopped,
-what was missing or hard to find, and the outcome the user needed. Check whether another
-reachable path or an explicit scope decision already addresses it. Include gaps the contract
-did not anticipate in Findings.
+## 5. Ask someone who has never seen it
 
-## 5. Beside the reference
+Hand the captures to a reviewer who has seen neither the code nor the contract — a fresh agent
+in its own context, or another available session. If delegation or sharing the captures is
+unavailable or unauthorized, finish the other checks and report that independent review remains
+outstanding; a self-check cannot substitute for it.
 
-Put each main screen next to the reference it was taken from, at the same size. Ask one
-question: would someone shown both believe they are products of the same quality? Name what
-makes the build look less finished — thinner hierarchy, weaker spacing rhythm, flatter
-surfaces, stock controls showing through, missing imagery, default icons — and propose
-a specific fix for each.
-
-Also put it next to a stock app of the toolkit. If the two are indistinguishable, the
-direction did not make it into the build.
-
-## 6. A reviewer in a separate context
-
-If delegation or sharing the captures is unavailable or unauthorized, finish the checks
-you can run and report why independent review remains outstanding. A self-check cannot
-substitute for an independent review.
-
-Otherwise hand the captures to a reviewer who has not seen the code or the contract's reasoning — a
-fresh agent in its own context, or another available session. The builder's knowledge of
-what was intended is exactly what must be absent. Give it only:
+First show it one capture alone, the one the goal is about, and ask what the goal says a person
+can now tell. Then give it only:
 
 - the screenshots and tiles,
-- the reference screenshots,
-- one line on what the app is for,
-- any capture caveats that would otherwise read as defects (a focus ring from keyboard
-  driving, a strip of desktop outside the window),
-- content notes the screens assume: what the fixture items are, the reading direction, what
-  a count is counting,
-- this brief: *"You are seeing this product for the first time. List everything that looks
-  wrong, unfinished, inconsistent or confusing, most costly first. For each: where it is,
-  what is wrong, and what you expected instead. Do not praise. Do not explain what the
-  design intends."*
+- beside each main screen, at the same size, the best product of the same kind (the reference)
+  and what the owner had before (the previous version, or an earlier prototype), without saying
+  which is which,
+- one line on what the app is for, but not what any screen or control is for,
+- what would otherwise read as a defect: a focus ring from keyboard driving, what the sample
+  items are, the reading direction,
+- these questions, for every screen:
 
-With many captures, split them between two reviewers by area (main screens; states and
-overlays) rather than handing one reviewer everything; each sees fewer images more closely.
-Check each reported finding against the capture before accepting it: a reviewer who cannot
-see a control in a still may report it missing.
+  1. *What is this screen for, and what did you look at first?*
+  2. *What does each control and each figure do or tell you, and why is it here? Write "I don't
+     know" where you don't.*
+  3. *Does it look dated or half-made? Beside the others, which would you rather use, and what
+     exactly makes the difference?*
+  4. *What else is wrong, unfinished, inconsistent or confusing? Most costly first.*
 
-Where the session can drive the app, give that reviewer the role, starting fixture, goal
-and expected outcome. Omit menu names and click sequences. Ask them to follow any questions
-that arise, as in step 4, and report where they stopped and what they needed to continue.
-Record when the separate reviewer could only review captures.
+  *Do not praise.*
+
+Hold the answers against what the contract says each screen and control is for. A wrong guess
+or an "I don't know" is a finding of at least `degrades`, even when the reviewer listed no
+defect there. Check every other finding against the capture before accepting it: a reviewer who
+cannot see a control in a still may report it missing.
+
+With many captures, split them between two reviewers by area rather than handing one everything.
+Where the session can drive the app, give the reviewer the role, starting material, goal and
+expected outcome as well, without menu names or click sequences, and ask where they stopped and
+what they needed to continue. Record when they could only see captures.
+
+## 6. Hold it against what the owner has said
+
+Go through the owner's earlier remarks recorded in Product Context, one by one, on the running
+build. One that would be made again blocks.
 
 ## Findings
 
@@ -166,7 +167,8 @@ Record each finding as:
   evidence: <tile path, measured delta, census line, or observed task step>
 ```
 
-- **blocks**: a journey cannot be completed, content cannot be read or reached.
+- **blocks**: a journey cannot be completed, content cannot be read or reached, or the owner
+  would have to repeat a remark.
 - **degrades**: works, but looks broken or unfinished, or slows the user down — a
   misaligned icon, a mid-word break, three greys for one role, a missing rename.
 - **polish**: a competent reviewer would mention it but not mind.
@@ -174,37 +176,19 @@ Record each finding as:
 In Audit mode, stop at the findings. Include the evidence itself in the reply so it
 remains useful after temporary files are gone.
 
-For build work, fix in-scope blocks and degrades and run the affected steps again.
-Add any newly confirmed in-scope path or state to the contract. After fixing
-it, repeat the task from the same starting state and replay the affected contract journeys.
-Findings about screens the work only touched through shared values — their own layout, their
-own controls — are reported as out of scope with their severity, not fixed and not hidden.
-A round includes capture, steps 1–5 on what changed, and a **new** separate-context reviewer
-who has seen neither the code nor the earlier rounds. Your own re-check does not close a
-round. Stop after three rounds or when a round ends with nothing above polish, and report.
+For build work, fix in-scope blocks and degrades, look for the same problem on every other
+screen, and repeat the affected journeys from the same starting state. Add any newly confirmed
+in-scope path or state to the contract. Findings about screens the work only touched through
+shared values — their own layout, their own controls — are reported as out of scope with their
+severity, not fixed and not hidden.
 
-## Optional review methods
-
-Pick a method when a finding leaves a specific question to answer.
-
-- **Tree testing** helps check where users look. Give them a goal and the menu labels and
-  hierarchy, then observe where they start and whether they reach the right destination.
-  [NN/g guide](https://www.nngroup.com/articles/interpreting-tree-test-results/)
-- **Cognitive dimensions** help examine hidden dependencies and changes that require repeated
-  edits. Check whether users can see what will be affected before making a change.
-  [Green and Blackwell](https://www.cl.cam.ac.uk/~afb21/CognitiveDimensions/CDtutorial.pdf)
-- **Service blueprinting** helps trace a task across tools or systems. Check what the user
-  sees and what happens to the same request or record across each handoff.
-  [Bitner, Ostrom and Morgan](https://doi.org/10.2307/41166446)
-- **Keystroke-Level Model (KLM)** helps compare the effort of repeated tasks on known paths.
-  Count the pointing and keystrokes for each path and state any timing assumptions.
-  [Card, Moran and Newell](https://doi.org/10.1145/358886.358895)
-- **Parallel prototyping** helps compare alternatives for fixing the same problem. Make a
-  lightweight prototype of each and try the same task in each one.
-  [Dow et al.](https://doi.org/10.1145/1879831.1879836)
+A round is the capture and steps 1 to 6 on what changed, step 5 with a **new** reviewer; your own
+re-check does not close one. **Stop after the
+round that finds nothing above polish, and after the third in any case, then show the owner what
+is left.**
 
 ## Reporting
 
 State what was reviewed and how, what was found and fixed, what remains with its severity,
-and what was not reviewed. For build work, attach the build beside its reference. Never write that the
-surface is finished on the strength of having built it — say what the review showed.
+how far the goal was reached, and what was not reviewed. For build work, attach the build
+beside its reference.

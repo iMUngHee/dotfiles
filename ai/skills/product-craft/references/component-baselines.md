@@ -10,6 +10,7 @@ you**. Where a component library provides the behaviour, use the library's — d
 - Reachable and operable by keyboard; focus is always visible and never trapped.
 - A name a screen reader can announce; icon-only controls carry a label and a tooltip.
 - Disabled controls say why, or are not shown.
+- What saves, sends or starts something runs once, however fast it is pressed.
 
 ## Text and code
 
@@ -34,7 +35,9 @@ you**. Where a component library provides the behaviour, use the library's — d
   stays visible when rows scroll, row hover and selection, column widths that survive long
   values.
 - **Tree or navigation**: the current location is marked; expand and collapse by pointer and
-  keys; deep items stay reachable at narrow widths.
+  keys; deep items stay reachable at narrow widths; a side bar can be narrowed or hidden.
+- **Map, canvas or board**: items can be moved; pressing empty space lets go of the selection;
+  hovering explains a mark, and a selection dims what is unrelated.
 - **Search or filter field**: clear control, a no-results state that says what was searched,
   results update without losing the query, Escape clears or closes.
 
@@ -51,8 +54,9 @@ you**. Where a component library provides the behaviour, use the library's — d
 
 ## Feedback and overlays
 
+- **Menu, panel or dialog**: Escape and a press outside close it, unless typed work would be lost.
 - **Dialog**: a title that states the decision, buttons labelled with the action ("Delete 3
-  books", not "OK"), the safe choice easy, Escape cancels, focus goes in and comes back.
+  books", not "OK"), the safe choice easy, focus goes in and comes back.
 - **Destructive action**: names what will be lost, confirms or offers undo.
 - **Notification or toast**: says what happened, offers the obvious next action, goes away on
   its own unless it reports an error, never covers what the user is working on.
@@ -80,4 +84,5 @@ you**. Where a component library provides the behaviour, use the library's — d
   a clear save, and a way to return to defaults for anything risky.
 - **First run**: the empty app says what it is for and offers the first action.
 - **Light and dark**: both supported, or the choice to support one made on purpose.
-- **Shortcuts**: discoverable — in menus, tooltips or a list.
+- **Shortcuts**: discoverable — in menus, tooltips or a list — and written with the keys of the
+  machine in use (⌘K on a Mac).

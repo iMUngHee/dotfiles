@@ -65,9 +65,10 @@ get there. Same screen, same realistic content in each.
 The owner is there for what only they can decide. Two things make a round of candidates
 tiring: flaws you could have found yourself, and too much to look at.
 
-- **Critique first.** Render each screen, run the checks of `review.md` on it, and the
-  `impeccable` skill's critique when it is installed. Fix what they find before the owner
-  sees anything. A candidate with clipped text is not a candidate.
+- **Critique first.** Render each screen, run the checks of `review.md` on it, its questions to
+  a new reviewer and the owner's earlier remarks included, and the `impeccable` skill's critique
+  when it is installed. Fix what they find before the owner sees anything. A candidate with
+  clipped text is not a candidate.
 - **Show little.** Two or three screens that differ in kind settle the direction. Draw the
   rest afterwards. When there are more than four anyway, put the ones that settle the most
   first: the board opens on the first three.
@@ -152,12 +153,6 @@ fall back to pictures and a question in the conversation when Node is missing.
 
 Record the answer in the Decision Log in the owner's words. When they answer in the
 conversation instead, use that and run `board.mjs stop <dir>`.
-
-## When the owner is away
-
-Build one direction from the reference that best fits what the owner has said, as
-`SKILL.md` describes. Still record the references you did not choose and why, and leave them
-on the board beside the built result.
 
 ## Writing it into the contract
 

@@ -1,6 +1,6 @@
 ---
 name: product-craft
-description: "Design and build client surfaces that look current and miss nothing basic: pages, apps, dashboards, desktop and mobile windows, terminal UIs, decks. Sources real references, a design system and assets before designing, derives UX checks from the app's own objects, and reviews the render with crops, measurement and a separate reviewer. Use for new or materially changed surfaces, redesigns, UX/UI audits, and design-contract.md work. Skip routine frontend edits with no UX/UI decision, PR review, and completed-feature verification."
+description: "Design and build client surfaces that look current and miss nothing basic: pages, apps, dashboards, desktop and mobile windows, terminal UIs, decks. Starts from real references and a goal that looks out of reach, and reviews the render with measurement, real material and a reviewer who has never seen it. Use for new or materially changed surfaces, redesigns, UX/UI audits and design-contract.md work. Skip routine frontend edits with no UX/UI decision, PR review and completed-feature verification."
 argument-hint: "[audit] [surface request]"
 disable-model-invocation: false
 ---
@@ -17,10 +17,11 @@ Three habits produce generic, gap-ridden surfaces. Each step below exists to bre
 
 - **Designing from principles instead of from a reference.** A finished product is thousands
   of decisions that already fit together. Start from one and carry its values.
-- **Deriving UX from the request instead of from the objects.** Nobody asks for rename,
-  delete, or syntax highlighting. They are owed anyway.
+- **Deriving UX from the request or from a list.** Both settle for what somebody already
+  thought of. Aim first at a goal that looks out of reach; lists then find what is owed without
+  being asked for: rename, delete, syntax highlighting.
 - **Reviewing by glancing at a whole screenshot you built yourself.** A downscaled window
-  hides a 3px offset, and the builder sees what they meant to make.
+  hides a 3px offset, and the builder knows what every control was meant to say.
 
 ## When to use
 
@@ -52,10 +53,9 @@ rewriting its older sections.
 
 ## The loop
 
-Each step has one reference file. Read it when you reach the step, not before. Each of steps
-1–4 ends by writing its result into `design-contract.md` before the next begins — the matrix
-and journeys exist in the contract before anything is built, because they are what the build
-and the review are checked against. Written afterwards, they only describe what was made.
+Each step names its reference files. Read them when you reach it, not before. Each of steps
+1–4 ends by writing its result into `design-contract.md` before the next begins, because the
+build and the review are checked against it. Written afterwards, it only describes what was made.
 
 ### 1. Frame
 
@@ -65,27 +65,30 @@ the toolkit, the kind of app it is, who uses it and for what, and the depth. The
 pane width, no font weight). Read `references/media.md` for the medium. If the ceiling makes
 the requested quality impossible, say so now rather than redesigning three times inside it.
 
+Then find **what the owner has already said** about this surface and others like it: the
+contract's Decision Log, the project's notes, and their own prompts in the tools' histories
+(`~/.claude/history.jsonl`, `~/.codex/history.jsonl`). Read these through rather than searching
+for a word; people write "why is this here", not "UI". Copy every remark that would apply here
+into Product Context, in their words and without anything private. Having to say a thing twice
+is the fault an owner forgives least, so go through the list again before showing anything.
+
 ### 2. Materials — `references/materials.md`
 
-Before any layout or colour decision, collect:
-
-- **References**: real products of the same kind and medium, captured as screenshots.
-- **A design system or component library** when the stack has one and the project does not.
-- **An asset inventory**: every icon, app icon, illustration, placeholder and empty-state image
-  the surface needs, each with a source.
-
-No reference, no direction. A direction that cannot point at what it was taken from is a
-default in disguise.
+Before any layout or colour decision, collect captured **references** (real products of the same
+kind and medium), a **design system or component library** when the stack has one and the
+project does not, and an **inventory of every asset** the surface needs, each with a source.
+A direction that cannot point at what it was taken from is a default in disguise.
 
 ### 3. Experience — `references/experience.md`
 
-Derive what the surface owes from the app itself:
+Aim first, check second:
 
-- An **object × action matrix**: discover what users can do and which product rules change
-  the result before narrowing the scope. Use the product's behaviour and the references to
-  check the matrix. Mark material unknowns `open` and record what would resolve them.
-- **Journeys**: every reachable user scenario in scope, written as steps that can be replayed
-  on the build. Record the UI response and next step for each path before moving to Direction.
+- **A goal for the person using it** that looks out of reach, set before any screen has a name,
+  argued against once and checkable on the build. Design the answer that reaches it first.
+- An **object × action matrix**, used as a checklist for what that answer left out. A filled
+  cell that works against the goal is a gap.
+- **Journeys**: the goal's own task and every other reachable scenario in scope, written as
+  steps that can be replayed on the build.
 - **States** each screen can be in, and the **component baselines** from
   `references/component-baselines.md` for every component kind in use.
 
@@ -96,7 +99,7 @@ Keep them provisional.
 
 Turn the materials into one committed look: concrete values (palette, type, radius, spacing
 rhythm, density, icon style, motion) taken from the chosen reference, each with its source.
-Use the journeys to decide which screens, controls, messages, and transitions the UI needs.
+Use the journeys to settle the controls, messages and transitions each screen needs.
 Check the design against every recorded path before building.
 
 - **Owner present** → critique and fix two or three candidates yourself, then show them on
@@ -113,12 +116,10 @@ toolkit facts.
 
 ### 6. Review — `references/review.md`
 
-Review the running build with native-resolution tiles, geometry measurements, a style
-census, journey replay, exploratory tasks across the in-scope UI and reference comparisons.
-Use an independent reviewer when authorized and available. Otherwise finish the checks
-you can run and report that independent review is outstanding.
-For build work, fix in-scope findings and repeat the affected checks. Stop after three
-rounds or when nothing above polish remains. Report what is left.
+Scripts measure geometry and consistency. You use the running build with material of the owner's
+real size. A reviewer who has never seen it says what each screen is for, why each control is
+there, and whether it looks dated beside the best of its kind and what came before. Fix what is
+found and repeat, up to the stopping rule in `review.md`.
 
 Do not report the surface as done on the strength of having built it. The review output is
 the evidence.
@@ -136,18 +137,13 @@ picks, nothing else.
 3. Build that one direction properly rather than several mocks nobody will look at.
 4. Leave the captured references and the built result on the board (`references/interface.md`),
    so the owner can redirect with one sentence.
-5. Record one line in the contract's Decision Log: what you chose, from which reference, and
-   why. Include that choice in **Decided for you** (see Reporting).
+5. Record in the contract's Decision Log what you chose, from which reference and why, and which
+   references you left. Include the choice in **Decided for you** (see Reporting).
 
 ## What to record
 
-`design-contract.md` is a working document, not a ledger. It holds what the next agent needs
-in order to continue the surface without re-deriving it: the frame, the references and the
-values carried from them, the matrix, the journeys, the asset inventory, and the decision
-log. Template and rules: `references/contract.md`.
-
-Write it only where the owner has asked for the surface to be built or the contract to be
-written. An audit writes nothing.
+`design-contract.md` holds what the next agent needs in order to continue the surface without
+re-deriving it. Template and rules, including when not to write one: `references/contract.md`.
 
 ## Audit mode
 

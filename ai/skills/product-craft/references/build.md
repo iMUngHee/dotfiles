@@ -32,8 +32,9 @@ over without loss.
   Restyle through the library's supported means before replacing a control wholesale. When a
   design needs a custom control, it also needs keyboard handling, focus, accessibility names,
   every state, and the platform's contrast themes — budget for that or change the design.
-- **Set real content into it**: the long title, the 200-item list, the Korean strings, the
-  empty library. Fixtures with three short rows hide everything.
+- **Set real content into it**, at the size noted in the contract: the long title, the
+  20,000-file project, the Korean strings, the empty library. Three short rows hide everything,
+  slowness first.
 
 ## Covering the behaviour
 
