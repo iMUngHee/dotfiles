@@ -136,6 +136,15 @@ timeout = 5
 command_windows = "pwsh.exe -NoProfile -File \"$HOME/.config/codex/hooks/run-bash-hook.ps1\" protect-files.sh"
 statusMessage = "codex file safety"
 
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "$HOME/.config/codex/hooks/publish-guard.sh"
+timeout = 5
+command_windows = "pwsh.exe -NoProfile -File \"$HOME/.config/codex/hooks/run-bash-hook.ps1\" publish-guard.sh"
+
 [[hooks.PostToolUse]]
 matcher = "(^|[.]|__)(Write|Edit|apply_patch)$"
 

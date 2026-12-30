@@ -157,6 +157,7 @@ On Windows, every shell hook uses `command_windows` to pass stdin through `run-b
 - `SessionStart` and `UserPromptSubmit` → `pager-hook.sh` delivers mail from other sessions (see Status Line).
 - `SessionStart`, `UserPromptSubmit` and `Stop` → `gaebu hook codex` injects the team position card and records prompt evidence.
 - `PreToolUse` → `protect-files.sh` blocks sensitive file access (lockfiles are left to their package managers).
+- `PreToolUse` → `publish-guard.sh` runs the publish check that Claude Code runs too (`ai/lib/publish-guard.sh`; see Hooks in `claude/README.md`). Approve a new hook once in `/hooks`, or Codex skips it.
 - `PostToolUse` → `post-edit-pipeline.sh` auto-formats edited files within a time limit.
 - `Stop` → `stop-gate.sh` runs the final gate and then sends task completion or review-needed notifications.
 - `PermissionRequest` → `codex/hooks/notify.sh approval` sends approval notifications.

@@ -182,6 +182,9 @@ Everything here passed on Linux on 2026-12-30.
       and that the browser skill stops on HTTP 403.
 - [ ] review-lessons `collect.mjs`: run once on each, and against a GitHub Enterprise host.
       pr-body `read-pr.mjs` and its re-read before the write: update one real PR on each.
+- [ ] The publish check: from an agent session, `gh issue comment 1 -R rust-lang/rust -b x`
+      is refused before it runs, and `git status` is not. On Windows the answers sent from
+      Discord have no test. Approve the hook in Codex `/hooks` first.
 - [ ] Two supported REA versions with `vendor.sh sync rea@<version>`: both MCP
       registrations keep the same installed entrypoint.
 

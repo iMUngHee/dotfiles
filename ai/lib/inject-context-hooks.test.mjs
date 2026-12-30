@@ -234,10 +234,11 @@ test("paired injection configurations allow exactly thirty seconds", async () =>
   assert.match(codex, /command = "\$HOME\/\.config\/codex\/hooks\/inject-context\.sh"\ntimeout = 30\b/);
 
   const windowsCommands = codex.match(/^command_windows = .*run-bash-hook\.ps1.*$/gm) ?? [];
-  assert.equal(windowsCommands.length, 11);
+  assert.equal(windowsCommands.length, 12);
   assert.match(windowsCommands.join("\n"), /inject-context\.sh/);
   assert.match(windowsCommands.join("\n"), /pager-hook\.sh/);
   assert.match(windowsCommands.join("\n"), /gaebu-hook\.sh/);
+  assert.match(windowsCommands.join("\n"), /publish-guard\.sh/);
 
   const windowsRunner = await readFile(join(repo, "codex", "hooks", "run-bash-hook.ps1"), "utf8");
   assert.match(windowsRunner, /\[Console\]::In\.ReadToEnd\(\)/);
