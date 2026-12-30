@@ -87,6 +87,10 @@ exit ${failure === "cli" ? 1 : 0}
     assert.match(run("--max-budget-usd=" + value).stderr, /positive/);
   }
   assert.match(run("--tool", "codex", "--max-budget-usd", "1").stderr, /requires --tool claude/);
+  rmSync(join(root, "git"));
+  const beforeLaunch = JSON.parse(run().stderr);
+  assert.equal(beforeLaunch.result, "error");
+  assert.equal(beforeLaunch.usd, 0);
 });
 
 test("external runs save only the transcript, call log and final checkout", { skip: process.platform === "win32" }, t => {

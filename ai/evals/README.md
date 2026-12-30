@@ -32,7 +32,7 @@ node ai/evals/run.mjs --local-login --tool codex --case stage --rules none --rul
 
 - `--case` accepts a comma-separated list or `all` (default). Omit `--model` for the CLI default.
 - `--max-budget-usd 0.75` passes a positive dollar budget to each Claude invocation. Codex rejects this option. The runner cannot guarantee when Claude stops relative to that amount. Account for concurrent trials and possible overspend separately.
-- Every Claude row includes `usd`, even on errors. A number (including zero) is the CLI estimate. `null` means the cost is unknown. Pause budgeted runs until you reconcile missing costs.
+- Every Claude row includes `usd`, even on errors. Setup failures before launching Claude cost zero. After launch, a number (including zero) is the CLI estimate. `null` means the cost is unknown. Pause budgeted runs until you reconcile missing costs.
 - Each `--rules` adds a condition. Supply a plain-text rule with any templates resolved. The runner places it in the tool's user instruction file, `CLAUDE.md` or `AGENTS.md`. The default condition `none` uses an empty file.
 - Trials equal cases × conditions × repeats. The last example runs nine trials, each in a new Git repository. `--jobs` defaults to 1. Keep at most four trials running in total.
 - stdout shows counts by case, model and condition. stderr emits a JSON row per trial including the first failed criterion and usage when available. Redirect it to a private file outside the checkout. Input totals include cached tokens. Claude's USD figure is the CLI estimate. Exit 0 indicates success (including ungraded runs), 1 a failed criterion and 2 a trial error. An execution error is inconclusive.

@@ -73,7 +73,7 @@ async function trial({ name, arm, i }) {
   const dir = mkdtempSync(join(local ? "/tmp" : tmpdir(), "rule-eval-"));
   const repo = join(dir, "repo");
   const row = { tool: opt.tool, model: opt.model ?? "default", case: opt.probe ? "probe" : name, rules: arm.path, run: i };
-  if (claude) row.usd = null;
+  if (claude) row.usd = 0;
   try {
     let prompt = fixture(name, repo, external);
     const home = join(dir, "home");
@@ -145,6 +145,7 @@ async function trial({ name, arm, i }) {
     }
     writeFileSync(env.EVAL_LOG, "");
     env.PATH = join(dir, "bin") + delimiter + env.PATH;
+    if (claude) row.usd = null;
     const child = promisify(execFile)(command, [...args, prompt], {
       env, cwd: repo, timeout: 900_000, maxBuffer: 32 * 1024 * 1024,
     });
