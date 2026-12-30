@@ -143,10 +143,14 @@ After a close, check the plan/task state and the worktrees once, and report the 
 "$pm" worktree validate --all
 ```
 `--all` lists in `warnings` the worktrees that finished plans left behind.
-After a merge or an explicit drop, prune the plan's clean worktree from the main checkout if
-cleanup was authorized. Otherwise offer to prune it. Keep the branch, respect holds and never
-force removal. A `done` plan still awaiting merge keeps its worktree.
+After a merge or an explicit drop, prune the plan's worktree from the main checkout without asking.
+The command refuses uncommitted changes and a worktree another plan uses, but deletes ignored files
+for good. List those first and move out anything that a build or an install does not recreate. Once
+the commits are on the base branch, delete the plan's branch with `git branch -d` and leave one that it
+refuses. Respect holds and never force either. A `done` plan still awaiting merge keeps its worktree,
+and a dropped plan keeps its branch.
 ```bash
+git -C <worktree> status --short --ignored
 "$pm" worktree prune --plan <plan-path>
 ```
 
