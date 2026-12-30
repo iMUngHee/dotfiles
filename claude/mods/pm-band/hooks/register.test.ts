@@ -440,6 +440,17 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
 
   })
 
+  test('a listing of an unexpected shape is named in both tabs, not drawn', async ($, on) => {
+    const w = world(on)
+    w.listing = () => ({ eligible: [{}], blocked: [], inbox: 0 }) as unknown as Listing
+    await started($, w)
+    const ui = await openPane($, w)
+    for (const key of ['tab-backlog', 'tab-graph']) {
+      await ui.press({ key })
+      expect(textOf(await ui.drawn())).toContain('⚠ backlog: unexpected list output')
+    }
+  })
+
   const KEPT: [string, Listing, string][] = [
     ['a listing', LISTING, 'needs-demo'],
     ['an empty listing', { eligible: [], blocked: [], inbox: 0 }, 'The backlog is empty.'],

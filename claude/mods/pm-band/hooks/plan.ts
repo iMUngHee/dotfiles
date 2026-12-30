@@ -124,19 +124,34 @@ export function resolvedOf(run: Run): Resolved {
   }
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+function isItem(value: unknown): value is Item {
+  if (typeof value !== 'object' || value === null) return false
+  const item = value as Partial<Record<keyof Item, unknown>>
+  return (
+    [item.key, item.id, item.title, item.priority, item.status].every(isText) &&
+    typeof item.order === 'number' &&
+    (item.plan === null || isText(item.plan)) &&
+    Array.isArray(item.dependsOn) &&
+    item.dependsOn.every(isText) &&
+    (item.blockedBy === undefined || isText(item.blockedBy)) &&
+    [undefined, 'dependency', 'order'].some(reason => reason === item.blockedByReason)
+  )
+}
+
+const isItems = (value: unknown): value is Item[] => Array.isArray(value) && value.every(isItem)
+
+/** `pm list --json`, every field the views read checked: one odd item would blank the whole pane. */
 export function listingOf(run: Run): Listing | { error: string } {
   const failure = failureOf(run)
   if (failure) return { error: failure }
   try {
-    const json = JSON.parse(run.stdout) as Partial<Listing>
-    if (!Array.isArray(json.eligible) || !Array.isArray(json.blocked)) {
+    const { eligible, blocked, inbox } = JSON.parse(run.stdout) as Partial<Record<keyof Listing, unknown>>
+    if (!isItems(eligible) || !isItems(blocked) || typeof inbox !== 'number') {
       return { error: 'unexpected list output' }
     }
-    return {
-      eligible: json.eligible,
-      blocked: json.blocked,
-      inbox: typeof json.inbox === 'number' ? json.inbox : 0,
-    }
+    return { eligible, blocked, inbox }
   } catch {
     return { error: 'unreadable list output' }
   }

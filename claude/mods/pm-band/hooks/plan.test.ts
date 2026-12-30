@@ -151,6 +151,24 @@ describe('plan', () => {
     expect(listingOf(ok('{"eligible":1}'))).toEqual({ error: 'unexpected list output' })
   })
 
+  test('a listing holding anything but whole items is an error, in either half', () => {
+    const good = item({ key: 'A', id: 'a', plan: '.agents/plans/a.md', dependsOn: ['b'], blockedBy: 'b', blockedByReason: 'order' })
+    const read = (eligible: unknown[], blocked: unknown[], inbox: unknown = 0) =>
+      listingOf(ok(JSON.stringify({ eligible, blocked, inbox })))
+    const refused = { error: 'unexpected list output' }
+
+    expect(read([good], [good])).toEqual({ eligible: [good], blocked: [good], inbox: 0 })
+    for (const odd of [{}, null, 'a', [good]]) {
+      expect([odd, read([odd], [])]).toEqual([odd, refused])
+      expect([odd, read([good], [good, odd])]).toEqual([odd, refused])
+    }
+    for (const field of Object.keys(good)) {
+      expect([field, read([{ ...good, [field]: { odd: true } }], [])]).toEqual([field, refused])
+    }
+    expect(read([{ ...good, dependsOn: [1] }], [])).toEqual(refused)
+    expect(read([good], [], '2')).toEqual(refused)
+  })
+
   test('the backlog groups by task, ranks, and marks blocked and current', () => {
     const listing: Listing = {
       eligible: [
