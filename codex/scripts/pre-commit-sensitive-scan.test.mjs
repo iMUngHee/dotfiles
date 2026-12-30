@@ -80,6 +80,21 @@ test("ticket identifiers in staged filenames remain warnings", async (t) => {
   assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
 });
 
+test("ordinary hyphenated names containing sk pass", async (t) => {
+  const result = (await fixture(t, "task-" + "management-dashboard-v2")).run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+for (const prefix of ["sk-", "sk-ant-", "sk-proj-"]) {
+  test(`a quoted ${prefix} key fails with only its masked value`, async (t) => {
+    const key = prefix + "a".repeat(20) + "_end";
+    const result = (await fixture(t, `key="${key}"`)).run();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(`token-like secret (${key.slice(0, 6)}..._end)`), result.stdout);
+    assert.ok(!result.stdout.includes(key));
+  });
+}
+
 test("an empty index passes", async (t) => {
   const result = (await fixture(t)).run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
