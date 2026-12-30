@@ -24,14 +24,12 @@ git show --first-parent --name-only --format= HEAD 2>/dev/null
 The dispatcher may provide this record from its already validated session-routing block:
 
 ```text
-validated_plan_path: <canonical repository-relative plan path>
+validated_plan_path: <absolute path of the plan file>
 validated_plan_status: active
-validated_plan_main_root: <canonical main checkout>
 ```
 
-Use the record only when all three fields are present, `validated_plan_status` is exactly
-`active`, and `validated_plan_path` resolves below `validated_plan_main_root`. Read that
-plan's `title` and `files_affected` for Check 5. Never rediscover a plan from checkout
+Use the record only when both fields are present, `validated_plan_status` is exactly
+`active`, and the file exists. Read that plan's `title` and `files_affected` for Check 5. Never rediscover a plan from checkout
 state, the current branch, another worktree, or a launcher selection. If the dispatcher
 does not provide a valid record, Scope Creep reports `— (no validated active plan,
 skipped)`; plan absence is not an error.
