@@ -148,14 +148,13 @@ async function main() {
     }
     assert.equal(await field(BL("ALPHA"), "a-one", "Order"), "4", "no rejected value was written");
 
-    // ── close refusals: planless done; dropped without reason ──
-    await assert.rejects(() => ops.itemClose(root, "ALPHA", "untriaged-x", { status: "done", closedDate: "2026-06-22", ...O }), ops.OpError);
+    // ── close refusal: no reason ──
     await assert.rejects(() => ops.dropItem(root, "ALPHA", "untriaged-x", { reason: "", ...O }), ops.OpError);
 
     // ── done close moves backlog → closed; id stays reserved (no reuse) ──
     await mkdir(join(root, ".agents", "state"), { recursive: true });
     await writeFile(join(root, ".agents", "state", "focus.txt"), "stale-selector\n");
-    await ops.itemClose(root, "ALPHA", "a-one", { status: "done", plan: ".agents/plans/2026-06-22-a-one.md", closedDate: "2026-06-22", ...O });
+    await ops.completePlanFromRetro(root, "ALPHA", "a-one", { terminalStatus: "done", planPath: ".agents/plans/2026-06-22-a-one.md", closedDate: "2026-06-22", ...O });
     assert.deepEqual((await ids(BL("ALPHA"))).sort(), ["approve-crash", "untriaged-x"]);
     assert.deepEqual(await ids(CL("ALPHA")), ["a-one"]);
     assert.equal(await field(CL("ALPHA"), "a-one", "Status"), "done");
@@ -538,6 +537,7 @@ async function main() {
     await assert.rejects(() => ops.taskArchive(root, "ALPHA", O), ops.OpError);
 
     // drain ALPHA's remaining open items, then done + archive + restore
+    await ops.completePlanFromRetro(root, "ALPHA", "approve-crash", { planPath: crashPlan, terminalStatus: "dropped", reason: "cleanup", ...O });
     for (const id of await ids(BL("ALPHA"))) await ops.dropItem(root, "ALPHA", id, { reason: "cleanup", ...O });
     await ops.taskDone(root, "ALPHA", O);
     assert.equal(getFmField(parseFrontmatter((await readStamped(taskFile(root, "ALPHA", "task.md")))!.content).fields, "status"), "done");
@@ -601,7 +601,7 @@ async function main() {
     // guard (a) — the item must exist
     await assert.rejects(() => ops.itemExpunge(root, "EXP", "exp-nonexistent", O), ops.OpError, "unknown id refused");
 
-    // guard (b) — a Plan naming a file that exists means real work; use close/complete
+    // guard (b) — a Plan naming a file that exists means real work; use complete
     await makePlan(root, ".agents/plans/2026-06-22-exp-planned.md", "done", "exp-planned");
     await ops.itemAdd(root, { task: "EXP" }, { id: "exp-planned", title: "Planned" }, O);
     await ops.itemSetPlan(root, "EXP", "exp-planned", ".agents/plans/2026-06-22-exp-planned.md", O);
@@ -631,7 +631,7 @@ async function main() {
     await ops.itemAdd(root, { task: "EXP" }, { id: "exp-stale", title: "Stale" }, O);
     await makePlan(root, ".agents/plans/2026-06-22-exp-stale.md", "done", "exp-stale");
     await ops.itemSetPlan(root, "EXP", "exp-stale", ".agents/plans/2026-06-22-exp-stale.md", O);
-    await ops.itemClose(root, "EXP", "exp-stale", { status: "done", plan: ".agents/plans/2026-06-22-exp-stale.md", ...O });
+    await ops.completePlanFromRetro(root, "EXP", "exp-stale", { terminalStatus: "done", planPath: ".agents/plans/2026-06-22-exp-stale.md", ...O });
     await mkdir(join(root, ".agents", "plans", "archive"), { recursive: true });
     await writeFile(join(root, ".agents/plans/archive/2026-06-22-exp-stale.md"), "---\nid: exp-stale\nstatus: done\n---\n");
     await rm(join(root, ".agents/plans/2026-06-22-exp-stale.md"), { force: true }); // the crash window

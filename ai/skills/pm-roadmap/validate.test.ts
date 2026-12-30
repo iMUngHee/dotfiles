@@ -48,7 +48,7 @@ async function main() {
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n\n- **a-1** — x\n  - Priority: P2\n  - Status: done\n  - Plan: -\n  - Note: \n`);
     assert.ok(has(await validateRoadmap(root), "C5"), "C5 section membership");
 
-    // ── C6: planless closed recorded as done ──
+    // ── C6: closed as done with neither a plan nor a reason ──
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n`);
     await writeFile(taskFile(root, "A", "closed.md"), `# A — Closed\n\n- **a-9** — x\n  - Status: done\n  - Plan: -\n  - Closed: 2026-01-01\n`);
     assert.ok(has(await validateRoadmap(root), "C6"), "C6 planless done");

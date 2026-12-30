@@ -149,8 +149,8 @@ async function main() {
     await assert.rejects(() => cli("reorder", "ALPHA", "a-1", "0"), /positive integer/, "CLI rejects zero");
     await assert.rejects(() => cli("reorder", "ALPHA", "a-1", "1.5"), /positive integer/, "CLI rejects non-integer (no parseInt truncation)");
 
-    // close done → recent
-    assert.equal((await cli("close", "ALPHA", "a-1", "--status", "done")).code, 0);
+    // complete done → recent
+    assert.equal((await cli("complete", "ALPHA", "a-1", "--plan", ".agents/plans/2026-06-22-a-1.md", "--status", "done")).code, 0);
     assert.ok((await cli("recent")).out.includes("a-1"), "closed item in recent");
 
     // drop (with reason)

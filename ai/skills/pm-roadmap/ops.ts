@@ -407,23 +407,23 @@ async function _itemSetStatus(root: string, key: string, id: string, status: str
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string; plan?: string; planlessOnly?: boolean }): Promise<void> {
+async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string }): Promise<void> {
   if (o.status !== "done" && o.status !== "dropped") throw new OpError(`close status must be 'done' or 'dropped' (got '${o.status}')`);
-  if (o.status === "dropped" && !o.reason) throw new OpError("drop requires a Reason");
   const bl = await loadBlocks(taskFile(root, key, "backlog.md"));
   const idx = bl.blocks.findIndex((b) => b.id === id);
   if (idx < 0) throw new OpError(`item '${id}' not in ${key} backlog`);
   const it = bl.blocks[idx];
-  const plan = o.plan ?? getField(it, "Plan") ?? "-";
-  if (o.status === "done" && (plan === "-" || !plan)) throw new OpError(`planless item '${id}' cannot be done`);
-  // Closing only the item would leave its plan draft/active with no open item behind it.
-  if (o.planlessOnly && plan && plan !== "-") throw new OpError(`item '${id}' carries plan ${plan}; drop it with 'complete --status dropped' so the plan closes too`);
+  const plan = getField(it, "Plan") ?? "-";
+  // Closing only the item would leave its plan draft or active with no open item behind it.
+  if (plan && plan !== "-") throw new OpError(`item '${id}' has the plan ${plan}; close both with 'complete ${key} ${id} --plan ${plan} --status ${o.status}'`);
+  // Without a plan the reason is the only record of what was done or why it stopped.
+  if (!o.reason?.trim()) throw new OpError(`closing '${id}' as ${o.status} needs --reason "<${o.status === "done" ? "what was done" : "why it stopped"}>"`);
   bl.blocks.splice(idx, 1);
   const cl = await loadBlocks(taskFile(root, key, "closed.md"));
   const cb: Block = { id, title: it.title, fields: [] };
   setField(cb, "Status", o.status);
-  setField(cb, "Plan", plan);
-  if (o.reason) setField(cb, "Reason", o.reason);
+  setField(cb, "Plan", "-");
+  setField(cb, "Reason", o.reason);
   setField(cb, "Closed", o.closedDate);
   setField(cb, "ClosedSource", "op");
   cl.blocks.unshift(cb); // newest first
@@ -468,7 +468,7 @@ async function _itemExpunge(root: string, key: string, id: string, force: boolea
   // (a) the item must exist
   if (!hit) throw new OpError(`item '${id}' not found in ${key}`);
 
-  // (b) a plan that still exists means real work — close/complete is the verb for that.
+  // (b) a plan that still exists means real work — complete is the verb for that.
   // The recorded path alone is not enough: archivePlans renames the plan into plans/archive/
   // BEFORE rewriting this pointer (archive.ts), so a crash in that window leaves a completed
   // item pointing at a path that no longer exists. Test the archive basename too, exactly as
@@ -476,7 +476,7 @@ async function _itemExpunge(root: string, key: string, id: string, force: boolea
   const plan = getField(hit.block, "Plan");
   if (!force && plan && plan !== "-") {
     const archived = pathJoin(root, ".agents", "plans", "archive", pathBasename(plan));
-    if (await exists(pathJoin(root, plan))) throw new OpError(`'${id}' links live plan '${plan}' — expunge erases history; use close/complete (or --force)`);
+    if (await exists(pathJoin(root, plan))) throw new OpError(`'${id}' links live plan '${plan}' — expunge erases history; use complete (or --force)`);
     if (await exists(archived)) throw new OpError(`'${id}' links plan '${plan}', archived at '.agents/plans/archive/${pathBasename(plan)}' with a stale pointer — recover it (run archive) before expunging (or --force)`);
   }
 
@@ -684,15 +684,15 @@ export const itemSetOrder = (root: string, key: string, id: string, order: strin
 export const itemSetDeps = (root: string, key: string, id: string, deps: string[], o: LockOpts = {}) =>
   withLock(root, "itemSetDeps", () => _itemSetDeps(root, key, id, deps), o);
 
-export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string; plan?: string } & LockOpts) =>
-  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today(), plan: opt.plan }), opt);
+export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string } & LockOpts) =>
+  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today() }), opt);
 
 // Escape hatch, NOT a lifecycle verb: erases the block and frees the id (D1). `force` relaxes
 // only the plan guard; the existence and DependsOn guards always apply (D2).
 export const itemExpunge = (root: string, key: string, id: string, o: { force?: boolean } & LockOpts = {}) =>
   withLock(root, "itemExpunge", () => _itemExpunge(root, key, id, o.force === true), o);
-export const dropItem = (root: string, key: string, id: string, opt: { reason: string; planlessOnly?: boolean } & LockOpts) =>
-  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today(), planlessOnly: opt.planlessOnly }), opt);
+export const dropItem = (root: string, key: string, id: string, opt: { reason: string } & LockOpts) =>
+  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today() }), opt);
 
 export const harvest = (root: string, key: string, deferred: Deferred[], o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "harvest", async () => { await _harvestPreflight(root, deferred); await _harvestApply(root, key, deferred, o.nowDate ?? today()); }, o);

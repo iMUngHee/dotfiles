@@ -155,7 +155,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
     }
     case "recent": {
       const rows = await recentClosed(root, Number(str(opts.limit) ?? 20));
-      return { out: rows.map((r) => `${r.closed}  [${r.status}] ${r.key}/${r.id} — ${r.title}`).join("\n") || "(none)", code: 0 };
+      return { out: rows.map((r) => `${r.closed}  [${r.status}] ${r.key}/${r.id} — ${r.title}${r.plan ? "" : ` (${r.reason})`}`).join("\n") || "(none)", code: 0 };
     }
     case "validate": {
       const r = await validateRoadmap(root);
@@ -218,8 +218,9 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
     case "close": {
       const status = str(opts.status) ?? "done";
       if (status !== "done" && status !== "dropped") return { out: `close --status must be done|dropped (got '${status}')`, code: 1 };
+      if (opts.plan !== undefined) return { out: "close takes no --plan: it ends an item that has none. `complete <KEY> <id> --plan <path>` ends an item and its plan", code: 1 };
       const [cKey, cId] = [req(pos[0], "KEY"), req(pos[1], "id")];
-      await ops.itemClose(root, cKey, cId, { status, reason: str(opts.reason), plan: str(opts.plan) });
+      await ops.itemClose(root, cKey, cId, { status, reason: str(opts.reason) });
       return { out: `closed ${pos[1]}`, code: 0 };
     }
     case "drop": { const [k, i] = [req(pos[0], "KEY"), req(pos[1], "id")]; await ops.dropItem(root, k, i, { reason: str(opts.reason) ?? "" }); return { out: `dropped ${i}`, code: 0 }; }

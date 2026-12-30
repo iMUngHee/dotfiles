@@ -44,7 +44,7 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
 - **backlog item** (`backlog.md`, block grammar `- **id**` + `Key: Value`): `Priority`,
   `Status` (open|draft|active), `Order` (per-task sequence), `Plan` and `Note`.
 - **closed item** (`closed.md`): `Status` (done|dropped), `Plan`, `Reason` (required for
-  dropped), `Closed` (date), `ClosedSource`. **Unbounded — never trimmed.**
+  dropped, and for done without a plan), `Closed` (date), `ClosedSource`. **Unbounded — never trimmed.**
 - **id**: globally unique across all tasks' backlog+closed, **never reused** (closed ids stay
   reserved, incl. archived tasks), aligned 1:1 with the plan slug. Kebab-case. **One exception:**
   `expunge` releases an id, because the invariant protects ids that named real work and an
@@ -115,7 +115,10 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
   creation writes, and an empty title renders the bare `- **id**` header. Both refuse a value the
   block grammar cannot represent (newline, `U+2028/9`) before writing a byte, and both work on
   `backlog.md` only — a closed item's note is history, and an archived task is refused by name.
-- **plan / reprioritize / reorder / depend / close / drop / triage** — lower-level
+- **close `<KEY> <id> --status done|dropped --reason T`** / **drop `<KEY> <id> --reason T`** —
+  end an item that never had a plan, with what was done or why it stopped. An item with a plan
+  is refused: `complete` ends both.
+- **plan / reprioritize / reorder / depend / triage** — lower-level
   item transitions and escape hatches. Design/retro use the lifecycle commands above.
   `reorder <KEY> <id> <order|->` takes a positive integer, or `-` to **remove** the Order field
   (`0` stays rejected — absent already means "no position", and storing a literal `0` would give

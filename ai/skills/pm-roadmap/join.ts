@@ -179,9 +179,10 @@ export async function recentClosed(root: string, limit = 20): Promise<ClosedRow[
   const rows: ClosedRow[] = [];
   for (const key of await listActiveTasks(root)) {
     for (const b of await blocksOf(taskFile(root, key, "closed.md"))) {
+      const plan = getField(b, "Plan");
       rows.push({
         key, id: b.id, title: b.title,
-        status: getField(b, "Status") ?? "", plan: getField(b, "Plan") ?? null,
+        status: getField(b, "Status") ?? "", plan: plan && plan !== "-" ? plan : null,
         closed: getField(b, "Closed") ?? "", reason: getField(b, "Reason") ?? "",
       });
     }

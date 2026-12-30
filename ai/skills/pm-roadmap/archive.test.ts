@@ -24,7 +24,7 @@ async function closeWithPlan(root: string, id: string, rel: string, status = "do
   await makePlan(root, rel, status);
   await ops.itemAdd(root, { task: "A" }, { id, title: id }, O);
   await ops.itemSetPlan(root, "A", id, rel, O);
-  await ops.itemClose(root, "A", id, { status: status as "done" | "dropped", reason: status === "dropped" ? "x" : undefined, plan: rel, closedDate: "2026-01-01", ...O });
+  await ops.completePlanFromRetro(root, "A", id, { terminalStatus: status as "done" | "dropped", reason: status === "dropped" ? "x" : undefined, planPath: rel, closedDate: "2026-01-01", ...O });
 }
 
 async function main() {

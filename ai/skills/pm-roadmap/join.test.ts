@@ -23,7 +23,7 @@ async function main() {
       await makePlan(root, rel, "done", `A note ${i}`);
       await ops.itemAdd(root, { task: "A" }, { id: `a-${i}`, title: `A${i}` }, O);
       await ops.itemSetPlan(root, "A", `a-${i}`, rel, O);
-      await ops.itemClose(root, "A", `a-${i}`, { status: "done", plan: rel, closedDate: `2026-06-0${i}`, ...O });
+      await ops.completePlanFromRetro(root, "A", `a-${i}`, { terminalStatus: "done", planPath: rel, closedDate: `2026-06-0${i}`, ...O });
     }
     await ops.itemAdd(root, { task: "A" }, { id: "a-cur", title: "current" }, O);
 
@@ -33,7 +33,7 @@ async function main() {
     await makePlan(root, relB, "done", "B note");
     await ops.itemAdd(root, { task: "B" }, { id: "b-1", title: "B1" }, O);
     await ops.itemSetPlan(root, "B", "b-1", relB, O);
-    await ops.itemClose(root, "B", "b-1", { status: "done", plan: relB, closedDate: "2026-06-09", ...O });
+    await ops.completePlanFromRetro(root, "B", "b-1", { terminalStatus: "done", planPath: relB, closedDate: "2026-06-09", ...O });
 
     // ── inheritance: same-task only + capped at 5 (6 done → 5) ──
     const sib = await j.doneSiblings(root, "A", "a-cur");
@@ -132,7 +132,7 @@ worktree: .agents/worktrees/agent/a-current
     ncd = await j.nextCandidates(root);
     assert.equal(ncd.blocked.find((c) => c.id === "c-2")!.blockedBy, "a-cur", "dep blocker precedes order blocker");
     // closing/dropping the dependency unblocks the dependent
-    await ops.dropItem(root, "A", "a-cur", { reason: "test unblock", ...O });
+    await ops.completePlanFromRetro(root, "A", "a-cur", { planPath: ".agents/plans/2026-06-22-a-current.md", terminalStatus: "dropped", reason: "test unblock", ...O });
     ncd = await j.nextCandidates(root);
     assert.ok(ncd.eligible.some((c) => c.id === "c-1"), "dropping the dep target unblocks the dependent");
     // ItemView + kickoff expose DependsOn

@@ -149,8 +149,14 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
           // C10 — duplicate Order within a task (warn)
         } else {
           if (!CLOSED_STATUS.has(status)) err("C5", b.id, `closed status '${status}' invalid (done|dropped)`);
-          if ((!plan || plan === "-") && status === "done") err("C6", b.id, "planless closed entry recorded as done");
-          if (plan && plan !== "-" && !(await exists(pathJoin(root, plan)))) err("C7", b.id, `closed plan path missing: ${plan}`);
+          if (!plan || plan === "-") {
+            if (status === "done" && !getField(b, "Reason")) err("C6", b.id, "closed as done with neither a plan nor a Reason");
+          } else {
+            const pm = await readStamped(pathJoin(root, plan));
+            const ps = pm && getFmField(parseFrontmatter(pm.content).fields, "status");
+            if (!pm) err("C7", b.id, `closed plan path missing: ${plan}`);
+            else if (ps === "draft" || ps === "active") err("C4", b.id, `closed as '${status}', but plan ${plan} is still '${ps}'`);
+          }
         }
       }
       // C10 — duplicate Order within this task's backlog
