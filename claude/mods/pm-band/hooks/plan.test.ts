@@ -199,6 +199,22 @@ describe('plan', () => {
     expect(graph.more).toBe(0)
   })
 
+  test('items that share an Order are not ordered among themselves; each follows every item of the Order before', () => {
+    const orderedOf = (...items: Item[]) =>
+      graphOf({ eligible: items, blocked: [], inbox: 0 })
+        .edges.filter(edge => edge.kind !== 'task')
+        .map(edge => `${edge.from} ${edge.kind} ${edge.to}`)
+        .sort()
+    const at = (id: string, order: number, over: Partial<Item> = {}) => item({ key: 'A', id, order, ...over })
+
+    expect(orderedOf(at('a', 1), at('b', 1))).toEqual([])
+    expect(orderedOf(at('a', 1), at('b', 1), at('c', 2), at('d', 5))).toEqual(['c order a', 'c order b', 'd order c'])
+    // Order 0 is no Order, and another task's Order says nothing about this one's.
+    expect(orderedOf(at('a', 0), at('b', 2), item({ key: 'B', id: 'c', order: 1 }))).toEqual([])
+    // What an item says it needs stays drawn, a shared Order or not.
+    expect(orderedOf(at('a', 1), at('b', 1, { dependsOn: ['a'] }))).toEqual(['b dependency a'])
+  })
+
   test('the graph keeps to the node cap and the props budget', () => {
     const many = Array.from({ length: 300 }, (_, i) =>
       item({ key: 'BIG', id: `big-${i}`, title: 'x'.repeat(5000) }),

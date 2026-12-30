@@ -233,11 +233,14 @@ function build(items: readonly Row[], total: number): Graph {
     }
   }
   for (const key of keys) {
-    const chain = items
-      .filter(item => item.key === key && item.order > 0)
-      .sort((a, b) => a.order - b.order)
-    for (let i = 1; i < chain.length; i++) {
-      edges.push({ from: chain[i]!.id, to: chain[i - 1]!.id, kind: 'order' })
+    // pm holds an item back for a lower Order of its task, never for an equal one.
+    const ordered = items.filter(item => item.key === key && item.order > 0)
+    const orders = [...new Set(ordered.map(item => item.order))].sort((a, b) => a - b)
+    for (const item of ordered) {
+      const before = orders[orders.indexOf(item.order) - 1]
+      for (const one of ordered) {
+        if (one.order === before) edges.push({ from: item.id, to: one.id, kind: 'order' })
+      }
     }
   }
   return { nodes, edges, more: total - items.length }
