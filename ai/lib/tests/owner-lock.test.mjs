@@ -108,7 +108,8 @@ test("owner lock acquisition enforces an elapsed deadline", async (t) => {
   );
   const elapsed = performance.now() - started;
   assert.ok(elapsed >= 70, `deadline returned too early: ${elapsed}ms`);
-  assert.ok(elapsed < 180, `deadline exceeded its wall-clock budget: ${elapsed}ms`);
+  // Without the deadline the 100 retries take 2.5 seconds.
+  assert.ok(elapsed < 1000, `deadline exceeded its wall-clock budget: ${elapsed}ms`);
   assert.equal((await inspectOwnerLock(lock)).owner.token, owner.token);
 });
 

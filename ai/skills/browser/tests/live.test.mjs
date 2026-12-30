@@ -7,13 +7,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../browser.js", import.meta.url));
 const dir = await mkdtemp(join(tmpdir(), "browser-live-"));
 const hits = [];
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "text/html");
+  if (req.url === "/slow") await sleep(5000);
   if (req.url.startsWith("/hit/")) {
     hits.push(Number(req.url.slice(5)));
     return res.end();
@@ -48,6 +50,7 @@ const server = createServer((req, res) => {
         }
         draw();
       }
+      if (location.pathname === "/freeze-key") onkeyup = () => { for (;;) {} };
       if (location.pathname === "/series") {
         let round = 0, start;
         document.onclick = event => {
@@ -133,6 +136,11 @@ for (const screen of [false, true]) {
     assert.equal(result.actions, 1);
   });
 }
+
+test("a page whose server takes 5 seconds to answer still opens", async t => {
+  const live = await run(t, "() => ({done:true})", "/slow");
+  assert.equal((await live.finish()).reason, "done");
+});
 
 test("halt interrupts an idle run and releases its control channel", async t => {
   const live = await run(t, "() => null");
@@ -227,6 +235,13 @@ test("the action budget stops a policy that never finishes", async t => {
   assert.equal(result.code, 1);
 });
 
+test("a page that freezes on a key ends the run before a slow page would", async t => {
+  const live = await run(t, '() => ({key:"k",press:"a"})', "/freeze-key");
+  const start = performance.now();
+  assert.equal((await live.finish()).reason, "error");
+  assert.ok(performance.now() - start < 10000, "should not wait the 12 seconds that opening allows");
+});
+
 test("timeout closes a frozen renderer without waiting for its response", async t => {
   const live = await run(t, "() => { for (;;) {} }", "/", "--seconds", "1");
   const start = performance.now();
@@ -234,6 +249,6 @@ test("timeout closes a frozen renderer without waiting for its response", async 
   assert.equal(result.reason, "timeout");
   assert.equal(result.actions, 0);
   // The pending call began with the run, so waiting for it would end at the
-  // 4 second protocol timeout.
+  // 4 second limit on a command.
   assert.ok(performance.now() - start < 3500);
 });

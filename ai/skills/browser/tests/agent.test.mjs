@@ -85,7 +85,7 @@ async function run(args, input, status = 0, env = {}) {
   const child = spawn(process.execPath, [script, ...args], {
     cwd: root,
     windowsHide: true,
-    timeout: 35000,
+    timeout: 60000, // Longer than the command's own limits, so a slow step reports its reason.
     env: { ...process.env, BROWSER_PROFILE_DIR: join(root, "profile"), ...env },
   });
   let out = "",

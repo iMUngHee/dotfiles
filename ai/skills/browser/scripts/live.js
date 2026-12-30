@@ -131,7 +131,8 @@ async function run(url, args, { whale, headless, vendor }) {
     executablePath: executableFor(process.platform, process.env, whale), pipe: true, headless,
     args: ["--disable-component-update", ...welcomeArgs(true)],
     defaultViewport: { width: 1024, height: 768, deviceScaleFactor: 1 },
-    timeout: 15000, protocolTimeout: 4000, handleSIGINT: false, handleSIGTERM: false,
+    // Page.navigate answers only when the server does, so this outlasts the 10 seconds a page has to open.
+    timeout: 15000, protocolTimeout: 12000, handleSIGINT: false, handleSIGTERM: false,
   });
   const state = { id: randomUUID(), state: "running", actions: 0, discarded: 0 };
   const report = () => console.log(JSON.stringify(state));
@@ -168,32 +169,37 @@ async function run(url, args, { whale, headless, vendor }) {
     const response = await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 10000 });
     if (!response?.ok() || new URL(page.url()).origin !== url.origin) throw new Error("Check the page's HTTP status and final origin.");
     const cdp = await page.createCDPSession();
+    // An open page answers at once, so a frozen one ends the run sooner than a slow server does.
+    const send = (method, params) => cdp.send(method, params, { timeout: 4000 });
+    const within = call => Promise.race([call, sleep(4000, null, { ref: false }).then(() => {
+      throw new Error("The page did not take a key within 4 seconds.");
+    })]);
     cdp.on("Page.windowOpen", () => stop("popup"));
     cdp.on("Page.frameNavigated", ({frame}) => { if (!frame.parentId) stop("navigation"); });
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-    const { frameTree } = await cdp.send("Page.getFrameTree");
-    const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+    await send("Page.enable");
+    await send("Runtime.enable");
+    const { frameTree } = await send("Page.getFrameTree");
+    const { executionContextId } = await send("Page.createIsolatedWorld", {
       frameId: frameTree.frame.id, worldName: state.id,
     });
-    const init = await cdp.send("Runtime.evaluate", {
+    const init = await send("Runtime.evaluate", {
       contextId: executionContextId, expression: "(" + observer.toString() + ")(\n" + policy.trim().replace(/;$/, "") + "\n)",
     });
     if (init.exceptionDetails || !init.result.objectId) throw new Error("Expected a local JS function expression in POLICY.js.");
     let consumed, latest, decoded;
-    const startStream = () => cdp.send("Page.startScreencast", { format: "jpeg", quality: 80, everyNthFrame: 1 });
+    const startStream = () => send("Page.startScreencast", { format: "jpeg", quality: 80, everyNthFrame: 1 });
     if (values.screen) {
       // Keep only the newest frame. Never replay a backlog after a renderer stall.
       cdp.on("Page.screencastFrame", ({ data, sessionId }) => {
         latest = { data, received: performance.now() };
-        cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => stop("disconnected"));
+        send("Page.screencastFrameAck", { sessionId }).catch(() => stop("disconnected"));
       });
       await startStream();
     }
     async function observe(confirm = false) {
       const frame = latest !== decoded ? latest.data : null;
       decoded = latest;
-      const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
+      const { result, exceptionDetails } = await send("Runtime.callFunctionOn", {
         objectId: init.result.objectId, functionDeclaration: "function(...args){return this(...args)}",
         arguments: [{ value: frame }, { value: consumed || null }, { value: confirm }],
         awaitPromise: true, returnByValue: true,
@@ -222,7 +228,7 @@ async function run(url, args, { whale, headless, vendor }) {
         // Static content produces no more frames. Request a fresh first frame.
         state.discarded++;
         if (latest !== decoded) continue;
-        await cdp.send("Page.stopScreencast");
+        await send("Page.stopScreencast");
         latest = undefined;
         await startStream();
         continue;
@@ -235,12 +241,12 @@ async function run(url, args, { whale, headless, vendor }) {
       // A dialog or disconnection may prevent acknowledgement after delivery.
       state.actions++;
       if (next.press) {
-        try { await page.keyboard.down(next.press); }
-        finally { await page.keyboard.up(next.press); }
+        try { await within(page.keyboard.down(next.press)); }
+        finally { await within(page.keyboard.up(next.press)); }
       } else {
         const mouse = { x: next.x, y: next.y, button: "left", clickCount: 1 };
-        try { await cdp.send("Input.dispatchMouseEvent", { ...mouse, type: "mousePressed", buttons: 1 }); }
-        finally { await cdp.send("Input.dispatchMouseEvent", { ...mouse, type: "mouseReleased", buttons: 0 }); }
+        try { await send("Input.dispatchMouseEvent", { ...mouse, type: "mousePressed", buttons: 1 }); }
+        finally { await send("Input.dispatchMouseEvent", { ...mouse, type: "mouseReleased", buttons: 0 }); }
       }
       consumed = next.key;
       if (state.actions >= limit) stop("limit");
