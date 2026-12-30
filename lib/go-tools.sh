@@ -2,7 +2,7 @@
 # lib/go-tools.sh — gremlins, the mutation tester ai/skills/go runs, built into
 # ~/.local/bin by the macOS/Linux package layers.
 #
-# Sourced, not executed. Same shape as lib/rust-analyzer.sh.
+# Sourced, not executed. Same shape as lib/tmux-plugins.sh.
 #
 # gremlins has no pacman or Homebrew core package, so it comes from `go install`
 # at a pinned version: v0.6.0 is the version the skill's instructions were

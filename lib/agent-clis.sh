@@ -3,7 +3,7 @@
 # shared by the macOS/Linux package layers. Windows does the same in
 # windows/scripts/install-pager.ps1 and install-gaebu.ps1.
 #
-# Sourced, not executed. Same shape as lib/rust-analyzer.sh.
+# Sourced, not executed. Same shape as lib/tmux-plugins.sh.
 #
 # Both are called bare by the deployed hooks (`command -v pager`, `command -v
 # gaebu` in claude/settings.json and codex/config.toml.template), and
@@ -70,7 +70,7 @@ ensure_gaebu() {
     else
         command -v cargo >/dev/null 2>&1 || { warn "cargo not installed — gaebu not built"; return 0; }
         # A fresh brew rustup has no toolchain yet; RUSTUP_AUTO_INSTALL=0 makes that
-        # a warning instead of a whole toolchain download (same as lib/rust-analyzer.sh).
+        # a warning instead of a whole toolchain download.
         if ! RUSTUP_AUTO_INSTALL=0 cargo --version >/dev/null 2>&1; then
             warn "cargo has no toolchain — run 'rustup default stable', then bootstrap again"
             return 0

@@ -2,7 +2,7 @@
 # lib/aws-cli.sh — AWS CLI v2 at a pinned version under ~/.local/opt, linked into
 # ~/.local/bin, for the macOS package layer, on a machine holding the marker.
 #
-# Sourced, not executed. Same shape as lib/rust-analyzer.sh.
+# Sourced, not executed. Same shape as lib/tmux-plugins.sh.
 #
 # The marker is an empty, untracked ~/.config/.lock_version (the root
 # .gitignore is an allowlist, so it never gets committed). It goes on a machine

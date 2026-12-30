@@ -4,7 +4,6 @@
 #   - ~/.zshenv ZDOTDIR guarantee   (lib/shell-env.sh)
 #   - oh-my-zsh, keeping the repo zshrc (lib/shell-env.sh)
 #   - tmux plugins via tpm            (lib/tmux-plugins.sh)
-#   - rust-analyzer rustup component  (lib/rust-analyzer.sh)
 #   - pager + gaebu into ~/.local/bin (lib/agent-clis.sh)
 #   - gremlins into ~/.local/bin      (lib/go-tools.sh)
 #   - aws-cli, pinned, macOS only     (lib/aws-cli.sh)
@@ -32,8 +31,6 @@ have() { command -v "$1" >/dev/null 2>&1; }
 . "$ROOT_DIR/lib/shell-env.sh"
 # shellcheck source=../lib/tmux-plugins.sh
 . "$ROOT_DIR/lib/tmux-plugins.sh"
-# shellcheck source=../lib/rust-analyzer.sh
-. "$ROOT_DIR/lib/rust-analyzer.sh"
 # shellcheck source=../lib/agent-clis.sh
 . "$ROOT_DIR/lib/agent-clis.sh"
 # shellcheck source=../lib/go-tools.sh
@@ -67,8 +64,6 @@ echo "brew: $BREW"
 # ── 1. brew bundle ────────────────────────────────────────────
 echo "── brew bundle ──"
 brew bundle --file "$SCRIPT_DIR/Brewfile"
-# The Brewfile installs rustup, not its components.
-ensure_rust_analyzer
 # After brew bundle (go, rustup) and before the AI deploy (hooks, MCP).
 ensure_pager
 ensure_gaebu

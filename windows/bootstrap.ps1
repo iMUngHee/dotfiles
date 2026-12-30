@@ -86,7 +86,7 @@ if (-not $SkipPackages) {
     & (Join-Path $Scripts 'install-pager.ps1')
 }
 
-# -- 4b. Rust tools (rust-analyzer component, nextest, mutants) -
+# -- 4b. Rust tools (nextest, mutants) --------------------------
 # After step 2 so rustup from packages.ps1 is on PATH; after the pager step so
 # ~/.local/bin is already on the user PATH both installers share.
 if (-not $SkipPackages) {

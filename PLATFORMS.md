@@ -214,8 +214,6 @@ Everything here passed on Linux on 2026-12-30.
 
 ### Linux
 
-- [ ] **Arch** — `arch/bootstrap.sh` adds `rust-analyzer` to pacman's rustup. On 2026-12-30
-      it was missing for the active toolchain.
 - [ ] **Arch** — `buu` ends its pager step in `<release before> → <release after>`.
 - [ ] On a machine without pager and gaebu,
       `bash -c '. ~/.config/lib/agent-clis.sh && ensure_pager && ensure_gaebu'` builds both
@@ -228,8 +226,8 @@ Everything here passed on Linux on 2026-12-30.
 - [ ] With symlinks unavailable, open Claude Code and Codex in a project that
       `project-bootstrap` set up: both load the handwritten AGENTS.md / CLAUDE.md imports.
 - [ ] Replace a skill link while another program reads it.
-- [ ] `windows/bootstrap.ps1` under PowerShell 5.1 and 7: `rust-analyzer`, `cargo nextest`
-      and `cargo mutants` answer `--version` in a new terminal, and a second run reports them
+- [ ] `windows/bootstrap.ps1` under PowerShell 5.1 and 7: `cargo nextest` and
+      `cargo mutants` answer `--version` in a new terminal, and a second run reports them
       present.
 - [ ] The go skill's `staticcheck` and `gremlins` are not installed there. Add a step like
       `install-rust-tools.ps1`, or say in the skill what is skipped.

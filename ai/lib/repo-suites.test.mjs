@@ -46,7 +46,6 @@ const UNTESTED = {
   "lib/agent-clis.sh": "installer that uses the network",
   "lib/aws-cli.sh": "installer that uses the network",
   "lib/go-tools.sh": "installer that uses the network",
-  "lib/rust-analyzer.sh": "installer that uses the network",
   "lib/tmux-plugins.sh": "installer that uses the network",
 };
 

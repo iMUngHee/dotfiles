@@ -6,9 +6,8 @@
 # the AI config deploy to ai/scripts/bootstrap.sh (the root bootstrap.sh calls
 # that next, exactly as it does on macOS).
 #
-#   1) arch/packages.sh        — pacman + AUR (the Brewfile mapping), then the
-#                                rust-analyzer rustup component (lib/rust-analyzer.sh)
-#                                and pager + gaebu into ~/.local/bin (lib/agent-clis.sh)
+#   1) arch/packages.sh        — pacman + AUR (the Brewfile mapping), then
+#                                pager + gaebu into ~/.local/bin (lib/agent-clis.sh)
 #                                and gremlins into ~/.local/bin (lib/go-tools.sh)
 #   2) mise install            — node/claude/codex/gh, if mise is configured
 #   3) ~/.zshenv ZDOTDIR       — lib/shell-env.sh
@@ -47,8 +46,6 @@ done
 . "$ROOT_DIR/lib/shell-env.sh"
 # shellcheck source=../lib/tmux-plugins.sh
 . "$ROOT_DIR/lib/tmux-plugins.sh"
-# shellcheck source=../lib/rust-analyzer.sh
-. "$ROOT_DIR/lib/rust-analyzer.sh"
 # shellcheck source=../lib/agent-clis.sh
 . "$ROOT_DIR/lib/agent-clis.sh"
 # shellcheck source=../lib/go-tools.sh
@@ -98,13 +95,10 @@ fi
 
 # ── 1. packages (pass-through flags: --dry-run, --skip-optional) ────────────
 "$SCRIPT_DIR/packages.sh" "$@" || warn "arch/packages.sh reported a failure"
-# packages.sh installs rustup, not its components. The component is a download.
 if [ "$DRY_RUN" -eq 1 ]; then
-    echo "── would add the rust-analyzer rustup component (dry run) ──"
     echo "── would build pager and gaebu into ~/.local/bin if absent (dry run) ──"
     echo "── would build gremlins into ~/.local/bin if absent (dry run) ──"
 else
-    ensure_rust_analyzer
     # After packages.sh (go, rustup) and before the AI deploy (hooks, MCP).
     ensure_pager
     ensure_gaebu

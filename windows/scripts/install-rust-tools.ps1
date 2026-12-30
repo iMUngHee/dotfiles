@@ -1,13 +1,11 @@
-# windows/scripts/install-rust-tools.ps1 - the Rust tooling the rust skill
-# expects, matching what the Mac and the VM get.
+# windows/scripts/install-rust-tools.ps1 - cargo-nextest and cargo-mutants, the
+# test and mutation loop of the rust skill. The Brewfile and arch/packages.sh
+# install the same two.
 #
-#   - the rust-analyzer rustup component (lib/rust-analyzer.sh on Unix): without
-#     it rustup's `rust-analyzer` proxy on PATH only says it is unavailable.
-#   - cargo-nextest and cargo-mutants (the skill's test and mutation loop).
-#     Neither is in winget, and `cargo install` would need the MSVC linker from
-#     Visual Studio Build Tools, which this tier does not install, so the
-#     official x86_64-pc-windows-msvc release zips are used instead, pinned by
-#     version and sha256. ARM64 Windows 11 runs them under x64 emulation.
+# Neither is in winget, and `cargo install` would need the MSVC linker from
+# Visual Studio Build Tools, which this tier does not install, so the official
+# x86_64-pc-windows-msvc release zips are used instead, pinned by version and
+# sha256. ARM64 Windows 11 runs them under x64 emulation.
 #
 # Both binaries go to ~/.local/bin, which install-pager.ps1 already puts on the
 # persistent user PATH; `cargo nextest` and `cargo mutants` find cargo-*.exe there.
@@ -34,34 +32,9 @@ Write-Step "Rust tools"
 
 $onWindows = ($env:OS -eq 'Windows_NT')
 
-# -- rust-analyzer component -----------------------------------
 if (-not (Test-Command 'rustup')) {
     Write-Ok "rustup not installed - skipped (winget install --id Rustlang.Rustup)"
     return
-}
-# RUSTUP_AUTO_INSTALL=0: with no toolchain yet this has to warn, not download
-# a whole toolchain as a side effect of the bootstrap.
-# Continue, not the caller's Stop: rustup prints its info lines on stderr, and
-# under Windows PowerShell 5.1 a stderr line captured by 2>&1 would otherwise
-# throw (same as install-pager.ps1's smoke test).
-$prevAutoInstall = $env:RUSTUP_AUTO_INSTALL
-$prevPref = $ErrorActionPreference
-$componentExit = 1
-try {
-    $ErrorActionPreference = 'Continue'
-    $env:RUSTUP_AUTO_INSTALL = '0'
-    & rustup component add rust-analyzer 2>&1 | Out-Null
-    $componentExit = $LASTEXITCODE
-} catch {
-    $componentExit = 1
-} finally {
-    $env:RUSTUP_AUTO_INSTALL = $prevAutoInstall
-    $ErrorActionPreference = $prevPref
-}
-if ($componentExit -eq 0) {
-    Write-Ok "rust-analyzer component present"
-} else {
-    Add-Warn "rustup component add rust-analyzer failed - no toolchain yet? run 'rustup default stable', then bootstrap again"
 }
 
 # -- cargo-nextest, cargo-mutants ------------------------------
