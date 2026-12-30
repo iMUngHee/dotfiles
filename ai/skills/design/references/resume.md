@@ -17,7 +17,7 @@ Package the current session-bound plan so a fresh session or another agent can r
    verbatim. Use the returned `execution_root` for all subsequent reads.
 2. Branch on the plan's frontmatter `status`:
    - **`done` / `dropped`** (stale pointer) → report "not an in-flight plan (already terminal)" and stop; do not hand off.
-   - **`draft`** (unapproved) → hand off, but put "⚠ this plan is still `draft` (unapproved) — `/design continue` reviews it if needed and asks for `승인` before implementing" at the top of the prompt.
+   - **`draft`** (unapproved) → hand off, but put "⚠ this plan is still `draft` (unapproved) — `/design continue` follows steps 6 and 7 before implementing" at the top of the prompt.
    - **`active`** → normal handoff.
    - **any other / unknown status** → report "invalid plan status" and stop (the lifecycle only creates draft/active/done/dropped; this is a guard).
 3. Extract from the plan: `id` / `title` / `status`, Goal, Verifiable Success Criteria, Risks, and the `## Implementation Steps` split into **done (`- [x]`)** and **remaining (`- [ ]`)**. If zero steps remain, put "all steps complete — check the success criteria then run `/retro` in the fresh session" in the prompt instead of a resume pointer.
@@ -33,7 +33,7 @@ Resume the in-flight plan in THIS session.
 1. Run the `resolve-session` above; re-anchor the session to its
    `execution_root`. Unbound/missing or a routing error stops with the exact remediation.
    Never consult main launcher state or continue from main.
-2. Branch on frontmatter `status`: `draft` → unapproved, so go on with `SKILL.md`: step 6 if `## Plan Review Loop` records no finished review or `SKIP`, then step 7 / `done` · `dropped` (stale pointer) → report and stop / any other · unknown → report "invalid plan status" and stop.
+2. Branch on frontmatter `status`: `draft` → unapproved, so go on with `SKILL.md`: step 6 unless `## Plan Review Loop` records a finished review or a valid `SKIP` for this approach, then step 7 / `done` · `dropped` (stale pointer) → report and stop / any other · unknown → report "invalid plan status" and stop.
 3. `active`:
    - **Unchecked `- [ ]` steps remain** → summarize the done steps, locate the first unchecked step, and resume implementation from there (honor the Rules of `SKILL.md`: check each step off with `"$pm" plan-step check` as it lands; implement only against the active plan).
    - **No unchecked steps remain** (all `- [x]`) → implementation is complete. Do NOT create new work or re-run steps. Check the success criteria before `/retro` to close it, and stop (the `done` transition is /retro-exclusive per the Rules of `SKILL.md`).

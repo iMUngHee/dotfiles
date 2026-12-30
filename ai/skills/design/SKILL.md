@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent, Skill
 disable-model-invocation: false
 ---
 
-Plan the given task, save the plan as a draft, have it reviewed, and ask 대협 to approve it once.
+Save the plan as a draft, review it, and obtain one approval for the whole plan.
 
 Task: $ARGUMENTS (if empty, ask the user)
 
@@ -98,7 +98,7 @@ branch or path; never guess or fall back to main.
 
 - Say how many files change, and whether the change is mechanical (rename, signature) or needs
   judgment (new abstraction, contract).
-- For two or more independent subsystems, list them and ask which to start with.
+- Order subsystems by dependency and risk. Ask only if the order changes what 대협 gets.
 - When the change is hard to undo or could go in several directions, ask up to three questions before
   planning, one at a time: each follows from the last answer and starts with the answer you
   recommend. Ask only what step 2 did not answer.
@@ -192,12 +192,20 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 
 ### 6. Have it reviewed
 
-Check high-risk or multi-file plans against the constraints and success criteria. Record findings
-in the Plan Review Loop. Record `SKIP` when review is unnecessary or declined.
+Before step 7, review every high-risk or multi-file draft unless 대협 declines. When delegation
+is authorized, have a separate read-only agent compare the saved draft with the request,
+constraints and success criteria. Ask for a concrete failure case for each finding. If delegation
+is unavailable or unauthorized, do the check yourself and label it a self-review. Report any
+required independent review still missing.
+
+Verify findings against the project and correct the draft. Record the reviewer, findings, changes
+and unresolved risks under `## Plan Review Loop`. Record `SKIP` and the reason only for a low-risk
+single-file plan or when 대협 declines review.
 
 ### 7. Ask once
 
-Present in one message:
+If 대협 explicitly authorized proceeding without another question, report the plan and review,
+then follow the approval row below. Otherwise present in one message:
 
 - the design and the plan, in the order of step 4, with the path of the saved plan
 - the outcome of the review: its rounds, what it changed, and every `high` finding that is still open
@@ -210,5 +218,6 @@ Present in one message:
 | `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
 | A change | Edit the plan and ask again. When the change alters the approach, review it again first. |
 
-While implementing, find out why whenever the output differs from the plan's. Check the
-success criteria before closing with `/retro`.
+Once active, continue through the approved steps without asking to proceed after each one.
+Investigate unexpected results. Stop for a hold, a required permission or a decision outside
+the approved scope. Check the success criteria before closing with `/retro`.

@@ -70,26 +70,21 @@ Answer these questions based on the collected data:
 
 Do NOT force insights. If the session was routine, say so (propose nothing beyond the close).
 
-### 3. Propose
+### 3. Resolve open choices
 
-Present proposed changes in a single table for approval:
+A request to finish covers recording the outcome and closing a verified, landed plan. Use existing
+permission for commits, merges and publication within its scope. Respect holds and required checks.
+Never infer permission to abandon a plan.
 
-```
-| # | Action            | Target                   | Summary                         |
-|---|-------------------|--------------------------|---------------------------------|
-| 1 | Plan post-impl    | plans/2026-..-auth.md    | Add post-implementation notes   |
-| 2 | Deferred harvest  | <new-id> → task backlog  | Follow-up: rate-limit the API   |
-| 3 | Task memory       | tasks/<KEY>/memory.md    | Decision: chose CAS over mutex  |
-| 4 | Close             | plan + item → done       | Atomic complete transaction     |
-```
-
-Wait for the user to approve by number (e.g., "1,2,3" or "all" or "none").
+If 대협 asked to choose, show the requested list before applying it. Otherwise ask once only about
+unresolved choices, such as which optional follow-ups to keep. Give each option a number, its
+destination and its effect. Honor the selection without asking again about the rest of the work.
 
 ### 4. Apply
 
-Only apply approved items.
+Apply the authorized items. Keep any unresolved choice out of the close transaction.
 
-**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. If follow-up workable units emerged, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
+**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. For selected follow-ups, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
 
 CLI setup (`<id>` = the plan's frontmatter `id`). Shell variables do not outlive one Bash call, so set `pm` in every command that uses it:
 ```bash
@@ -128,7 +123,7 @@ pm="$HOME/.config/ai/skills/pm-roadmap/pm"
   "$pm" close <KEY> <id> --status done --reason "<what was done>"
   ```
 
-**Harvest durable decisions → task memory**: for each decision/gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
+**Harvest durable decisions → task memory**: for each selected decision or gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
 ```bash
 "$pm" memory <KEY> add "<note title>" --note "<one-line decision>" --date <YYYY-MM-DD>
 ```
@@ -139,7 +134,10 @@ After a close, check the plan/task state and the worktrees once, and report the 
 "$pm" validate
 "$pm" worktree validate --all
 ```
-`--all` lists in `warnings` the worktrees that finished plans left behind. Once a plan's branch is merged, or the plan was dropped, offer to remove its worktree from the main checkout; the branch stays, and a worktree with uncommitted changes is refused. Do not offer it for a `done` plan before the merge.
+`--all` lists in `warnings` the worktrees that finished plans left behind.
+After a merge or an explicit drop, prune the plan's clean worktree from the main checkout if
+cleanup was authorized. Otherwise offer to prune it. Keep the branch, respect holds and never
+force removal. A `done` plan still awaiting merge keeps its worktree.
 ```bash
 "$pm" worktree prune --plan <plan-path>
 ```
