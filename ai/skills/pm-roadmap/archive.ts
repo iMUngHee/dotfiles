@@ -10,7 +10,7 @@ import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBlocks, serializeBlocks, getField, setField, tasksDir, parseFrontmatter, getFmField, readStamped } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
-import { listGitWorktrees } from "../../lib/worktree.mjs";
+import { assertSupportedStore, listGitWorktrees } from "../../lib/worktree.mjs";
 
 const AGE_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -89,6 +89,7 @@ async function rewriteClosedPointer(root: string, oldRel: string, newRel: string
 }
 
 export async function archivePlans(root: string, opts: { today?: string; dryRun?: boolean } = {}): Promise<ArchiveResult> {
+  await assertSupportedStore(root);
   const plansDir = join(root, ".agents", "plans");
   const archiveDir = join(plansDir, "archive");
   const result: ArchiveResult = { moved: [], recovered: [], skipped: [], dryRun: !!opts.dryRun };

@@ -34,8 +34,8 @@ The JSON result is authoritative and contains `base_branch`, immutable `base_com
 immutable `start_commit`, `branch`, `worktree`, and `execution_root`. `ensure` reuses an exact branch/path match,
 creates a reservation before Git mutation, initializes the main `tasks/` and `plans/`
 stores, wires only those directories into the worktree, creates a real local `state/`,
-and updates Git-common excludes. A legacy `ROADMAP.md` returns `migration_required`
-before creating PM directories.
+and updates Git-common excludes. A main checkout with `.agents/ROADMAP.md` or
+`.agents/inbox.md`, the formats before `tasks/`, is refused before anything is written.
 
 ## Finish setup
 

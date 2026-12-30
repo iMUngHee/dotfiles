@@ -218,14 +218,6 @@ async function main() {
     assert.equal((await cli("close", "ALPHA", "whatever", "--status", "bogus")).code, 1, "close rejects bad --status");
     assert.equal((await cli("complete", "ALPHA", "whatever", "--plan", ".agents/plans/x.md", "--status", "bogus")).code, 1, "complete rejects bad --status");
 
-    // legacy detection + migrate subcmd on a separate legacy repo
-    const leg = await mkdtemp(join(tmpdir(), "cli-legacy-"));
-    await mkdir(join(leg, ".agents"), { recursive: true });
-    await writeFile(join(leg, ".agents", "ROADMAP.md"), "---\nproject: t\n---\n# t — Backlog\n\n## Open\n\n## Recently Closed\n");
-    assert.ok((await runCli(leg, ["list"])).out.includes("legacy roadmap detected"), "legacy detected on read");
-    assert.ok((await runCli(leg, ["migrate"])).out.includes("DRY-RUN"), "migrate subcmd dry-runs");
-    await rm(leg, { recursive: true, force: true });
-
     // ── depend via CLI: deduped csv set, '-' clear, dangling throw, missing-arg usage ──
     assert.equal((await cli("task", "create", "DPT", "--title", "Dep")).code, 0);
     assert.equal((await cli("add", "dpt-a", "--task", "DPT", "--title", "A")).code, 0);

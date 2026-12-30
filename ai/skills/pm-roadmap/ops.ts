@@ -1026,7 +1026,7 @@ export const planStep = (root: string, planPath: string, step: number, checked: 
   }, o);
 
 // retro memory write: upsert a single durable-decision note by title (lock-held).
-// Block shape mirrors migrate's memBlock: id = title, no inline title, Note + Date.
+// Block shape: id = title, no inline title, Note + Date.
 async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate: string): Promise<void> {
   const title = m.title.trim();
   if (!title || /[*\n\r]/.test(title)) throw new OpError("memory note title must be non-empty and free of '*' or newlines (it becomes the block id)");

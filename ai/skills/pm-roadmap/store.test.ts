@@ -8,7 +8,7 @@ import {
   type Block, parseBlocks, serializeBlocks, getField, setField,
   parseFrontmatter, serializeFrontmatter, getFmField,
   acquireLock, releaseLock, lockPath, tasksDir,
-  readStamped, writeCAS, ensureGitignore, LockError, inboxPath,
+  readStamped, writeCAS, LockError, inboxPath,
 } from "./store.ts";
 import * as ops from "./ops.ts";
 import { ensureManagedWorktree } from "../../lib/worktree.mjs";
@@ -165,14 +165,6 @@ async function main() {
 
     // inbox is part of the shared tasks store, never a root-level file.
     assert.equal(inboxPath(root), join(root, ".agents", "tasks", "_inbox.md"));
-
-    // ── gitignore ensure (idempotent) ──
-    await ensureGitignore(root, ["tasks/", "plans/", "state/", "inbox.md"]);
-    let gi = await readFile(join(root, ".agents", ".gitignore"), "utf-8");
-    for (const e of ["tasks/", "plans/", "state/", "inbox.md"]) assert.ok(gi.includes(e), `gitignore has ${e}`);
-    await ensureGitignore(root, ["tasks/"]); // no dup
-    gi = await readFile(join(root, ".agents", ".gitignore"), "utf-8");
-    assert.equal(gi.split("\n").filter((l) => l.trim() === "tasks/").length, 1, "tasks/ not duplicated");
 
     // Two managed worktrees serialize inbox writes through the one shared tasks/.lock.
     const gitRoot = await mkdtemp(join(tmpdir(), "store-worktrees-"));

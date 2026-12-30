@@ -4,7 +4,6 @@
 //   - frontmatter parse/serialize (task.md)
 //   - a repo-level token-owned advisory lock (.agents/tasks/.lock owner directory)
 //   - mtime-CAS temp+rename writes
-//   - gitignore-ensure
 // ops.ts builds atomic lifecycle transitions on top of these; nothing else writes files.
 import { readFile, writeFile, rename, stat, mkdir } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
@@ -267,15 +266,4 @@ export async function writeCAS(path: string, content: string, expectMtimeMs: num
   const tmp = `${path}.tmp`;
   await writeFile(tmp, content);
   await rename(tmp, path);
-}
-
-// ── gitignore ──
-export async function ensureGitignore(root: string, entries: string[]): Promise<void> {
-  const path = pathJoin(root, ".agents", ".gitignore");
-  await mkdir(pathJoin(root, ".agents"), { recursive: true });
-  const cur = await readFile(path, "utf-8").catch(() => "");
-  const have = new Set(cur.split("\n").map((l) => l.trim()).filter(Boolean));
-  const add = entries.filter((e) => !have.has(e));
-  if (!add.length) return;
-  await writeFile(path, (cur && !cur.endsWith("\n") ? cur + "\n" : cur) + add.join("\n") + "\n");
 }

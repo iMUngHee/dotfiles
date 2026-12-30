@@ -314,17 +314,21 @@ async function ensureCommonExcludes(main) {
   if (missing.length) await atomicWrite(path, `${current && !current.endsWith("\n") ? `${current}\n` : current}${missing.join("\n")}\n`);
 }
 
+// The formats before tasks/ kept the backlog in these files. Without this check a repository
+// that still has one reads as an empty backlog and gets a second store written beside it.
+export async function assertSupportedStore(root) {
+  let main = root;
+  try { main = mainCheckout(root); } catch { /* outside Git the root itself holds the store */ }
+  for (const name of ["ROADMAP.md", "inbox.md"]) {
+    if (await exists(join(main, ".agents", name))) {
+      throw new Error(`unsupported legacy store: ${join(main, ".agents", name)} is from the format before .agents/tasks/`);
+    }
+  }
+}
+
 export async function wireManagedStore(main, executionRoot) {
   const mainAgents = join(main, ".agents");
   const targetAgents = join(executionRoot, ".agents");
-  const legacy = join(mainAgents, "ROADMAP.md");
-  if (await exists(legacy)) {
-    const taskFiles = await readdir(join(mainAgents, "tasks"), { recursive: true }).catch(() => []);
-    if (!taskFiles.some((path) => String(path).endsWith("task.md"))) {
-      throw new Error("migration_required: legacy .agents/ROADMAP.md must be migrated before worktree wiring");
-    }
-    throw new Error("migration_conflict: legacy ROADMAP.md and task-first data both exist");
-  }
   await mkdir(join(mainAgents, "tasks"), { recursive: true });
   await mkdir(join(mainAgents, "plans"), { recursive: true });
   await mkdir(targetAgents, { recursive: true });
@@ -466,6 +470,7 @@ async function ensureManagedWorktreeLocked({ main, root, id, base, baseCommit, s
 export async function ensureManagedWorktree({ root = process.cwd(), id, base, baseCommit, start, branch, worktree } = {}) {
   if (!ID_RE.test(id || "")) throw new Error(`invalid worktree id '${id ?? ""}'`);
   const main = mainCheckout(root);
+  await assertSupportedStore(main);
   const targetAbs = worktree
     ? (isAbsolute(worktree) ? worktree : resolve(main, worktree))
     : join(main, ".agents", "worktrees", id);

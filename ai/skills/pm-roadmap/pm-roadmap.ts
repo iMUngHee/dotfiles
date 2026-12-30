@@ -7,13 +7,12 @@ import * as ops from "./ops.ts";
 import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, type Candidate } from "./join.ts";
 import { validateRoadmap, formatReport } from "./validate.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
-import { migrate } from "./migrate.ts";
-import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   adoptPlan,
   assertPlanRoot,
   assertReservationRoot,
+  assertSupportedStore,
   bindSession,
   ensureManagedWorktree,
   pruneManagedWorktree,
@@ -82,13 +81,6 @@ function fmtCandidates(cs: Candidate[]): string {
   if (!cs.length) return "  (none)";
   return cs.map((c) => `  [${c.priority}] ${c.key}/${c.id} — ${c.title}${c.plan ? " *" : ""}`).join("\n");
 }
-// legacy repo = old ROADMAP.md present but no tasks/ — read paths nudge to migrate.
-async function isLegacy(root: string): Promise<boolean> {
-  const has = (p: string) => stat(p).then(() => true).catch(() => false);
-  return !(await has(join(root, ".agents", "tasks"))) && (await has(join(root, ".agents", "ROADMAP.md")));
-}
-const READ_CMDS = new Set(["list", "tree", "get", "next", "recent", "validate"]);
-
 export const SESSION_BINDING_PARTIAL_EXIT = 2;
 export const SESSION_BINDING_FAILURES = [
   "invalid_tool",
@@ -129,9 +121,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
   const { pos, opts } = parseArgs(rest);
   const str = (v: string | true | undefined): string | undefined => (typeof v === "string" ? v : undefined);
 
-  if (READ_CMDS.has(cmd) && (await isLegacy(root))) {
-    return { out: "⚠ legacy roadmap detected — run `/pm-roadmap migrate` to convert .agents/ROADMAP.md to the task-first model", code: 0 };
-  }
+  if (cmd) await assertSupportedStore(root);
 
   switch (cmd) {
     case "list": {
@@ -255,10 +245,6 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: `expunged ${key}/${id} — id released`, code: 0 };
     }
     case "triage": { const [i, k] = [req(pos[0], "id"), req(pos[1], "KEY")]; await ops.triage(root, i, k); return { out: `triaged ${i} → ${k}`, code: 0 }; }
-    case "migrate": {
-      const r = await migrate(root, { apply: !!opts.apply, yes: !!opts.yes });
-      return { out: r.out, code: r.ok ? 0 : 1 };
-    }
     // design persist hook: create+link the item AND point current.txt, one transaction.
     case "persist": {
       const plan = str(opts.plan) ?? pos[2];
@@ -352,7 +338,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: `memory ${key}: + ${title}`, code: 0 };
     }
     default:
-      return { out: `pm-roadmap <list|tree|get|next|recent|validate|migrate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree>`, code: cmd ? 1 : 0 };
+      return { out: `pm-roadmap <list|tree|get|next|recent|validate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree>`, code: cmd ? 1 : 0 };
   }
 }
 

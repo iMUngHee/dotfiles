@@ -1,7 +1,7 @@
 ---
 name: pm-roadmap
 description: "Manage a project's per-task backlog under .agents/tasks/ and generate the next-task kickoff prompt: show what to work on next, add or close items. Reads are model-invocable; writes also fire from design and retro lifecycle gates. Skip planning a specific task (design) and closing a landed plan (retro)."
-argument-hint: "list | tree | get <id> | next [id] | validate | migrate [--apply] | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree adopt --plan P --base R [--base-commit OID] [--start R] [--select] | worktree <resolve|ensure|validate|prune> | expunge <KEY> <id> [--force] | triage ... | memory ..."
+argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree adopt --plan P --base R [--base-commit OID] [--start R] [--select] | worktree <resolve|ensure|validate|prune> | expunge <KEY> <id> [--force] | triage ... | memory ..."
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false
 ---
@@ -39,7 +39,7 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
   state/  current.txt
 ```
 
-- **task.md**: `status: active | done | archived`. `done` is set by `task done` (refused while items are open) or by `migrate` for a task with no open item; auto-reopens
+- **task.md**: `status: active | done | archived`. `done` is set by `task done` (refused while items are open); auto-reopens
   to `active` when a new item is added. `archived` = torn down (dir moved to `archive/`).
 - **backlog item** (`backlog.md`, block grammar `- **id**` + `Key: Value`): `Priority`,
   `Status` (open|draft|active), `Order` (per-task sequence), `Plan` and `Note`.
@@ -82,8 +82,9 @@ replaying the mutation. `session_binding: unbound (<typed reason>); do not retry
 has the same stop rule. `session_binding: not_requested` is allowed only for explicit
 launcher callers that do not claim ownership for an agent session.
 
-(Read subcmds on a legacy repo — `tasks/` absent but old `ROADMAP.md` present — print
-`⚠ legacy roadmap detected — run /pm-roadmap migrate`.)
+Every command, and the worktree engine's `ensure`, stops with `unsupported legacy store` when
+main still has `.agents/ROADMAP.md` or `.agents/inbox.md`, the formats before `tasks/`. The
+converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts migrate`).
 
 ## Subcommands
 
@@ -92,7 +93,6 @@ launcher callers that do not claim ownership for an agent session.
 - **next `[id]`** — paste-ready kickoff prompt. Target: explicit id, else the candidate list (`Choose a candidate` — never auto-picks an eligible item; `_INBOX` excluded). After emitting, ask whether to run it **here** (no copy — a linked plan first runs session-aware `pm select --plan <plan>`, while an unplanned item proceeds into `/design <id>` and binds on persist; then resume the plan's next unchecked step) or **hand off** to a fresh session (copy to the clipboard with `pbcopy`, then stop).
 - **recent** — derived recent-closed view (all `closed.md` merged by date, capped).
 - **validate** — full-scan invariant check (C1–C17; see below). Exit 1 on errors. `/retro` runs it after its sink.
-- **migrate `[--apply]`** — convert a legacy repo's `.agents/` to the task-first model. Default dry-run (prints the mapping). `--apply` after review. See Migration.
 - **task `create|done|archive|restore` `<KEY>`** — task lifecycle. `archive` refuses if open items remain; `restore` re-activates an archived task.
 - **add `<id> <title>` (`--task KEY` | `--inbox`) [-p] [-o] [--note]** — append a workable unit (or an untriaged inbox item). `-o` takes a positive-integer order; `--note` attaches a note.
 - **persist / approve / complete / plan-step** — recoverable lifecycle commands. Persist
@@ -167,21 +167,11 @@ write destroys it. Never mutates — fix via ops.
 move to `plans/archive/`. A match in main or any Git-managed worktree current protects
 the plan; the archiver never clears pointers.
 
-## Migration
-
-`/pm-roadmap migrate` converts a legacy repo (old `ROADMAP.md` + `task-context/` + `memory/`)
-to the task-first model: per-task dirs, taskless→`tasks/_inbox.md`, legacy `## Memory` sections split
-out, `Context:`/`Parent:`→`Task`. **Default dry-run** (prints mapping, writes nothing);
-`--apply` backs up `.agents/` → converts → validates → removes legacy only on a clean validate
-(else rolls back). Empty tasks scaffolding does not suppress legacy migration. Inbox
-relocation is an independent, journaled phase and dry-run returns `recovery_required`
-without mutation when a journal is pending. **Never auto-runs.**
-
 ## Worktrees
 
 Managed worktrees symlink only `.agents/tasks` and `.agents/plans` to canonical main;
 `_inbox.md` lives inside tasks. `.agents/state/` is always real and local. The shared
-worktree engine is the only topology writer, while lifecycle/migration commands
+worktree engine is the only topology writer, while lifecycle commands
 canonicalize shared writes to main as required.
 
 ## Rules
@@ -198,4 +188,4 @@ canonicalize shared writes to main as required.
   read-only until a human folds the stranded text back into a field or moves it to a plan.
   Confirm the repair with `pm validate`. Other documents and tasks stay writable.
 - Reads (`list`/`tree`/`get`/`next`/`recent`/`validate`) are safe to auto-invoke; mutations come from lifecycle gates or explicit subcommands.
-- `tasks/` is meant to stay out of git (durability is the files themselves, not git). Only `migrate --apply` (`.agents/.gitignore`) and the worktree engine's `ensure` (the Git-common `info/exclude`) write the ignore entry; a repo that used neither must ignore `.agents/tasks/` itself.
+- `tasks/` is meant to stay out of git (durability is the files themselves, not git). Only the worktree engine's `ensure` writes the ignore entry (the Git-common `info/exclude`); a repo that never ran it must ignore `.agents/tasks/` itself.
