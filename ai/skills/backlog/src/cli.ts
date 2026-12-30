@@ -124,6 +124,13 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
   switch (cmd) {
     case "list": {
       const nc = await nextCandidates(root);
+      if (opts.task !== undefined) {
+        const key = req(str(opts.task), "KEY");
+        // An empty list would read as finished work when the key or the repository is wrong.
+        if (!(await listActiveTasks(root)).includes(key)) throw new Error(`no task '${key}' in ${root}`);
+        nc.eligible = nc.eligible.filter((c) => c.key === key);
+        nc.blocked = nc.blocked.filter((c) => c.key === key);
+      }
       // --json: the same partition as the text below, for machine readers. The backlog tab and
       // graph of claude/mods/pm-band run `list --json --all`; `--all` changes nothing here.
       if (opts.json) return { out: JSON.stringify(nc, null, 2), code: 0 };
@@ -193,6 +200,12 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       if (pos.length !== 3) throw new Error("owner needs <KEY> <id> <session|->");
       await ops.itemSetOwner(root, key, id, owner);
       return { out: owner === "-" ? `cleared owner on ${key}/${id}` : `assigned ${key}/${id} to ${owner}`, code: 0 };
+    }
+    case "claim": {
+      const key = req(pos[0], "KEY"), id = req(pos[1], "id"), session = req(pos[2], "session");
+      if (pos.length !== 3) throw new Error("claim needs <KEY> <id> <session>");
+      await ops.itemClaim(root, key, id, session);
+      return { out: `${session} holds ${key}/${id}`, code: 0 };
     }
     case "plan": { const [k, i, v] = [req(pos[0], "KEY"), req(pos[1], "id"), req(pos[2], "plan-path")]; await ops.itemSetPlan(root, k, i, v); return { out: `linked ${i} → ${v}`, code: 0 }; }
     // '-' clears a note or a title.
@@ -342,7 +355,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: `memory ${key}: + ${title}`, code: 0 };
     }
     default:
-      return { out: `pm <list|tree|get|next|recent|validate|task|add|owner|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree|archive-plans>`, code: cmd ? 1 : 0 };
+      return { out: `pm <list|tree|get|next|recent|validate|task|add|claim|owner|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree|archive-plans>`, code: cmd ? 1 : 0 };
   }
 }
 

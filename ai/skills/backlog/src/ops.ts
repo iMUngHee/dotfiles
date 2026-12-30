@@ -677,15 +677,27 @@ export const itemSetTitle = (root: string, key: string, id: string, title: strin
 export const itemSetPriority = (root: string, key: string, id: string, priority: string, o: LockOpts = {}) =>
   withLock(root, "itemSetPriority", () => _itemSetPriority(root, key, id, priority), o);
 
-export const itemSetOwner = (root: string, key: string, id: string, owner: string, o: LockOpts = {}) =>
-  withLock(root, "itemSetOwner", async () => {
+const changeOwner = (root: string, key: string, id: string, change: (item: Block) => void, o: LockOpts) =>
+  withLock(root, "changeOwner", async () => {
     await assertActiveTask(root, key);
     const path = taskFile(root, key, "backlog.md");
     const f = await loadBlocks(path);
     const item = findItem(f.blocks, id);
     if (!item) throw new OpError(`item '${id}' not in ${key} backlog`);
-    setOwner(item, owner);
+    change(item);
     await writeBlocks(path, f.title, f.blocks);
+  }, o);
+
+export const itemSetOwner = (root: string, key: string, id: string, owner: string, o: LockOpts = {}) =>
+  changeOwner(root, key, id, (item) => setOwner(item, owner), o);
+
+// Unlike itemSetOwner, refuses an item another session holds, so sessions can race for it safely.
+export const itemClaim = (root: string, key: string, id: string, session: string, o: LockOpts = {}) =>
+  changeOwner(root, key, id, (item) => {
+    if (session === "-") throw new OpError("claim needs a session name; clear an owner with 'owner'");
+    const holder = getField(item, "Owner");
+    if (holder && holder !== session) throw new OpError(`item '${id}' belongs to ${holder}`);
+    setOwner(item, session);
   }, o);
 
 export const itemSetOrder = (root: string, key: string, id: string, order: string, o: LockOpts = {}) =>

@@ -1,7 +1,7 @@
 ---
 name: backlog
 description: "Find what to work on next. List, add, assign or close backlog items."
-argument-hint: "list | next [id] | get <id> | add <id> <title> --task KEY | owner KEY id session|-"
+argument-hint: "list [--task KEY] | next [id] | get <id> | add <id> <title> --task KEY | claim KEY id session | owner KEY id session|-"
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false
 ---
@@ -21,7 +21,7 @@ pm="$HOME/.config/ai/skills/backlog/pm"
 "$pm" list
 ```
 
-When asked what to do next, run `list`. Show eligible items in order, including owners.
+When asked what to do next, run `list`, or `list --task KEY` for one task. Show eligible items in order, including owners.
 Explain any blocked work using its dependency or earlier Order. Mention untriaged inbox
 items. Leave the choice to the user. For an explicit id, use `get <id>` for context or
 `next <id>` for a kickoff prompt. Check the owner before starting another session's work.
@@ -36,7 +36,8 @@ Write in English except for quoted triggers. Keep task files out of git.
 - `task create KEY` creates a task. Use a globally unique kebab-case item id.
 - `add <id> <title> --task KEY [--owner SESSION]` adds an item. Use `--inbox` instead of
   `--task KEY` for an idea awaiting triage.
-- `owner KEY <id> SESSION` sets or replaces a session. Use `-` to clear it.
+- `claim KEY <id> SESSION` takes an item for your session and fails if another holds it.
+  `owner KEY <id> SESSION` replaces the holder. Use `-` to clear it.
   `list --json` omits `owner` when unassigned. Assignment does not lock or select a plan.
 - `close KEY <id> --status done|dropped --reason <text>` closes an item without a plan.
   Use `complete` for a linked plan. Never reuse a closed id.
