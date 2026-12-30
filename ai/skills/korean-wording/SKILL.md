@@ -13,7 +13,7 @@ Established terms in any language and precise meaning outrank suggestions.
 
 - Give conditions and outcomes in specs, symptoms and evidence in bugs, changes and reasons in PRs.
 - Follow maintainer usage and names in code, commands and docs. Explain unfamiliar terms by effect
-  on first use. Match UI text to visible controls and available actions. Replace praise with capabilities.
+  on first use. Read UI text beside the controls. Match visible labels and actions available in that state. Replace praise with capabilities.
 - Read headings, prose and output in Korean. Check actors, storage and relationship direction.
   Cut redundant modifiers. Try different final sounds in variables and rephrase broken particles.
 - Verify identifiers, values, scope, order, negation, uncertainty and causality against the source.
