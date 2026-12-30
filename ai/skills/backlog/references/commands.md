@@ -18,7 +18,7 @@ Use [pm](../SKILL.md#running-pm). For stores older than `.agents/tasks/` see PLA
 
 - `task create|done|archive|restore KEY`. Finish or archive only empty backlogs. Restore reactivates an archive.
 - `add <id> <title> (--task KEY | --inbox) [-p PRIORITY] [-o ORDER] [--note TEXT] [--owner SESSION]`.
-  `triage <id> KEY` moves inbox work into the list.
+  Order must be a positive integer. Only `triage <id> KEY` brings inbox work into the list.
 - `claim KEY <id> SESSION` takes unowned work. One concurrent claimant wins. Repeating your claim succeeds.
   Conflicts name the holder and exit 1. `owner KEY <id> SESSION|-` replaces or clears the holder.
   Use `[A-Za-z0-9_][A-Za-z0-9_.-]*`. Assignment leaves eligibility and session binding unchanged.
@@ -39,7 +39,8 @@ Use [pm](../SKILL.md#running-pm). For stores older than `.agents/tasks/` see PLA
 Run lifecycle commands in the plan worktree or from main, which routes there.
 Another worktree gets `execution root mismatch`.
 
-- `persist` consumes reserved staged content. Under `## Implementation Steps` use `- [ ] N. <step>`.
+- `persist` consumes reserved staged content. Under `## Implementation Steps` it rejects
+  checkboxes outside the form `- [ ] N. <step>`.
   `pm_loop: false` requires `--standalone`. `approve` activates plan and item. `complete` closes both
   and harvests deferred work. These writes are recoverable. Standalone transactions cover only
   the plan. `plan-step` serializes checkbox changes.
@@ -53,7 +54,7 @@ Another worktree gets `execution root mismatch`.
 
 ## Erroneous records
 
-Only for records created by mistake, `expunge KEY <id> [--force]` permanently removes the block
+Use `expunge KEY <id> [--force]` only for records created by a malformed command. It permanently removes the block
 from backlog, closed history or inbox (key `_INBOX`) and releases its id. Back up the untracked
 file first. Drop real abandoned work to preserve history.
 

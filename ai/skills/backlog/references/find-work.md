@@ -14,7 +14,7 @@ Start none. Check all four sources.
    ```
 
 2. Open the busiest folders. Describe each in one sentence. An “and” suggests mixed purposes.
-   Compare siblings for unmatched files. Find misleading names and unused files.
+   Compare folders of the same kind for unmatched files. Find misleading names and unused files.
 
    ```bash
    git ls-files | sed 's#[^/]*$##' | sort | uniq -c | sort -rn | head -20
@@ -26,8 +26,8 @@ Start none. Check all four sources.
 ## What to offer
 
 Verify each problem still exists against later commits, tests and docs. Exclude rejected or deferred
-work. Rank by turns cost to 대협. Give the problem, dated words, path or command and count as evidence,
-the repair and one line on its effect. Prefer fewer solid candidates to padding.
+work. Rank by turns cost to 대협. Give the problem, the repair and one line on its effect.
+Show evidence with dated words, a path or a command with its count. Prefer fewer solid candidates to padding.
 
 Under a separate heading list **every** tree finding, however small, one line per path.
 Recommend the first change. Let 대협 choose and add the selection with `pm add`.
