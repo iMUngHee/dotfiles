@@ -692,6 +692,32 @@ test('a commander uses card duties until the first board and keeps that board on
   await ui.unmount()
 })
 
+test('a reserved manager keeps counts in the pane and status until the seat binds', async ($, on) => {
+  let state = 'pending'
+  const statuses: (string | undefined)[] = []
+  mountedWith(on, { run: argv => {
+    if (!argv.includes('me') || !argv.includes('--json')) return operationsRun(argv)
+    const schedule = { ...SCHEDULE, manager: { ...SCHEDULE.manager, state } }
+    return ran(JSON.stringify({ ...CARD, member: 'm-1', alias: 'gapu', superior: null, chain: ['대장군 gapu'], schedule }))
+  }, status: text => statuses.push(text) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(statuses.at(-1)).not.toContain('[UNKNOWN]')
+  expect(statuses.at(-1)).toContain('일정 5 / 판단 3')
+  expect(statuses.at(-1)).toContain('황문시랑 bepo 임명 예약')
+  for (const text of [/검수 01/, /판단 02/, /준비 01/, /진행 01/, /황문시랑 bepo 임명 예약/]) {
+    expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  }
+  state = 'bound'
+  await ui.press({ key: 'refresh' })
+  expect(statuses.at(-1)).not.toContain('임명 예약')
+  expect(await ui.find({ type: 'Text', text: /일정 bepo \[분리\]/ })).toBeDefined()
+  state = 'vacant'
+  await ui.press({ key: 'refresh' })
+  expect(statuses.at(-1)).toContain('[UNKNOWN] 일정 담당 bepo: vacant')
+  await ui.unmount()
+})
+
 test('questions to the human lead the status line while the board is fresh', async ($, on) => {
   let mode: 'one' | 'unknown' | 'offline' | 'none' = 'one'
   const statuses: (string | undefined)[] = []

@@ -78,13 +78,27 @@ export function seatOf(card: CardView): string {
   return card.chain[card.chain.length - 1] ?? card.alias
 }
 
+function managerReservation(manager: ScheduleView['manager']): string | null {
+  return manager?.mode === 'delegated' && manager.state === 'pending' ? `황문시랑 ${manager.alias} 임명 예약` : null
+}
+
+function managerLabel(manager: ScheduleView['manager']): string {
+  if (!manager) return '일정 담당 확인 필요'
+  return managerReservation(manager) ?? `일정 ${manager.alias} [${manager.mode === 'delegated' ? '분리' : '겸임'}]`
+}
+
 export function countsText(card: CardView, board: BoardView | null): string {
   const schedule = scheduleOf(card, board)
   if (schedule?.registered && !schedule.error) {
     const rows = workRows(card, board)
-    const waiting = attentionRows(rows).length
-    const next = attentionRows(rows)[0] ?? rows[0]
-    return `${manages(card, schedule) ? '일정' : '내 작업'} ${rows.length}${waiting ? ` / 판단 ${waiting}` : ''}${next?.next ? ` / ${next.next}` : ''}`
+    const waiting = attentionRows(rows)
+    const next = waiting[0] ?? rows[0]
+    return [
+      `${manages(card, schedule) ? '일정' : '내 작업'} ${rows.length}`,
+      waiting.length ? `판단 ${waiting.length}` : null,
+      managerReservation(schedule.manager),
+      next?.next,
+    ].filter(Boolean).join(' / ')
   }
   const waiting = card.duties.filter(duty => ATTENTION.has(duty.stage)).length
   return `소임 ${card.duties.length}${waiting ? ` · 대기 ${waiting}` : ''}${card.leases.length ? ` · 점유 ${card.leases.length}` : ''}${card.escalations.length ? ` · escalation ${card.escalations.length}` : ''}`
@@ -99,7 +113,10 @@ function healthLine(health: DeskHealth, schedule: ScheduleView | null): string |
     return `[${health.phase.toUpperCase()}] ${health.error ?? '갱신 실패'}${at} / r 재시도`
   }
   if (schedule?.error) return `[ERROR] ${schedule.error.message} / r 재시도`
-  if (schedule?.manager && schedule.manager.state !== 'bound') return `[UNKNOWN] 일정 담당 ${schedule.manager.alias}: ${schedule.manager.state} / 관측 확인 필요`
+  const manager = schedule?.manager
+  if (manager && manager.state !== 'bound' && !managerReservation(manager)) {
+    return `[UNKNOWN] 일정 담당 ${manager.alias}: ${manager.state} / 관측 확인 필요`
+  }
   const unknown = schedule?.items.filter(item => item.stage === 'unknown').length ?? 0
   if (unknown) return `[UNKNOWN] ${unknown}개 작업의 실행 상태를 확인할 수 없습니다 / r 다시 확인`
   return null
@@ -306,7 +323,7 @@ export function renderDesk(
       <Text bold color="warning">{`판단 ${String(attentionRows(rows).filter(row => row.stage !== 'review').length).padStart(2, '0')}`}</Text>
       <Text bold color="success">{`준비 ${String(rows.filter(row => row.stage === 'ready').length).padStart(2, '0')}`}</Text>
       <Text bold color="claude">{`진행 ${String(rows.filter(row => row.stage === 'working').length).padStart(2, '0')}`}</Text>
-      <Text dimColor>{schedule.manager ? `일정 ${schedule.manager.alias} [${schedule.manager.mode === 'delegated' ? '분리' : '겸임'}]` : '일정 담당 확인 필요'}</Text>
+      <Text dimColor>{managerLabel(schedule.manager)}</Text>
     </Box> : card ? <Text bold color="claude" wrap="truncate-end">{countsText(card, board)}</Text> : null}
     {rule()}
     {content}

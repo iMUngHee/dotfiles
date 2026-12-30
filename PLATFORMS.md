@@ -61,12 +61,11 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
 
 ### Gaebu and pager versions
 
-The copied Gaebu mod comes from Gaebu `f972d43` (0.11.0 plus two fixes to the mod), and
-the body of `ai/skills/gaebu-rules/SKILL.md` (Gaebu's `rules/gaebu.md`) from 0.11.0
-(`505cfbf`); `ai/rules/gaebu.md` says when to load that skill and
-holds the two rules that apply before it loads. They need gaebu 0.11.0
-(`gaebu answer <id> --evidence`) and pager 0.9.0 or later (`pager ls -json`, which
-pager-view reads). Upgrade pager first, then gaebu:
+The copied Gaebu mod and the body of `ai/skills/gaebu-rules/SKILL.md` (Gaebu's
+`rules/gaebu.md`) come from Gaebu 0.11.2 (`v0.11.2`); `ai/rules/gaebu.md` says when to
+load that skill and holds the two rules that apply before it loads. They need gaebu
+0.11.2 (`schedule manager` on a seat that is still pending) and pager 0.14.1 (its poke
+names the person who sent mail with `--human`). Upgrade pager first, then gaebu:
 
 - Windows: `pwsh -File ~/.config/windows/scripts/install-pager.ps1 -Force`, then
   `install-gaebu.ps1 -Force`.
