@@ -158,7 +158,6 @@ async function main() {
       const stagedA = `---\nid: reserved-a\nstatus: draft\npm_loop: true\nbase_branch: main\nbase_commit: ${ensureA.base_commit}\nbranch: ${ensureA.branch}\nworktree: ${ensureA.worktree}\n---\n# A\n`;
       await stagePlan({ root: gitRoot, id: "reserved-a", content: stagedA });
       const reservationA = await read(gitRoot, ".agents/worktree-reservations/reserved-a.json");
-      await assert.rejects(gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A"), /execution root mismatch/);
       const persistedA = await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A");
       assert.match(persistedA.out, /^persisted_selected /);
       assert.equal(await read(gitRoot, planReservedA), stagedA, "canonical plan created from staged bytes");
@@ -172,7 +171,7 @@ async function main() {
       const retriedA = await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A");
       assert.match(retriedA.out, /^persisted_selected /);
       assert.equal(await read(gitRoot, ".agents/worktree-reservations/reserved-a.json"), "", "retry removes the residual reservation");
-      await assert.rejects(gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A"), /execution root mismatch/, "reservation-free retry still rejects main");
+      assert.match((await gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A")).out, /^persisted_selected /, "reservation-free retry from main converges");
       assert.match((await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A")).out, /^persisted_selected /, "reservation-free target retry converges");
 
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), "");
@@ -194,12 +193,10 @@ async function main() {
       assert.equal((await read(ensureA.execution_root, ".agents/state/current.txt")).trim(), "newer-mapped-owner.md");
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), `${planReservedA}\n`);
 
-      await assert.rejects(gitCli("approve", "TKA", "reserved-a"), /execution root mismatch/);
       await assert.rejects(gitCli("worktree", "prune", "--plan", planReservedA), /non-terminal plan/, "PM CLI cannot prune an active owner");
       assert.equal((await targetCliA("approve", "TKA", "reserved-a")).code, 0);
       const pointerOther = await ensureManagedWorktree({ root: gitRoot, id: "pointer-other", base: "main" });
       await writeFile(join(pointerOther.execution_root, ".agents/state/current.txt"), "unrelated.md\n");
-      await assert.rejects(gitCli("complete", "TKA", "reserved-a", "--plan", planReservedA, "--status", "done"), /execution root mismatch/);
       assert.equal((await targetCliA("complete", "TKA", "reserved-a", "--plan", planReservedA, "--status", "done")).code, 0);
       assert.equal((await read(gitRoot, ".agents/state/current.txt")).trim(), "", "matching main pointer cleared");
       assert.equal((await read(ensureA.execution_root, ".agents/state/current.txt")).trim(), "", "matching execution pointer cleared");
@@ -349,7 +346,7 @@ async function main() {
       await stagePlan({ root: gitRoot, id: "reserved-standalone", content: stagedStandalone });
       const standalonePersist = await targetStandalone("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone);
       assert.match(standalonePersist.out, /^persisted_selected standalone /);
-      await assert.rejects(gitCli("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone), /execution root mismatch/, "standalone retry rejects main after reservation cleanup");
+      assert.match((await gitCli("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone)).out, /^persisted_selected standalone /, "standalone retry from main converges");
       assert.match((await targetStandalone("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone)).out, /^persisted_selected standalone /);
       assert.equal((await gitCli("get", "reserved-standalone")).code, 1, "standalone persistence creates no task item");
       assert.equal((await targetStandalone("approve", "--standalone", "--plan", planStandalone)).code, 0);

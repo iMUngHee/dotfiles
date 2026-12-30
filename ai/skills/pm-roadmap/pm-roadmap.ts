@@ -9,11 +9,10 @@ import { validateRoadmap, formatReport } from "./validate.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
 import { join } from "node:path";
 import {
-  assertPlanRoot,
-  assertReservationRoot,
   assertSupportedStore,
   bindSession,
   ensureManagedWorktree,
+  planCommandRoot,
   pruneManagedWorktree,
   resolveCurrent,
   readReservation,
@@ -55,23 +54,15 @@ async function findTask(root: string, id: string): Promise<string | null> {
   return null;
 }
 
-async function assertLifecycleRoot(root: string, plan: string): Promise<void> {
+// A plan without a worktree has no root of its own, and ops reports a plan that does not exist.
+async function planRoot(root: string, plan: string): Promise<string> {
   const stamped = await readStamped(join(root, plan));
-  if (!stamped) throw new Error(`plan not found: ${plan}`);
-  const fields = parseFrontmatter(stamped.content).fields;
-  if (getFmField(fields, "worktree") || getFmField(fields, "branch")) {
-    await assertPlanRoot({ root, plan });
-  }
+  const mapped = stamped && getFmField(parseFrontmatter(stamped.content).fields, "worktree");
+  return mapped ? planCommandRoot({ root, plan }) : root;
 }
 
-async function assertPersistRoot(root: string, id: string, plan: string): Promise<void> {
-  if (await readReservation(root, id)) {
-    await assertReservationRoot({ root, id });
-    return;
-  }
-  // A successful persist removes its reservation. Retries still have to execute from
-  // the canonical plan owner; otherwise main could become an accidental execution root.
-  await assertLifecycleRoot(root, plan);
+async function persistRoot(root: string, id: string, plan: string): Promise<string> {
+  return (await readReservation(root, id)) ? planCommandRoot({ root, id }) : planRoot(root, plan);
 }
 
 function fmtCandidates(cs: Candidate[]): string {
@@ -216,14 +207,12 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       if (opts.standalone) {
         const plan = str(opts.plan) ?? pos[0];
         if (!plan) return { out: "approve --standalone needs --plan <path>", code: 1 };
-        await assertLifecycleRoot(root, plan);
-        await ops.standaloneApprove(root, plan);
+        await ops.standaloneApprove(await planRoot(root, plan), plan);
         return { out: `approved standalone ${plan}`, code: 0 };
       }
       const [aKey, aId] = [req(pos[0], "KEY"), req(pos[1], "id")];
-      const approvedView = await resolveItem(root, aKey, aId);
-      if (approvedView?.plan) await assertLifecycleRoot(root, approvedView.plan.path);
-      await ops.itemApprove(root, aKey, aId);
+      const plan = (await resolveItem(root, aKey, aId))?.plan;
+      await ops.itemApprove(plan ? await planRoot(root, plan.path) : root, aKey, aId);
       return { out: `approved ${pos[1]}`, code: 0 };
     }
     case "close": {
@@ -249,14 +238,14 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       if (opts.standalone) {
         const id = str(opts.id) ?? pos[0];
         if (!id) return { out: "persist --standalone needs --id <id>", code: 1 };
-        await assertPersistRoot(root, id, plan);
-        const persisted = await ops.createStandalonePlan(root, id, plan);
-        return lifecycleResult(`${persisted.outcome} standalone ${id} → ${plan}`, root, plan, "persist");
+        const at = await persistRoot(root, id, plan);
+        const persisted = await ops.createStandalonePlan(at, id, plan);
+        return lifecycleResult(`${persisted.outcome} standalone ${id} → ${plan}`, at, plan, "persist");
       }
       const [key, id] = [req(pos[0], "KEY"), req(pos[1], "id")];
-      await assertPersistRoot(root, id, plan);
-      const persisted = await ops.createPlanAndBacklogItem(root, key, { id, title: str(opts.title) ?? id }, plan);
-      return lifecycleResult(`${persisted.outcome} ${id} → ${plan}`, root, plan, "persist");
+      const at = await persistRoot(root, id, plan);
+      const persisted = await ops.createPlanAndBacklogItem(at, key, { id, title: str(opts.title) ?? id }, plan);
+      return lifecycleResult(`${persisted.outcome} ${id} → ${plan}`, at, plan, "persist");
     }
     // retro close hook: plan→terminal + item→closed + structured ## Deferred harvest, atomic.
     case "complete": {
@@ -264,13 +253,13 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       if (!plan) return { out: "complete needs --plan <path>", code: 1 };
       const status = str(opts.status) ?? "done";
       if (status !== "done" && status !== "dropped") return { out: `complete --status must be done|dropped (got '${status}')`, code: 1 };
-      await assertLifecycleRoot(root, plan);
+      const at = await planRoot(root, plan);
       if (opts.standalone) {
-        await ops.standaloneComplete(root, plan, status);
+        await ops.standaloneComplete(at, plan, status);
         return { out: `completed standalone ${plan} (${status})`, code: 0 };
       }
       const [key, id] = [req(pos[0], "KEY"), req(pos[1], "id")];
-      const s = await readStamped(join(root, plan));
+      const s = await readStamped(join(at, plan));
       const deferred = s
         ? parseBlocks(section(s.content, "Deferred")).blocks.map((b) => ({
             id: b.id, title: b.title,
@@ -279,7 +268,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
             note: getField(b, "Note") ?? undefined,
           }))
         : [];
-      await ops.completePlanFromRetro(root, key, id, {
+      await ops.completePlanFromRetro(at, key, id, {
         planPath: plan, terminalStatus: status,
         reason: str(opts.reason), deferred,
       });
@@ -303,8 +292,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
     case "plan-step": {
       const [action, plan, rawStep] = [pos[0], req(pos[1], "plan"), req(pos[2], "step")];
       if (action !== "check" && action !== "uncheck") return { out: "plan-step needs check|uncheck <plan> <step>", code: 1 };
-      await assertLifecycleRoot(root, plan);
-      await ops.planStep(root, plan, Number(rawStep), action === "check");
+      await ops.planStep(await planRoot(root, plan), plan, Number(rawStep), action === "check");
       return { out: `plan-step ${action} ${plan} ${rawStep}`, code: 0 };
     }
     case "select": {

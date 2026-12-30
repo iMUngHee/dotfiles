@@ -98,7 +98,8 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
 - **persist / approve / complete / plan-step** — recoverable lifecycle commands. Persist
   consumes reservation-bound staged bytes; approve changes plan+item together; complete
   terminals plan+item/harvest together; plan-step serializes checkbox writes. Standalone
-  variants journal only the plan.
+  variants journal only the plan. Call them from the plan's worktree or from main, which
+  runs them in that worktree; another plan's worktree gets `execution root mismatch`.
 - **reclassify `<KEY> <id> --plan P --status done|dropped [--reason T]`** — journaled
   correction for an already-closed linked plan+item. Requires exact id/plan linkage and
   `pm_loop: true`; `dropped` requires a non-empty reason, while `done` rejects a reason

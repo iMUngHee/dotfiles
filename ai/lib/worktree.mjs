@@ -881,17 +881,25 @@ export async function assertPlanRoot({ root = process.cwd(), plan }) {
   return { ok: true, execution_root: actual, branch };
 }
 
-export async function assertReservationRoot({ root = process.cwd(), id }) {
+// The worktree a plan command runs in. Such a command records state and builds nothing, so main
+// may call it; another plan's worktree may not, because there the caller is in the wrong place.
+export async function planCommandRoot({ root = process.cwd(), plan, id }) {
   const main = mainCheckout(root);
-  const reservation = await readReservation(main, id);
-  if (!reservation) throw new Error(`reservation not found: ${id}`);
-  const expected = resolve(main, reservation.worktree);
+  const owner = id ? await readReservation(main, id) : (await loadPlan(main, plan)).fields;
+  if (!owner) throw new Error(`reservation not found: ${id}`);
+  const expected = executionRootFor(main, owner);
   const actual = runGit(root, ["rev-parse", "--show-toplevel"]);
-  const branch = runGit(actual, ["branch", "--show-current"]);
-  if (!samePath(actual, expected) || branch !== reservation.branch) {
-    throw new Error(`execution root mismatch: expected ${expected} (${reservation.branch}), got ${actual} (${branch})`);
+  if (!samePath(actual, expected) && !samePath(actual, main)) {
+    throw new Error(`execution root mismatch: run this from ${expected} or from main, not from ${actual}`);
   }
-  return { ok: true, execution_root: actual, branch };
+  const entry = listGitWorktrees(main).find((item) => samePath(item.path, expected));
+  if (!entry || !await exists(join(expected, ".git"))) {
+    throw new Error(`the plan's worktree is missing: ${expected}; bring it back with \`pm worktree ensure --id ${owner.id} --base ${owner.base_branch} --base-commit ${owner.base_commit}\``);
+  }
+  if (entry.branch !== owner.branch) {
+    throw new Error(`execution root mismatch: ${expected} is on ${entry.branch ?? "no branch"}, but the plan runs on ${owner.branch}`);
+  }
+  return expected;
 }
 
 // Removes the reservation of a plan that is already saved. `ensure` leaves one without staged
