@@ -15,7 +15,7 @@ Keep one editable source per decision. Link human and agent guidance to it. Add 
 
 Keep the entry short. Trace a sample change to its owner, supported extension and working example. Separate current design from migration proposals, decisions from references and evidence. Give runtime and package manager versions and activation for hooks and gate.
 
-[Tag](../assets/check-contract.md#rule-tags) only what checks enforce. Otherwise name review judgment or external enforcement and proof. Exercise documented paths and compare boundaries with code.
+End each rule in a [tagged list](../assets/check-contract.md#rule-tags) with `[check: name]` for actual gate coverage or `[unchecked: reason]` for review judgment or external enforcement. Cite the proof for external enforcement. Exercise documented paths and compare boundaries with code.
 
 ## Keeping it true
 
@@ -25,7 +25,7 @@ Update documents and contract fixtures alongside decisions, interfaces and examp
 
 Reuse manifests, handwritten files or generators. Preserve tool-specific instructions and append only missing material to handwritten AGENTS.md. Where Claude supports imports, CLAUDE.md can just contain `@AGENTS.md`. For linked entries check link and target and prove identical plain copies fail.
 
-Expose shared skills through both `.agents/skills/<name>` and `.claude/skills/<name>`. Inspect both or report missing discovery.
+Use the repository's existing mechanism to expose shared skills through both `.agents/skills/<name>` and `.claude/skills/<name>`. Inspect both or report missing discovery.
 
 For new two-tool layouts needing generated files, follow these steps only with existing Node 22.16+ and relative symlink support. Otherwise use the simple layout above.
 

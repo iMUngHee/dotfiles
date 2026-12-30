@@ -8,7 +8,7 @@ Apply product standards to tests. Exercise public triggers and outcomes that sur
 
 ## Scheduling a selected check
 
-Time locally. Use fast for quick checks. Keep working crash replay and bundled [formal drift](../assets/check-contract.md#formal-verification-record) in fast. Put minute-long runs in full where prerequisites exist. Document command, prerequisites, trigger, property and failure interpretation for manual access or special hardware.
+Time the check in the environment where contributors will run it. Quick checks can run before push. Keep working crash replay and bundled [formal drift](../assets/check-contract.md#formal-verification-record) in fast. Put minute-long runs in full where prerequisites exist. Document command, prerequisites, trigger, property and failure interpretation for manual access or special hardware.
 
 ## Beyond ordinary tests
 

@@ -20,4 +20,4 @@ Adopted rules determine native lint groups, including strict ones. Current viola
 | Dead code and unused dependencies | full | cargo-machete, knip, `deadcode`, vulture |
 | Advisories, licenses and justified ignores | full | cargo-deny, `npm audit` with a checked ignore file, govulncheck, pip-audit |
 
-Without native support use [banned patterns](../assets/check-contract.md#banned-patterns) only for precise lines. Prove look-alikes pass (e.g. local imports under a third-party ban). Otherwise use semantic checks or, for judgment, review. Baseline adopted rules only. Avoid bulk suppression and unrelated fixes.
+Without native support use [banned patterns](../assets/check-contract.md#banned-patterns) only for precise lines. Run the closest legitimate look-alike through the real gate and confirm it passes (e.g. local imports under a third-party ban). Otherwise use semantic checks or, for judgment, review. Baseline adopted rules only. Avoid bulk suppression and unrelated fixes.

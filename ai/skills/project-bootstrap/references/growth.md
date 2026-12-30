@@ -2,7 +2,7 @@
 
 ## Propose one
 
-Design runs [growth](../scripts/growth.mjs) before planning and retro after completion. Use its counts or apply the table manually for mirrors, squashes or better maintainer figures. Below 100 default-branch commits in 28 days expect silence. Even if asked what's next, discuss product needs only.
+Design runs [growth](../scripts/growth.mjs) before planning and retro after completion. Use its counts or apply the table manually for mirrors, squashes or better maintainer figures. Below 100 default-branch commits in 28 days, propose none of these measures. Even if asked what's next at that size, discuss product needs only.
 
 Check for equivalents under other names (hooks, workflows, queues, reviewer rules). [Record](#record) installed measures and report missing parts. Propose only the first missing measure at or above threshold in one report line with count, threshold, failure and cost. Continue the original task unchanged. After approval install, demonstrate and record. Record refusals too.
 
@@ -52,7 +52,7 @@ Read repeated fixes. Remove shared causes via structure, type or ban first. Othe
 
 ## Record
 
-In ARCHITECTURE Decisions keep one unindented line per device. Growth scans tracked Markdown. Leave placeholders in examples.
+In ARCHITECTURE Decisions use the exact unindented format below, one line per device, including `full check <minutes> min` for main-gate. Growth scans tracked Markdown. Leave placeholders in examples.
 
 ```text
 - growth:main-gate installed at <commits> (<YYYY-MM-DD>), full check <minutes> min: <where it lives>

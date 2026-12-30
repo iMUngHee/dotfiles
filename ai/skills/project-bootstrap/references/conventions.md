@@ -26,7 +26,7 @@ For each consequential rule, identify the working but harmful change it rejects,
 
 ## Writing CONVENTIONS
 
-Keep CONVENTIONS outside `.ai/rules/`. Start with local authority order, guide links and excluded sections. Order rules as above. Link the dependency policy and all scoped or unconditional rules already owned by rule files. Use paragraphs or tables for everything except rules owned here.
+Keep CONVENTIONS outside `.ai/rules/`. Start with local authority order, guide links and excluded sections. Order rules as above. Link the dependency policy and externally owned rules without restating them. Keep all other rules in CONVENTIONS. Use paragraphs or tables for everything except rules owned here.
 
 Each owned rule is an unindented list item ending in one tag. Avoid nested lists and start fences at column zero.
 

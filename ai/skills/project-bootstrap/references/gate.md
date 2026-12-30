@@ -20,11 +20,13 @@ Recover missing promises from code, tests, releases and owner decisions. Record 
 
 Prefer native checks with baselines or exceptions. Otherwise use [banned patterns](../assets/check-contract.md#banned-patterns) for precise lines, [layer debt](architecture.md#the-dependency-policy) for edges or [audit probes](../assets/check-contract.md#audit-record) for semantic or multi-file conditions.
 
-Install checks for adopted rules. Propose extra checks only after an actual commit, issue or review finding exposes a gap. Planted violations prove effectiveness alone. Ask before installing extras.
+Install checks for adopted rules. Propose extra checks only after an actual commit, issue or review finding exposes a gap. Planted violations prove effectiveness alone. Wait for the maintainer's approval before installing extras.
 
 ## Repository checks
 
-Choose precise, affordable checks. Custom logic needs a gap named in the hint or rule. Preserve unrelated output and implementation freedom in command and schema checks.
+Choose precise, affordable checks. Custom logic needs a gap named in the hint or rule. Test the compatibility promise of public commands and schemas while allowing unrelated output and implementation changes.
+
+Use the following examples only for adopted contracts or approved responses to observed gaps.
 
 - Ban plan and scratch references in comments and test messages.
 - Compare public names with relied-on inventories and versions and changelogs with their owner.

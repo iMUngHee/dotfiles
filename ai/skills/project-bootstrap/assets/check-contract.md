@@ -104,7 +104,7 @@ Review covered changes with the model. Review must catch hand edits and mismatch
 
 ## Pre-push
 
-Gate and hook unset `git rev-parse --local-env-vars` to isolate linked worktrees. The hook stops on failed status (including lookup), dirty trees that could hide violations, and commits other than HEAD. Check out the pushed branch first.
+Gate and hook unset `git rev-parse --local-env-vars` to isolate linked worktrees. The hook stops on failed `git status` (including pass lookup) or commits other than HEAD. It refuses any dirty working tree because local changes can hide violations in HEAD. Check out the pushed branch first.
 
 Skip on successful `scripts/check.sh --passed`. Exit 1 runs `scripts/check.sh --fast`. Other errors stop the push. For the default (`refs/remotes/<remote>/HEAD` or fallback `main` and `master`), use `--passed full` and run full on a miss. Run long full checks beforehand to avoid remote timeout.
 

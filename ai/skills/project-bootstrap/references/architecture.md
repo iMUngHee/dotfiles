@@ -8,7 +8,7 @@ Cite the file, module or type behind each stable claim. Link design and decision
 | --- | --- |
 | Components | Code owning each invariant, persisted state and resource |
 | Layers | Rationale and link to allowed dependencies |
-| Boundaries | Security, isolation, input parsing, release authority and supported crossing paths |
+| Boundaries | Security, isolation, input parsing, who may release each resource and supported paths across each boundary |
 | Extensions | A supported path and working example per component |
 | Decisions | Easily undone choices and reasons. Split into a directory only when the section outgrows the document. |
 | Current, target, debt | Actual structure, intended structure and gaps. Link applicable ratchets, layer debt and audit rows. |
