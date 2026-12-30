@@ -67,7 +67,7 @@ changes neither the contract nor any lifecycle state.
 **All verification runs inline by default** — including 5+ truth conditions and Level 3/4 depth. The steps below are self-contained; you never *need* a subagent, and there is no loss of coverage when running inline.
 
 As an **optional** speed-up, if a `verifier` subagent is installed in your environment you may offload broad verification to it purely to keep the main context clean — useful when verification would otherwise read many files or run a long test suite (goal spans multiple modules, Level 3/4 grep across 10+ files, etc.):
-- **Claude Code**: `Agent(subagent_type: "verifier", description: "<short>", prompt: "Goal: <...>. Depth: <1-4>. Plan path: <optional>. Execution root: <execution_root, when a plan resolved>. Base commit: <base_commit, when a plan resolved>. Changed files: <optional>.")` — **only if that agent is present** (pm-skills does not bundle it).
+- **Claude Code**: `Agent(subagent_type: "verifier", description: "<short>", prompt: "Goal: <...>. Depth: <1-4>. Plan path: <optional>. Execution root: <execution_root, when a plan resolved>. Base commit: <base_commit, when a plan resolved>. Changed files: <optional>.")` — **only if that agent is present**.
 - **Codex CLI**: spawn a `codex exec` subprocess with the same focused prompt (Goal / Depth / Plan path / Execution root / Base commit / Changed files).
 
 If no such agent is available, run every step inline — that is the default path. When you do dispatch, pass the plan path with the resolved `execution_root` and `base_commit` — the agent starts in the caller checkout and cannot resolve the session itself — so the agent seeds truth conditions from the plan's `## Verifiable Success Criteria` (same as inline Step 1), and return its report directly — do NOT re-run checks inline after dispatch.
@@ -101,8 +101,9 @@ For each condition, apply verification levels based on scope:
 `throw new Error('not implemented')`, empty body, or bare `pass`.
 
 **Level 3 — Wired**: reachable from the rest of the codebase — imported, called,
-routed, or registered. Prefer a call-graph query over text search when the toolchain
-offers one; a grep also matches comments and dead code, so it can pass an orphan.
+routed, or registered. Show an actual caller or registration site. Prefer a call-graph
+query over text search when the toolchain offers one; a grep also matches comments and
+dead code, so it can pass an orphan.
 
 **Level 4 — Flowing**: real data moves through it. Run it and show the output. For a
 user-facing surface, drive the running app — Claude Code bundles a `run` skill that
@@ -126,13 +127,16 @@ Update the checklist from Step 1 with results:
 Truth conditions for: [goal]
 - [x] [condition 1] — Level 3 verified: [evidence]
 - [ ] [condition 2] — FAILED at Level 2: stub found at file:line
+- [—] [condition 3] — not checked: [reason]
 ...
 
 Verdict: X/Y conditions verified
+Not checked: [files not read, commands not run, claims taken from others, or "none"]
 ```
 
-Each condition MUST have a fenced code block showing the verification output.
-Failed conditions — report to the user with specific failure point.
+Each condition MUST have a fenced code block showing the command and its output.
+Failed conditions — report to the user with specific failure point. A condition you could
+not check counts as not verified, and a report without the `Not checked` line is incomplete.
 
 ## Rules
 
