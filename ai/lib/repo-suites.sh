@@ -57,7 +57,7 @@ ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/pm-roadmap/package.json
 ai/scripts/harness-stats.test.mjs <- ai/scripts/harness-stats.mjs ai/scripts/vendor.manifest
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/retro/SKILL.md
-ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
+ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/browser/scripts/selection.js ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 ai/skills/video/render.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest
 codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
 codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
@@ -155,22 +155,26 @@ run_one() {
 
 # Runs the suites on stdin.
 run_suites() {
-  local -a files=() others=()
+  local -a files=() browsers=() others=()
   local suite kind path
   while IFS= read -r suite; do
     case "$suite" in
       '') ;;
       *:*) others+=("$suite") ;;
+      ai/skills/browser/tests/*|ai/skills/video/*|*/browser.test.mjs) browsers+=("$suite") ;;
       *) files+=("$suite") ;;
     esac
   done
   # A test started by another test run reports to that run instead of printing.
   unset NODE_TEST_CONTEXT
-  if (( ${#files[@]} )); then
-    if command -v node > /dev/null; then
-      run_one "${files[*]}" . node --test --test-reporter=spec "${files[@]}"
-    else
-      for suite in "${files[@]}"; do skip "$suite" "node is not on PATH"; done
+  if (( ${#files[@]} + ${#browsers[@]} )) && ! command -v node > /dev/null; then
+    for suite in ${files[@]+"${files[@]}"} ${browsers[@]+"${browsers[@]}"}; do skip "$suite" "node is not on PATH"; done
+  else
+    if (( ${#files[@]} )); then run_one "${files[*]}" . node --test --test-reporter=spec "${files[@]}"; fi
+    # Each of these starts browsers. On a machine with few cores, two at a time
+    # miss the time limits that the browser scripts have for a user.
+    if (( ${#browsers[@]} )); then
+      run_one "${browsers[*]}" . node --test --test-concurrency=1 --test-reporter=spec "${browsers[@]}"
     fi
   fi
   (( ${#others[@]} )) || return 0

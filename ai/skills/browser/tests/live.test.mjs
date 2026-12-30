@@ -81,8 +81,8 @@ const base = "http://127.0.0.1:" + server.address().port;
 async function run(t, policy, path = "/", ...args) {
   const file = join(dir, "policy.js");
   await writeFile(file, policy);
-  const child = spawn(process.execPath, [cli, "run", base + path, file, "--headless", "--seconds", "5", ...args],
-    { windowsHide: true, timeout: 30000 });
+  const child = spawn(process.execPath, [cli, "run", base + path, file, "--headless", "--seconds", "20", ...args],
+    { windowsHide: true, timeout: 60000 });
   t.after(() => { if (child.exitCode === null) child.kill(); });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let errors = "";
@@ -91,7 +91,8 @@ async function run(t, policy, path = "/", ...args) {
   const start = await lines.next();
   assert.ok(start.value, errors || "missing start event");
   const { id, state } = JSON.parse(start.value);
-  assert.equal(state, "running");
+  if (state !== "running") await finished;
+  assert.equal(state, "running", errors);
   const control = cmd => spawnSync(process.execPath, [cli, cmd, id], { encoding: "utf8", timeout: 4000 });
   return { control, async finish() {
     const [code] = await finished;
@@ -227,5 +228,7 @@ test("timeout closes a frozen renderer without waiting for its response", async 
   const result = await live.finish();
   assert.equal(result.reason, "timeout");
   assert.equal(result.actions, 0);
-  assert.ok(performance.now() - start < 3000);
+  // The pending call began with the run, so waiting for it would end at the
+  // 4 second protocol timeout.
+  assert.ok(performance.now() - start < 3500);
 });

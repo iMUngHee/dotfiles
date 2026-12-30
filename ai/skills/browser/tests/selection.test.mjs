@@ -270,6 +270,7 @@ for (const [mode, options, flag] of [
     const args = JSON.parse(readFileSync(join(dir, "args")));
     assert.ok(args.includes(flag));
     assert.equal(args.includes("--chromeArg=--window-size=1440,900"), options.includes("--headless"));
+    assert.equal(args.includes("--chromeArg=--skip-origin-startup-dialog"), options[0] !== "attach");
     assert.ok(!args.some(arg => /^--idle-?timeout(?:=|$)/i.test(arg)));
     const token = opened.stderr.match(/--session (\S+)/)[1];
     assert.equal(invoke("--session", token, "stop").status, 0);

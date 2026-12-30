@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
+import { executableFor } from '../../../../browser/scripts/selection.js';
 
 // Uses an installed Chromium browser; no browser or package is downloaded.
-const candidates = [process.env.MEASURE_BROWSER,
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
-let browser;
-for (const candidate of candidates) {
-  try { await access(candidate); browser = candidate; break; } catch {}
-}
-const skip = browser ? false : 'no Chromium browser found; set MEASURE_BROWSER';
+const browser = executableFor(process.platform, process.env);
 let child, profile, socket, sessionId;
 let sequence = 0;
 const pending = new Map();
@@ -41,7 +34,7 @@ async function navigate(url) {
   throw new Error(`Navigation did not finish: ${url}`);
 }
 before(async () => {
-  if (skip) return;
+  assert.ok(browser, 'No Chromium browser found. Set BROWSER_EXECUTABLE.');
   profile = await mkdtemp(join(tmpdir(), 'craft-geometry-'));
   child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
@@ -85,7 +78,7 @@ after(async () => {
 });
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const measureSource = await readFile(new URL('../../measure-dom.js', import.meta.url), 'utf8');
-test('planted 3px offset, wrapped label, overflow and clipped text are measured', { skip, timeout: 30000 }, async () => {
+test('planted 3px offset, wrapped label, overflow and clipped text are measured', { timeout: 30000 }, async () => {
   await navigate(pathToFileURL(join(directory, 'defects.html')).href);
   const report = await evaluate(measureSource);
   assert.ok(report.findings.some(item => item.kind === 'alignment' && item.delta === 3), JSON.stringify(report));
@@ -94,13 +87,13 @@ test('planted 3px offset, wrapped label, overflow and clipped text are measured'
   }
   console.log('planted findings:', JSON.stringify(report.findings));
 });
-test('clean layout, multiline prose and deliberate scrolling are not findings', { skip, timeout: 30000 }, async () => {
+test('clean layout, multiline prose and deliberate scrolling are not findings', { timeout: 30000 }, async () => {
   await navigate(pathToFileURL(join(directory, 'clean.html')).href);
   const report = await evaluate(measureSource);
   assert.deepEqual(report.findings, []);
   console.log('clean findings:', JSON.stringify(report.findings));
 });
-test('intent overrides, hidden subtrees and associated labels avoid false positives', { skip, timeout: 30000 }, async () => {
+test('intent overrides, hidden subtrees and associated labels avoid false positives', { timeout: 30000 }, async () => {
   await navigate(pathToFileURL(join(directory, 'clean.html')).href);
   await evaluate(`document.body.insertAdjacentHTML('beforeend',
     '<label data-measure-wrap="allow" style="width:100px">An allowed multi line label</label>' +

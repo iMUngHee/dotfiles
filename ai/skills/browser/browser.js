@@ -340,7 +340,10 @@ async function main(args) {
         } else if (attach) {
           start.push("--browserUrl", url.origin);
         } else {
-          if (temporary) start.push("--isolated");
+          // On a new profile Brave Origin may open its welcome page instead of a blank tab. The driver ignores
+          // chrome:// tabs and would wait 30 seconds. The switch also records the free tier as accepted, so
+          // only a profile that is thrown away gets it.
+          if (temporary) start.push("--isolated", "--chromeArg=--skip-origin-startup-dialog");
           else start.push("--userDataDir", profile);
           start.push(headless ? "--headless" : "--no-headless");
           if (headless) start.push("--chromeArg=--window-size=1440,900");

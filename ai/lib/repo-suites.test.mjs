@@ -167,6 +167,23 @@ test("run reports each suite, keeps going after a failure and exits 1", () => {
   assert.match(passed.output, /^PASSED .*one\/skill\.test\.mjs.*two\/skill\.test\.mjs$/m);
 });
 
+test("run starts one browser suite at a time", () => {
+  const f = fixture();
+  const tests = join(f.main, "ai/skills/browser/tests");
+  mkdirSync(tests, { recursive: true });
+  for (const name of ["one", "two", "three"]) {
+    writeFileSync(join(tests, `${name}.test.mjs`), `import { mkdirSync, rmdirSync } from "node:fs";
+import test from "node:test";
+import { setTimeout } from "node:timers/promises";
+const busy = new URL("busy", import.meta.url);
+test("${name}", async () => { mkdirSync(busy); await setTimeout(300); rmdirSync(busy); });
+`);
+  }
+  const { status, output } = repoSuites(f.main, "run", ["ai/skills/browser/tests/one.test.mjs"]);
+  assert.equal(status, 0, output);
+  assert.match(output, /^PASSED .*one\.test\.mjs.*three\.test\.mjs.*two\.test\.mjs$/m);
+});
+
 test("run names the suites it could not run", { skip: isWindows && "a PATH of links needs symlinks" }, () => {
   const f = fixture("one");
   const bin = join(f.root, "bin");
