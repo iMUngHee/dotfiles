@@ -219,123 +219,91 @@ for d in "$AI_DIR/skills/private/"*/;  do link_skill_dir "$d"; done
 for d in "$REPO_DIR/skills/"*/;        do link_skill_dir "$d"; done
 
 # ── 6. Merge settings.json (repo keys override, local-only keys preserved) ──
-# The permission arrays cannot be unioned and cannot be replaced.
-#
-# A union adds but never removes, so a permission deleted from the repo lives on
-# forever wherever it had already landed — dropping the blanket Bash(codex*)
-# allow changed nothing on the machine that had it, and nothing said so. A plain
-# replace has the opposite failure: Claude Code writes an "always allow" answer
-# straight into this array, so replacing would silently revoke every approval
-# given at a prompt.
-#
-# So the repo records what it contributed, in MANAGED. An entry that is gone
-# from the repo and was last put there by the repo is a deletion and goes; an
-# entry the repo never contributed is the user's and stays. A first run has no
-# manifest, which reads as an empty contribution and so behaves exactly like the
-# union it replaces — no machine loses a permission on the upgrade itself.
-#
-# deny gets the same treatment rather than staying union-only. A stale deny is
-# harmless where a stale allow is not, but the rule that is easy to reason about
-# is "the repo says what is allowed and what is denied", and one array following
-# a different rule than the other is how the next surprise gets built.
-#
-# The one case it cannot see: an entry the repo dropped that the user then
-# re-approved at a prompt. That reads as a deletion and is removed again. It
-# fails toward fewer permissions, and re-approving is one keystroke.
-#
-# Both jq writes below go through tr: jq on Windows opens stdout in text mode
-# and turns every newline into CRLF. See claude/scripts/sync-back.sh, where the
-# same conversion lands on a tracked file and does real damage. A raw CR cannot
-# appear inside jq JSON output, so dropping all of them is safe, and on macOS
-# and Linux there are none to drop.
+# The record keeps the repository contribution separate from the deployed
+# hooks snapshot used by sync-back. The latter may contain user hooks.
 MANAGED="$CLAUDE_DIR/.settings-repo-managed.json"
-MERGED=0
+SETTINGS="$CLAUDE_DIR/settings.json"
 echo "Merging settings.json..."
 
-# CLAUDE_CODE_PLUGIN_DIRS is a path list, and its separator is the platform's:
-# `;` on Windows, `:` everywhere else. It cannot be stored literally, because
-# settings.json deploys verbatim to all three platforms — a `:` reaches Windows,
-# where the session finds no separator, reads both mod paths as one directory
-# that does not exist, and loads neither mod with no error anyone would connect
-# to this line. The Windows-only fragment is not the seam for it either: the jq
-# merge below is `$local * $repo`, so the repo's value overwrites a local
-# override on the next run, and ai/scripts/bootstrap.sh already notes that a
-# hand-run from a shell is a thing that happens. So the token is expanded here,
-# before either tool sees the deployed settings.
+# Expand the path separator token before merging, preserving drive letters.
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) PATH_LIST_SEP=';' ;;
     *) PATH_LIST_SEP=':' ;;
 esac
-REPO_SETTINGS="$CLAUDE_DIR/.settings-repo-expanded.json"
-trap 'rm -f "$REPO_SETTINGS"' EXIT
-sed "s|__PATH_LIST_SEP__|$PATH_LIST_SEP|g" "$REPO_DIR/settings.json" > "$REPO_SETTINGS"
+stage=$(mktemp -d "$CLAUDE_DIR/.settings.XXXXXX")
+trap 'rm -f "$stage/repo" "$stage/settings" "$stage/record"; rmdir "$stage"' EXIT
+sed "s|__PATH_LIST_SEP__|$PATH_LIST_SEP|g" "$REPO_DIR/settings.json" > "$stage/repo"
+prior="$MANAGED"
+jq -es 'length == 1 and (.[0] | type == "object")' "$prior" >/dev/null 2>&1 || prior=/dev/null
+local_file="$SETTINGS"
+[ -f "$local_file" ] || local_file=/dev/null
 
-if [ -f "$CLAUDE_DIR/settings.json" ]; then
-    # A missing, truncated or malformed manifest is reset rather than handed to
-    # jq, which would error on it, abort this script, and — the orchestrator
-    # calls it unguarded under its own set -e — take the codex deploy, the
-    # notifier build and both sanity checks down with it. Reset reads as an
-    # empty contribution, which is exactly the union this replaces: a pending
-    # deletion waits one run and no permission is lost.
-    jq -e 'type == "object" and has("allow") and has("deny")' "$MANAGED" >/dev/null 2>&1 \
-        || echo '{"allow":[],"deny":[]}' > "$MANAGED"
-    # ask gets the same rule as allow and deny. It is another array Claude Code
-    # appends to from a prompt, so leaving it to `*` alone would let a repo that
-    # ever gains an `ask` key replace the user's accumulated entries wholesale -
-    # the same accident as a unioned allow, mirrored. Only touched when one side
-    # actually has the key, so settings.json does not grow an empty `ask: []`.
-    if jq -s '
-      .[0] as $local | .[1] as $repo | .[2] as $was |
-      def resolve($k):
-        (($local.permissions[$k] // []) - ($was[$k] // []))
-        + ($repo.permissions[$k] // []) | unique;
-      $local * $repo |
-      .permissions.allow = resolve("allow") |
-      .permissions.deny  = resolve("deny") |
-      if ($local.permissions.ask // $repo.permissions.ask)
-      then .permissions.ask = resolve("ask") else . end
-    ' "$CLAUDE_DIR/settings.json" "$REPO_SETTINGS" "$MANAGED" \
-        | tr -d '\r' > "$CLAUDE_DIR/settings.json.tmp"
-    then
-        mv "$CLAUDE_DIR/settings.json.tmp" "$CLAUDE_DIR/settings.json"
-        MERGED=1
-    else
-        rm -f "$CLAUDE_DIR/settings.json.tmp"
-        echo "warn: settings.json merge failed; left as-is, manifest not advanced" >&2
-    fi
-else
-    cp "$REPO_SETTINGS" "$CLAUDE_DIR/settings.json"
-    MERGED=1
-fi
-# Only after a merge that actually landed. Writing it unconditionally was worse
-# than writing it early: the manifest would describe the repo's current state
-# while settings.json still held the old one, so the entry the repo had just
-# dropped was no longer recorded as the repo's - and the next run read it as the
-# user's and kept it. That loses the deletion permanently, not for one run.
-# Through a temp file because a redirect that dies midway leaves a half-written
-# manifest for the next run to cope with.
-# env lists the repo's env key names, for sync-back: a repo key that is neither
-# deployed nor recorded here was added in the repo and has not been deployed yet,
-# so sync-back keeps it instead of reading it as removed from the deployed file.
-# hooks is the deployed hooks object after the merge, for sync-back: while the
-# deployed hooks still equal it, a hook added in the repo is kept on commit.
-if [ "$MERGED" -eq 1 ]; then
-    jq -s '.[0] as $repo | .[1] as $deployed |
-      {allow: ($repo.permissions.allow // []), deny: ($repo.permissions.deny // []),
-       ask: ($repo.permissions.ask // []), env: ($repo.env // {} | keys),
-       hooks: ($deployed.hooks // {})}' \
-        "$REPO_SETTINGS" "$CLAUDE_DIR/settings.json" | tr -d '\r' > "$MANAGED.tmp" \
-        && mv "$MANAGED.tmp" "$MANAGED"
-fi
+# The first upgrade from the permissions-only record knows only the defaults
+# retired in that upgrade. Match their values too, so local edits survive.
+# jq emits CRLF on Windows. Keep the published JSON identical across hosts.
+jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfile record "$prior" \
+    --arg local_file "$local_file" '
+  def legacy:
+    {alwaysThinkingEnabled: true,
+     env: {CLAUDE_CODE_ENABLE_AUTO_MODE: "1", CLAUDE_CODE_HARBOR_KITE: "1", CLAUDE_CODE_ENABLE_AWAY_SUMMARY: "1"},
+     sandbox: {enabled: false, failIfUnavailable: true, autoAllowBashIfSandboxed: true},
+     enabledPlugins: (["clangd","gopls","jdtls","kotlin","lua","rust-analyzer","swift","typescript"]
+       | map({(. + "-lsp@claude-plugins-official"): true}) | add),
+     hooks: {
+       InstructionsLoaded: [{matcher:"",hooks:[{type:"command",command:"$HOME/.claude/hooks/log-instructions.sh"}]}],
+       PostToolUseFailure: [{matcher:"Bash|Edit|Write|MultiEdit",hooks:[{type:"command",
+         command:"$HOME/.claude/hooks/log-tool-failure.sh",statusMessage:"Logging tool failure..."}]}],
+       SessionStart: [{matcher:"compact",hooks:[{type:"command",command:"$HOME/.claude/hooks/compact-restore.sh"}]}]
+     }};
+
+  def prune($old; $new):
+    reduce ($old | keys[]) as $k (.;
+      if ($new | has($k) | not) and .[$k] == $old[$k] then del(.[$k])
+      elif (.[$k] | type) == "object" and ($old[$k] | type) == "object" then
+        .[$k] |= prune($old[$k]; $new[$k] // {}) |
+        if .[$k] == {} and ($new | has($k) | not) then del(.[$k]) else . end
+      else . end);
+
+  def settings:
+    if length == 1 and (.[0] | type == "object") then .[0]
+    else error("expected one settings.json object") end;
+  (if $local_file == "/dev/null" then {} else $live | settings end) as $local |
+  ($source | settings) as $repo |
+  ($record[0] // {}) as $was |
+  ($was.repo // legacy) as $old |
+  def resolve($k):
+    (($local.permissions[$k] // []) - ($was[$k] // []))
+    + ($repo.permissions[$k] // []) | unique;
+
+  # Matcher groups can contain both user and managed actions.
+  def hooks:
+    reduce (($local.hooks // {}) | keys[]) as $event ($repo.hooks // {};
+      .[$event] = ((.[$event] // []) + [
+        $local.hooks[$event][] as $group |
+        [($old.hooks[$event][]?, $repo.hooks[$event][]?)
+          | select(del(.hooks) == ($group | del(.hooks))) | .hooks[]] as $managed |
+        $group | .hooks -= $managed | select(.hooks | length > 0)
+      ]) | if .[$event] == [] then del(.[$event]) else . end);
+
+  ($local | prune($old | del(.hooks, .permissions); $repo)) * $repo |
+  .permissions.allow = resolve("allow") |
+  .permissions.deny = resolve("deny") |
+  if ($local.permissions.ask // $repo.permissions.ask)
+  then .permissions.ask = resolve("ask") else . end |
+  .hooks = hooks | if .hooks == {} then del(.hooks) else . end
+' | tr -d '\r' > "$stage/settings"
+
+jq -s '.[0] as $repo | .[1] as $deployed |
+  {allow: ($repo.permissions.allow // []), deny: ($repo.permissions.deny // []),
+   ask: ($repo.permissions.ask // []), env: ($repo.env // {} | keys),
+   hooks: ($deployed.hooks // {}), repo: $repo}' \
+    "$stage/repo" "$stage/settings" | tr -d '\r' > "$stage/record"
+mv "$stage/settings" "$SETTINGS"
+mv "$stage/record" "$MANAGED"
 
 # ── 7. pager MCP server ──
-# pager's MCP surface — msg_list, msg_roster, msg_send — is exactly what
-# ai/memory/feedback_pager_poll_during_long_turns.md instructs the model to call
-# mid-turn instead of waiting for hook delivery. Claude Code keeps MCP servers in
-# ~/.claude.json, its own state file, which this repo does not track: so on a
-# fresh machine the rule was unusable, because the tools it names simply did not
-# exist. Nothing surfaced that — the rule reads fine and just never applies.
-#
+# Register pager for Codex polling between phases and for both tools
+# before reporting completion. Claude keeps its MCP servers in ~/.claude.json.
 # Codex gets the same server from codex/config.toml.template, whose deep-merge
 # does carry it. This is the Claude-side equivalent, done through the CLI rather
 # than by editing ~/.claude.json by hand.

@@ -360,3 +360,70 @@ test("Windows expands plugin separators once and keeps drive letters", async () 
   const settings = JSON.parse(await readFile(join(f.home, ".claude/settings.json"), "utf8"));
   assert.equal(settings.env.CLAUDE_CODE_PLUGIN_DIRS, "C:/mods/a;D:/mods/b");
 });
+
+test("Claude retains local settings when managed entries disappear, including shared hook events", async () => {
+  const f = await fixture("claude");
+  const file = join(f.home, ".claude/settings.json");
+  const old = { type: "command", command: "old" };
+  const mine = { type: "command", command: "mine" };
+  const current = { type: "command", command: "new" };
+  await f.put("claude/settings.json", JSON.stringify({
+    env: { OLD: "1" }, enabledPlugins: { retired: true }, obsolete: true,
+    hooks: { SessionStart: [{ matcher: "", hooks: [old] }] },
+    permissions: { allow: ["old"], deny: [] },
+  }));
+  f.run();
+  const local = JSON.parse(await readFile(file, "utf8"));
+  local.hooks.SessionStart[0].hooks.push(mine);
+  local.enabledPlugins.user = true;
+  local.env.OWN = "local";
+  local.permissions.allow.push("mine");
+  await writeFile(file, JSON.stringify(local));
+  await f.put("claude/settings.json", JSON.stringify({
+    hooks: { SessionStart: [{ matcher: "", hooks: [current] }] },
+    permissions: { allow: ["new"], deny: [] },
+  }));
+  f.run();
+  const result = await readFile(file, "utf8");
+  assert.deepEqual(JSON.parse(result), {
+    env: { OWN: "local" }, enabledPlugins: { user: true },
+    permissions: { allow: ["mine", "new"], deny: [] },
+    hooks: { SessionStart: [{ matcher: "", hooks: [current] }, { matcher: "", hooks: [mine] }] },
+  });
+  f.run();
+  assert.equal(await readFile(file, "utf8"), result);
+});
+
+test("Claude migrates only known retired defaults without a prior repo snapshot", async () => {
+  const f = await fixture("claude");
+  const file = join(f.home, ".claude/settings.json");
+  const userHook = { matcher: "compact", hooks: [{ type: "command", command: "custom" }] };
+  const old = { matcher: "compact", hooks: [{ type: "command", command: "$HOME/.claude/hooks/compact-restore.sh" }] };
+  await f.put("../.claude/settings.json", JSON.stringify({
+    alwaysThinkingEnabled: true, sandbox: { enabled: true, failIfUnavailable: true },
+    env: { CLAUDE_CODE_HARBOR_KITE: "1", CUSTOM: "mine" },
+    enabledPlugins: { "clangd-lsp@claude-plugins-official": true, other: true },
+    hooks: { SessionStart: [old, userHook] },
+  }));
+  f.run();
+  const saved = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(saved.alwaysThinkingEnabled, undefined);
+  assert.deepEqual(saved.sandbox, { enabled: true });
+  assert.deepEqual(saved.env, { CUSTOM: "mine", CLAUDE_CODE_PLUGIN_DIRS: "" });
+  assert.deepEqual(saved.enabledPlugins, { other: true });
+  assert.deepEqual(saved.hooks.SessionStart, [userHook]);
+});
+
+test("Claude rejects malformed settings without advancing the record", async () => {
+  const f = await fixture("claude");
+  f.run();
+  const record = join(f.home, ".claude/.settings-repo-managed.json");
+  const before = await readFile(record, "utf8");
+  for (const broken of ["{", "", "[]"]) {
+    await f.put("../.claude/settings.json", broken);
+    const failure = f.invoke();
+    assert.notEqual(failure.status, 0);
+    assert.equal(await readFile(record, "utf8"), before);
+    assert.equal(await readFile(join(f.home, ".claude/settings.json"), "utf8"), broken);
+  }
+});
