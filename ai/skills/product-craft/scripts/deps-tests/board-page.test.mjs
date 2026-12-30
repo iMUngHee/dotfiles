@@ -159,6 +159,23 @@ test("answers show on the drawing, survive a reload and come back as data", { ti
   ]);
 });
 
+test("the place an answer changes comes into view, on a phone above the question", { timeout: 60_000 }, async () => {
+  for (const view of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    const dir = boardDir();
+    writeFileSync(join(dir, "long.html"), ASKED.replace("</p>", '</p><div style="height:1400px"></div>'));
+    const page = await show(dir, ["list=long.html@390x1500", "--ask", "ask.html"], view);
+    await page.locator("#canvas").evaluate(canvas => { canvas.scrollTop = 1e6; });
+    await page.frameLocator("#ask iframe").locator("text=whole card").click();
+    const seen = async () => {
+      const row = await page.screen.locator("p").boundingBox(), side = await page.locator("#side").boundingBox();
+      return row.y >= 0 && row.y + row.height <= (view.width === 390 ? Math.max(side.y, view.height * 0.32) : view.height);
+    };
+    for (let tries = 0; tries < 40 && !(await seen()); tries++) await page.waitForTimeout(50);
+    assert.equal(await seen(), true, `${view.width}px`);
+    assert.deepEqual(page.errors, []);
+  }
+});
+
 test("every kind of input is an answer, and none of them is one untouched", { timeout: 60_000 }, async () => {
   const dir = boardDir(), kinds = '<input type="checkbox" name="c" value="1" checked><input type="checkbox" name="c" value="2"><select name="s"><option value="">-<option value="x">ex</select><input type="number" name="n"><input type="color" name="k"><input type="date" name="d"><input name="t"><textarea name="a"></textarea><input type="hidden" name="h">';
   writeFileSync(join(dir, "ask.html"), `<fieldset><legend>All?</legend>${kinds}</fieldset>`);

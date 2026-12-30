@@ -41,7 +41,23 @@
     else if (value === null) root.removeAttribute(key);
     else root.setAttribute(key, value);
   }
+  const looksOf = () => new Map([...document.body.querySelectorAll("*")].map(el => { const s = getComputedStyle(el); return [el, [...rectOf(el), s.color, s.backgroundColor, s.borderColor, s.boxShadow, s.font, s.opacity].join()]; }));
+  let was = null;
+  // The innermost elements that look or stand different are what the answer changed; what holds them only grew.
+  function changed() {
+    const before = was, moved = [...looksOf()].filter(([el, look]) => before.get(el) !== look).map(([el]) => el), outer = new Set();
+    was = null;
+    for (const el of moved) for (let up = el.parentElement; up && !outer.has(up); up = up.parentElement) outer.add(up);
+    const inner = moved.filter(el => !outer.has(el) && el.getClientRects().length);
+    if (!inner.length) return;
+    const top = inner.reduce((a, b) => (rectOf(b)[1] < rectOf(a)[1] ? b : a)), [, y, , h] = rectOf(top);
+    if (y + h < 0 || y > innerHeight) top.scrollIntoView({ block: "center" });
+    const rects = inner.map(rectOf), edge = (pick, of) => pick(...rects.map(of)), x = edge(Math.min, r => r[0]), at = edge(Math.min, r => r[1]);
+    post({ type: "changed", rect: [x, at, edge(Math.max, r => r[0] + r[2]) - x, edge(Math.max, r => r[1] + r[3]) - at] });
+  }
   function setAll(next) {
+    // The wait lets the screen's own transitions end.
+    if (mode !== "look" && !was && JSON.stringify(next) !== JSON.stringify(sets)) { was = looksOf(); setTimeout(changed, 250); }
     for (const key of new Set([...Object.keys(sets), ...Object.keys(next)])) {
       if (next[key] === sets[key]) continue;
       if (!own.has(key)) own.set(key, readKey(key));

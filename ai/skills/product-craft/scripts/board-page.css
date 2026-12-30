@@ -30,7 +30,7 @@ kbd { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: 
 #lead button, #news button { padding: 2px 8px; color: var(--go); text-decoration: underline; text-underline-offset: 3px; }
 
 #canvas { grid-area: 3 / 1; position: relative; display: grid; padding: 20px; overflow: auto; }
-#stage { position: relative; margin: auto; }
+#stage { position: relative; margin: auto; transition: transform 0.2s; }
 .pane { position: absolute; }
 .pane.off { visibility: hidden; }
 .clip { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 14px 40px #0005; }
@@ -165,8 +165,9 @@ body.point .clip { box-shadow: 0 0 0 3px var(--say), 0 14px 40px #0005; }
   #lead, #news { display: block; padding: 10px 14px 0; }
   #lead button, #news button { min-height: 44px; }
   #news span { display: block; }
-  /* The end of the drawing stays in view above the questions that change it. */
-  #ask { margin-top: 12px; scroll-margin-top: 30vh; }
+  #ask { margin-top: 12px; scroll-margin-top: 34vh; }
+  .asking #canvas { position: sticky; z-index: 1; top: var(--top); overflow-y: hidden; background: var(--bg); box-shadow: 0 1px 0 var(--line), 0 10px 24px #0005; }
+  .asking #stage { transform: translateY(var(--slide)); }
   /* What is to be chosen comes before the drawing, which may be longer than the screen. */
   #top, #lead, #news, #looks { order: -1; }
   #looks { flex: none; padding: 12px 14px; border-top: 0; border-bottom: 1px solid var(--line); }

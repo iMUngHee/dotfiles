@@ -130,7 +130,7 @@ most, and none is usual. Each is a `<fieldset>` of ordinary inputs, which the bo
   with a hidden input that fires `input`. One answer per question.
 - `data-set` shows the answer on the drawing at once, as a custom property or an attribute on
   the `<html>` of every screen, so draw what each answer looks like
-  (`[data-late="card"] .late { … }`). Put such a question first.
+  (`[data-late="card"] .late { … }`).
 - An answer comes back as a remark in `says` with `ask`, `name` and `value`. A question without
   one means: leave it as drawn. When `says` holds nothing but answers, the owner has no
   complaint: apply them and show the next round. Its account needs no `also` for an answer.

@@ -103,8 +103,9 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
   is at least 24px on a PC and 44px on a phone.
 - On a phone the choices come above the drawing and the answer stays at the bottom edge, except
   on a window lower than 480px, where it would leave no room for the drawing. Questions follow
-  the drawing there, so that its end stays in view while they change it; a line above the
-  drawing leads to them.
+  the drawing there, and a line above it leads to them. While they are answered the drawing
+  keeps the top third of the window.
+- The place an answer changed comes into view by itself, on a phone in that top third.
 - On a PC the answer stays at the bottom of the panel while longer questions scroll under it.
 
 ## Microcopy

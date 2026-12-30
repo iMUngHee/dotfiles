@@ -122,7 +122,7 @@ export function packAsk(dir, path, screens) {
     if (!/^(?:--|data-)[\w-]+$/.test(key)) throw new BoardError(`${path}: data-set="${key}" must name a custom property (--gap) or a data attribute (data-density)`);
     if (!screens.some(s => s.files.some(f => f.url || f.html.includes(key)))) throw new BoardError(`${path}: no screen uses ${key}, so answering would change nothing`);
   }
-  return { count: questions.length, html: `<!doctype html><meta charset="utf-8"><style>${asset("board-colors.css")}${asset("board-ask.css")}</style>${html}<script>${asset("board-ask.js")}</script>` };
+  return { count: questions.length, live: /\sdata-set\s*=/i.test(html), html: `<!doctype html><meta charset="utf-8"><style>${asset("board-colors.css")}${asset("board-ask.css")}</style>${html}<script>${asset("board-ask.js")}</script>` };
 }
 
 /** The numbers of the earlier remarks a screen says it acted upon: data-fix="1 3". */

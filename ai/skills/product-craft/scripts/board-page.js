@@ -76,9 +76,9 @@ function tell() {
 }
 
 // Whole-screen looks stand side by side when they stay readable that way; otherwise one fills the room.
-const GAP = 36, TAG = 44;
+const GAP = 36, TAG = 44, isNarrow = () => innerWidth <= 860;
 function layout() {
-  const s = now(), n = s.files.length, narrow = innerWidth <= 860, W = $("canvas").clientWidth - (narrow ? 24 : 40), tall = s.h > s.w * 2.4;
+  const s = now(), n = s.files.length, narrow = isNarrow(), W = $("canvas").clientWidth - (narrow ? 24 : 40), tall = s.h > s.w * 2.4;
   const H = narrow || tall ? Infinity : $("canvas").clientHeight - 40, each = Math.min(1, (W - GAP * (n - 1)) / n / s.w, (H - TAG) / s.h);
   spread = !narrow && n > 1 && each >= 0.5;
   scale = spread ? each : Math.min(1, W / s.w, H / s.h);
@@ -229,7 +229,7 @@ function removeSay(id) {
   if (!isBlank(q)) toast(`${i + 1}번 말을 지웠습니다.`, "되돌리기", () => { S.says.splice(i, 0, q); render(); });
 }
 function placeBubble() {
-  if (open === null || innerWidth <= 860) return;
+  if (open === null || isNarrow()) return;
   const f = shownFrames().find(x => x.places.pins.some(p => p.id === open)), p = f?.places.pins.find(x => x.id === open), b = $("bubble"), c = $("canvas").getBoundingClientRect();
   if (p?.x === undefined) { b.style.cssText = `left:${c.right - 300}px;top:${c.top + 16}px`; return; }
   const o = f.pane.getBoundingClientRect(), x = o.left + p.x * scale, y = o.top + p.y * scale;
@@ -279,6 +279,27 @@ function answered(answers) {
   // What changes on another screen is worth seeing at once.
   if (key && !all && !uses(now()) && screens.some(uses)) return show(screens.find(uses).i);
   renderAnswer(); keep(); tell(); smalls().forEach(tellSmall);
+}
+// The place an answer changed comes into view. On a phone the end of the drawing stays above the
+// questions for that, and the drawing slides to the place.
+const PINNED = 0.32;
+let spot = null;
+const roomAbove = () => Math.max(innerHeight * PINNED, $("side").getBoundingClientRect().top);
+function follow() {
+  const room = roomAbove(), tall = $("canvas").offsetHeight;
+  const on = isNarrow() && Boolean(B.ask?.live) && !sent && !all && room < innerHeight * 0.6 && $("ask").getBoundingClientRect().bottom > innerHeight * PINNED;
+  document.body.classList.toggle("asking", on);
+  if (!on) spot = null;
+  const slide = spot ? tall - room + Math.max(12, (room - spot[3] * scale) / 2) - $("stage").offsetTop - spot[1] * scale : 0;
+  $("canvas").style.setProperty("--top", `${Math.min(innerHeight * PINNED - tall, 0)}px`);
+  $("canvas").style.setProperty("--slide", `${Math.max(Math.min(slide, tall - room), 0)}px`);
+}
+function reveal(f, rect) {
+  const c = $("canvas"), box = c.getBoundingClientRect(), o = f.pane.getBoundingClientRect(), x = o.left + rect[0] * scale, y = o.top + rect[1] * scale;
+  const end = isNarrow() ? roomAbove() : box.bottom, isSeen = y >= Math.max(0, box.top) && y + Math.min(rect[3] * scale, 60) <= end;
+  if (x < box.left || x > box.right - 60) c.scrollLeft += x - box.left - 20;
+  if (isSeen) return;
+  if (isNarrow()) { spot = rect; follow(); } else c.scrollTop += y - box.top - 40;
 }
 const inWords = a => `${a.ask} → ${a.text}`;
 
@@ -358,6 +379,7 @@ function render() {
   holding(() => { renderTop(); renderAll(); renderAnswer(); renderPast(); renderSent(); renderSays(); });
   if (!all) layout();
   renderLooks();
+  follow();
   tell();
 }
 
@@ -511,17 +533,19 @@ addEventListener("message", e => {
   else if (d.type === "idle" && !sent && !old) {
     if (open !== null) closeBubble();
     else toast("여기에 하실 말이 있으세요?", "적기", () => picked(f, d));
-  } else if (d.type === "hover") { f.hover = d.rect; draw(f); }
+  } else if (d.type === "changed") reveal(f, d.rect);
+  else if (d.type === "hover") { f.hover = d.rect; draw(f); }
   else if (d.type === "places") {
     const before = JSON.stringify(choicesIn(s));
     f.places = d;
     if (JSON.stringify(choicesIn(s)) !== before) renderLooks();
     draw(f); placeBubble();
-    if (seek && d.fix === fix && d.fixed.length) { seek = false; f.over.querySelector(".fixed").scrollIntoView({ block: "center" }); }
+    if (seek && d.fix === fix && d.fixed.length) { seek = false; document.body.classList.remove("asking"); f.over.querySelector(".fixed").scrollIntoView({ block: "center" }); }
   }
 });
 $("canvas").addEventListener("scroll", placeBubble);
-new ResizeObserver(() => { if (!all) { layout(); renderLooks(); } }).observe($("canvas"));
+addEventListener("scroll", follow, { passive: true });
+new ResizeObserver(() => { if (!all) { layout(); renderLooks(); } follow(); }).observe($("canvas"));
 // On a phone the answer is fixed over the page, which leaves room for exactly its height.
 const bar = new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${(sent ? $("sent") : $("answer")).offsetHeight}px`));
 bar.observe($("answer")); bar.observe($("sent"));
