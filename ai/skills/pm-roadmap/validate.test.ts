@@ -9,7 +9,7 @@ import { validateRoadmap } from "./validate.ts";
 import { taskFile } from "./store.ts";
 import { runCli } from "./pm-roadmap.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 const has = (r: { errors: { check: string }[] }, c: string) => r.errors.some((e) => e.check === c);
 
 async function makePlan(root: string, rel: string, status = "draft", pmLoop = true): Promise<void> {
@@ -48,7 +48,7 @@ async function main() {
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n\n- **a-1** — x\n  - Priority: P2\n  - Status: done\n  - Plan: -\n  - Note: \n`);
     assert.ok(has(await validateRoadmap(root), "C5"), "C5 section membership");
 
-    // ── C6: planless closed recorded as done ──
+    // ── C6: closed as done with neither a plan nor a reason ──
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n`);
     await writeFile(taskFile(root, "A", "closed.md"), `# A — Closed\n\n- **a-9** — x\n  - Status: done\n  - Plan: -\n  - Closed: 2026-01-01\n`);
     assert.ok(has(await validateRoadmap(root), "C6"), "C6 planless done");
@@ -80,7 +80,7 @@ async function main() {
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n\n- **a-1** — x\n  - Priority: P2\n  - Status: open\n  - Order: 1\n  - Plan: -\n  - Note: \n- **a-2** — y\n  - Priority: P2\n  - Status: open\n  - Order: 1\n  - Plan: -\n  - Note: \n`);
     assert.ok((await validateRoadmap(root)).warns.some((w) => w.check === "C10"), "C10 dup order warn");
 
-    // ── C17: content outside any item block, which the next write destroys ──
+    // ── C17: content outside any item block, which makes every writer refuse the file ──
     // Asserted against a positive control in the same run: a lone silent check would pass
     // trivially if C17 were absent.
     {
@@ -99,36 +99,13 @@ async function main() {
       await writeFile(bl, `# first\n${clean}`);
       assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && /# first/.test(e.message)), "C17 reports an overwritten H1");
 
-      // links.md and memory.md are covered too — they share the grammar and the dashboard writes them
+      // memory.md shares the grammar, so it is covered too
       await writeFile(bl, clean);
-      for (const doc of ["links", "memory"] as const) {
-        const p = taskFile(root, "A", `${doc}.md`);
-        await writeFile(p, `# A — ${doc}\n\nORPHAN-IN-${doc.toUpperCase()}\n`);
-        assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && e.id === `A/${doc}`), `C17 covers ${doc}.md`);
-        await writeFile(p, `# A — ${doc}\n`);
-      }
+      await writeFile(taskFile(root, "A", "memory.md"), `# A — Memory\n\nORPHAN-IN-MEMORY\n`);
+      assert.ok((await validateRoadmap(root)).errors.some((e) => e.check === "C17" && e.id === "A/memory"), "C17 covers memory.md");
+      await writeFile(taskFile(root, "A", "memory.md"), `# A — Memory\n`);
       assert.ok(!has(await validateRoadmap(root), "C17"), "C17 clears once every document is repaired");
     }
-
-    // ── C12: invalid task.md mode (absence/solo/collab allowed) ──
-    await ops.taskCreate(root, "M", "M", O);
-    await writeFile(taskFile(root, "M", "task.md"), `---\nkey: M\ntitle: M\nstatus: active\nmode: bogus\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n# M\n`);
-    assert.ok(has(await validateRoadmap(root), "C12"), "C12 bad mode");
-    // blank `mode:` value → treated as absence → solo, NOT a C12 error (#8c)
-    await writeFile(taskFile(root, "M", "task.md"), `---\nkey: M\ntitle: M\nstatus: active\nmode: \ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n# M\n`);
-    assert.ok(!has(await validateRoadmap(root), "C12"), "C12: blank mode is not an error (→ solo)");
-    // absent `mode:` line → no error (→ solo), unchanged legacy behavior (no migration needed)
-    await writeFile(taskFile(root, "M", "task.md"), `---\nkey: M\ntitle: M\nstatus: active\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n# M\n`);
-    assert.ok(!has(await validateRoadmap(root), "C12"), "C12: absent mode is not an error (→ solo)");
-    await writeFile(taskFile(root, "M", "task.md"), `---\nkey: M\ntitle: M\nstatus: active\nmode: collab\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n# M\n`); // → collab
-
-    // ── C13 (warn): collab owner not in non-empty roster ──
-    await ops.taskSetCollaborators(root, "M", "carol, erin", O);
-    await ops.itemAdd(root, { task: "M" }, { id: "m-1", title: "x" }, O);
-    await ops.itemSetOwner(root, "M", "m-1", "mallory", O); // first owner (no guard)
-    assert.ok((await validateRoadmap(root)).warns.some((w) => w.check === "C13"), "C13 owner not in roster");
-    await ops.itemSetOwner(root, "M", "m-1", "carol", { force: true, ...O }); // reassign to a roster member
-    assert.ok(!(await validateRoadmap(root)).warns.some((w) => w.check === "C13"), "C13 clears when owner in roster");
 
     // ── C14: DependsOn target not a reserved id (hand-written, bypassing the ops guard) ──
     await ops.taskCreate(root, "DV", "DV", O);

@@ -10,15 +10,18 @@ Create a diagram for: $ARGUMENTS
 
 ## Route
 
-- **Mermaid (default)** — quick or editable output, and every flowchart, sequence, class, state, ER, or gantt diagram.
-- **archify** — only when the user asks for a polished, shareable, or interactive HTML (or names archify) AND the diagram is an architecture, workflow, sequence, data-flow, or lifecycle/state diagram. Everything else stays on Mermaid.
-- Engine missing (`${AI_VENDOR_DIR:-~/.local/share/ai-vendor}/archify` absent, or no `node`): say so, offer `bash ~/.config/ai/scripts/vendor.sh sync archify` (network clone of the latest release — run only with 대협's consent), and deliver Mermaid meanwhile. Environments without a shell (Claude Cowork, Codex desktop app) always take the Mermaid route.
+1. Without a shell, use **Mermaid** for every request.
+2. With a shell, choose **archify** when the user requests polished, shareable or interactive HTML (or names archify) for an architecture, workflow, sequence, data-flow or lifecycle/state diagram.
+3. Use **Mermaid** for all other requests, including ordinary sequence and state diagrams.
+
+If the archify route lacks Node or `${AI_VENDOR_DIR:-~/.local/share/ai-vendor}/archify`, name the missing prerequisite and deliver Mermaid. For a missing engine, offer `bash ~/.config/ai/scripts/vendor.sh sync archify` (network clone of the latest release, only with 대협's consent).
 
 ## Mermaid
 
 1. Pick the fitting type (flowchart, sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, gantt) and output the DSL in a ```mermaid block.
-2. Save to `/tmp/diagram.mmd` and copy it to the clipboard (`pbcopy`; `wl-copy`/`xclip` on Linux).
-3. Tell the user: preview at mermaid.live, or excalidraw.com → Menu → Mermaid to Excalidraw. When layout matters (many cross-group edges), render it first — a local page loading mermaid from the jsdelivr CDN, screenshotted with headless Chrome — and look before handing over.
+2. Without a shell, return the DSL in the reply and say that saving, clipboard copy and visual checks were skipped. Stop here.
+3. Save to `/tmp/diagram.mmd` and copy it to the clipboard (`pbcopy` on macOS, `wl-copy` or `xclip` on Linux).
+4. Suggest previewing at mermaid.live or excalidraw.com → Menu → Mermaid to Excalidraw. When layout matters (many cross-group edges), render it first in a local page loading Mermaid from the jsdelivr CDN and inspect a headless Chrome screenshot before handing over.
 
 ### Excalidraw import constraints (hard)
 

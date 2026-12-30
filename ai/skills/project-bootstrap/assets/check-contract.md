@@ -10,7 +10,7 @@ This is how the bundled [driver](check.sh), [hook](pre-push) and [layer helper](
 
 Ratchet and layer-debt checks compare against one base, resolved once per run after `scripts/check-config.sh` is sourced (so it may set `CHECK_BASE`) and printed by `scripts/check.sh --base`, which also runs without that file and sends its output to stderr (stdout holds only the OID or `root`; diagnostics go to stderr and the exit status is nonzero when none resolves):
 
-1. `CHECK_BASE` when set; it must name a commit.
+1. `CHECK_BASE` when set. It must name a commit. Both the gate and the standalone layer helper load `scripts/check-config.sh` even with an inherited `CHECK_BASE`. An assignment there takes precedence and a failure to source the file stops the run.
 2. Otherwise the default branch is `origin/HEAD`, else local `main`, else `master`; with none of them the base is unresolved. The base is `git merge-base HEAD <default branch>`.
 3. When that merge-base is `HEAD` itself and HEAD is the default branch (for `origin/HEAD`, the branch it points to with `refs/remotes/origin/` removed) or detached, the last commit is the change: the base is the first parent named in HEAD's commit header, `root` when the header names none, and unresolved when the named parent cannot be read, as at a shallow boundary. On any other branch HEAD is the base, since only the working tree has changed.
 
@@ -18,9 +18,13 @@ An unresolved base fails the ratchet and the layer helper with the reason, such 
 
 ## Pass record
 
+If `git status` fails, the gate exits nonzero without accepting or writing a pass record.
+
 After a full or fast run passes on a clean working tree, the gate appends `<mode> <key>` to `$(git rev-parse --git-path check-passes)`. The key hashes the HEAD commit OID, the resolved base (an OID, `root`, or `none` when unresolved), the output of the repository's `tool_versions` function and the UTC date (`CHECK_TODAY=YYYY-MM-DD` overrides it). `--passed` exits 0 only when the base resolves, the working tree is clean and the current key is recorded; a run without a base never compared growth, so it never counts. The date in the key makes expiring exceptions and deadlines run again on a new day.
 
 ## Banned patterns
+
+Use a unique ID for each row across both modes. A duplicate fails the check and prevents baseline writes.
 
 `scripts/check-data/banned-patterns.tsv`, tab-separated, `#` comments, columns: `id`, `ere` (a `git grep -E` pattern), `allow` (comma-separated shell globs where `*` also matches `/`, or `-`), `mode` (`ban` or `ratchet`), `deadline` (`YYYY-MM-DD` or `-`), `reason`, `fix`. The search covers tracked files and untracked files git does not ignore, outside `scripts/check-data/`. A failure prints `path:line`, the id, the reason and the fix. Each matching line is decided by the first rule that applies:
 1. Inside an `allow` path: exempt. A permanent structural exception, such as an API allowed only inside the framework that wraps it. An inline exception there is redundant and only warns.
@@ -63,7 +67,9 @@ Against the [base](#base): a row the base lists may not change its command or di
 
 ## Pre-push
 
-The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds and runs `check.sh --fast` when it does not. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
+The hook stops the push if `git status` fails, including during a pass lookup.
+
+The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds, runs `check.sh --fast` on exit 1 (no matching pass) and stops on other errors. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
 
 ## Layer policy
 

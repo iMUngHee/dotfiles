@@ -33,7 +33,7 @@ const COMMAND = {
   presentation: { isFullscreen: true, columns: 160 },
 }
 
-type Message = { id: number; to: string; from: string; fromSession: string; body: string; human?: boolean }
+type Message = { id: number; to: string; from: string; fromSession: string; body: string; human?: boolean; at?: string }
 
 const POLL = 5_000
 /** How often pager-view looks at the session id, well inside POLL. */
@@ -47,6 +47,8 @@ function exited(exitCode: number, stdout: string, stderr = '') {
 // Fixture mail is stamped 05:<id % 60> on 2026-10-07; the clock starts at 06:00.
 const NOW = Date.parse('2026-10-07T06:00:00.000Z')
 const isoOf = (id: number) => `2026-10-07T05:${String(id % 60).padStart(2, '0')}:00.000Z`
+/** A time that keeps rising past id 60, for a store longer than an hour of fixture mail. */
+const lateOf = (id: number) => new Date(Date.parse('2026-10-07T03:00:00.000Z') + id * 1_000).toISOString()
 
 function world(on: On, store: Record<string, unknown> = {}, env: Record<string, string> = { HOME: '/Users/u' }) {
   const clock = mock.clock(on, { now: NOW })
@@ -59,25 +61,36 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
     messages: [] as Message[],
     isInstalled: true,
     panes: [] as string[],
+    /** Whether the open pane is the tab on screen, and whether the surface has placed it. */
+    isShown: true,
+    isPlaced: true,
     runs: [] as (Args<'process.run'> | Args<'process.spawn'>)[],
     /** How many characters of the export arrive at a time. */
     pieceSize: 37,
     exportFails: false,
+    listingFails: false,
     exportHangs: false,
     /** Set to hold the next export until the test lets it go. */
     hold: null as null | Promise<void>,
     beneath: null as null | string,
+    refusesLoad: false,
     who: 'NAME  TOOL    ROOT       HOST  LAST\nwogi  claude  /work      live  just now\nbuni  codex   /other     gone  3m ago\n',
   }
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: w.sessionId }))
+  // The kit takes only `{ skip }` from a test here (`{ id }` is the engine's alone), so the
+  // answer tells nothing: whether the load went through is whether the id moved.
+  on('session.load', ($, e) => {
+    if (!w.refusesLoad) w.sessionId = e.id ?? 'sid-new'
+    return { skip: 'answered by the kit' }
+  })
   on('ui.panes', () => ({
-    value: w.panes.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
+    value: w.panes.map(id => ({ id, title: id, isShown: w.isShown, isFocused: false, isPlaced: w.isPlaced })),
   }))
   on('ui.open', ($, e) => {
     if (!w.panes.includes(e.id)) w.panes.push(e.id)
-    return { value: { isPlaced: true as const } }
+    return { value: w.isPlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'narrow' as const } }
   })
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -91,30 +104,32 @@ function world(on: On, store: Record<string, unknown> = {}, env: Record<string, 
       const name = w.names[String(session)]
       return exited(0, `host:    claude\nsession: ${session} (via flag)\n${name ? `name:    ${name}\n` : ''}`)
     }
-    if (sub === 'ls') {
-      const mine = w.messages.filter(m => m.to === w.names[String(session)])
-      if (mine.length === 0) return exited(0, 'nothing here\n')
-      return exited(
-        0,
-        ['ID    INBOX  FROM  STATE      BODY', ...mine.map(m => `#${m.id}  ${m.to}  ${m.from}  delivered  ${m.body}`)].join('\n'),
-      )
-    }
     if (sub === 'who') {
       return exited(0, w.who)
     }
     return exited(2, '', 'unexpected')
   })
-  // `pager export` is read as a stream: the store's rows in pieces that cut lines apart.
+  // `pager ls` and `pager export` are read as streams, in pieces that cut lines apart.
   on('process.spawn', async function* ($, e) {
     w.runs.push(e)
     if (!w.isInstalled) throw new Error('spawn pager ENOENT')
+    if (e.argv[1] === 'ls') {
+      expect(e.argv.slice(2, 4)).toEqual(['-json', '--session'])
+      const mine = w.messages.filter(m => m.to === w.names[String(e.argv[4])])
+      const listing = JSON.stringify(mine.map(m => ({ id: m.id, alias: m.to, sender_label: m.from, body: m.body })))
+      const half = Math.floor(listing.length / 2)
+      yield { stream: 'stdout' as const, text: listing.slice(0, half) }
+      if (w.listingFails) yield { stream: 'stderr' as const, text: 'pager: store locked\n' }
+      else yield { stream: 'stdout' as const, text: listing.slice(half) }
+      return { value: { code: w.listingFails ? 1 : 0, signal: null } }
+    }
     const held = w.hold
     const text = w.messages
       .map(m =>
         JSON.stringify({
           v: 1,
           id: m.id,
-          created_at: isoOf(m.id),
+          created_at: m.at ?? isoOf(m.id),
           alias: m.to,
           sender_session: m.fromSession,
           sender_label: m.from,
@@ -177,6 +192,70 @@ async function chips(ui: { findAll: (query: { type: string }) => Promise<Found[]
   return (await ui.findAll({ type: 'Text' })).filter(one => one.text === text && one.props.backgroundColor !== undefined)
 }
 
+/** How many times each pager subcommand ran since the last look. */
+function runsOf(w: ReturnType<typeof world>): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const one of w.runs.splice(0)) counts[String(one.argv[1])] = (counts[String(one.argv[1])] ?? 0) + 1
+  return counts
+}
+
+const MINUTE = 60_000
+const REPLY = (id: number): Message => ({ id, to: 'buni', from: 'wogi', fromSession: 'sid-a', body: `reply ${id}` })
+
+describe('polling', () => {
+  test('a pane that is closed, or behind another tab, costs a listing a poll and one whole read a minute', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    runsOf(w)
+    await w.clock.advance(MINUTE)
+    expect(runsOf(w)).toEqual({ ls: 12, whoami: 1, export: 1, who: 1 })
+
+    await opened($, w)
+    w.isShown = false
+    runsOf(w)
+    await w.clock.advance(MINUTE)
+    expect(runsOf(w)).toEqual({ ls: 12, whoami: 1, export: 1, who: 1 })
+  })
+
+  test('mail received while the pane is closed shows at the next poll; mail sent, within the minute or when the pane opens', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain('mail 11')
+
+    w.messages.push(REPLY(12))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain('mail 11')
+    await w.clock.advance(MINUTE)
+    expect(await bandText($)).toContain('→ buni 49m  reply 12')
+
+    w.messages.push(REPLY(13))
+    const ui = await opened($, w)
+    expect(textOf(await ui.drawn())).toContain('you: reply 13')
+    // On screen every poll reads the whole store, so what is sent shows as fast as what is received.
+    w.messages.push(REPLY(14))
+    await w.clock.advance(POLL)
+    expect(textOf(await ui.drawn())).toContain('you: reply 14')
+  })
+
+  test('a listing that fails marks the band, and the next poll reads everything again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.listingFails = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 50m  mail 10 ?')
+
+    w.listingFails = false
+    w.messages.push(REPLY(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  → buni 49m  reply 11')
+  })
+})
+
 describe('band', () => {
   test('mail that came before the first look is not new; mail after it is', async ($, on) => {
     const w = world(on)
@@ -213,6 +292,16 @@ describe('band', () => {
     expect(band).not.toBe(good)
   })
 
+  test('an export row of an unexpected shape marks the band and keeps the last good line', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    w.messages.push({ ...MAIL(11), body: 42 as unknown as string })
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 50m  mail 10 ?')
+    expect(textOf(await (await opened($, w)).drawn())).toContain('⚠ pager: unexpected export line')
+  })
+
   test('an export that never writes is given up on, and the next refresh still runs', async ($, on) => {
     const w = world(on)
     w.messages = [MAIL(10)]
@@ -244,6 +333,62 @@ describe('band', () => {
     expect(await bandText($)).toBe('✉ wogi  ← buni 39m  mail 21')
   })
 
+  test('mail behind another tab stays new, in the band and in its room, until the pane is shown again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+
+    w.isShown = false
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi   1 new   ← buni 49m  mail 11')
+    await ui.press({ key: 'back' })
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+
+    w.isShown = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toBe('✉ wogi  ← buni 49m  mail 11')
+    // The list on screen reads the band's count; a room is read by opening it.
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+  })
+
+  test('a room behind another tab reads its mail once it is on screen again', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(10)]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+    w.isShown = false
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+
+    w.isShown = true
+    await w.clock.advance(POLL)
+    await ui.press({ key: 'back' })
+    expect(textOf(await ui.drawn())).not.toContain('unread')
+  })
+
+  test('/pager on a surface that places no pane leaves the mail new', async ($, on) => {
+    const w = world(on)
+    await started($, w)
+    w.messages.push(MAIL(20))
+    await w.clock.advance(POLL)
+
+    w.isPlaced = false
+    w.isShown = false
+    await $.command.run(COMMAND)
+    expect(await bandText($)).toContain(' 1 new ')
+    await w.clock.advance(POLL)
+    expect(await bandText($)).toContain(' 1 new ')
+
+    w.isPlaced = true
+    w.isShown = true
+    await w.clock.advance(POLL)
+    expect(await bandText($)).not.toContain('new')
+  })
+
   test('the baseline is the store\'s: a reload under the same session keeps it', async ($, on) => {
     const w = world(on, { 'baseline:sid-a': 30 })
     w.messages = [MAIL(30), MAIL(31), MAIL(32)]
@@ -265,6 +410,46 @@ describe('band', () => {
     expect(await bandText($)).toBe('✉ nuro  ← buni 19m  mail 41\n● 1 live')
   })
 
+  test('a loaded session starts with nothing of the last one, before any timer; a refused load changes nothing', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(40), MAIL(41, 'nuro')]
+    await started($, w)
+    const ui = await opened($, w)
+    await ui.press({ key: 'chat-buni' })
+
+    w.refusesLoad = true
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toContain('mail 40')
+    expect(textOf(await ui.drawn())).toContain('‹ chats')
+
+    w.refusesLoad = false
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe('')
+    expect(textOf(await ui.drawn())).not.toContain('mail 40')
+    await w.clock.advance(400)
+    expect(await bandText($)).toContain('✉ nuro  ← buni 19m  mail 41')
+  })
+
+  test('a refresh still running when a session is loaded never lands in the new one', async ($, on) => {
+    const w = world(on)
+    w.messages = [MAIL(50)]
+    await started($, w)
+    let release = () => {}
+    w.hold = new Promise(resolve => {
+      release = resolve
+    })
+    w.messages.push(MAIL(51))
+    runsOf(w)
+    await w.clock.advance(POLL)
+    expect(runsOf(w).export).toBe(1)
+    w.names['sid-b'] = ''
+    w.hold = null
+    await $.session.load({ id: 'sid-b' })
+    release()
+    await w.clock.settle()
+    expect(await bandText($)).toBe('')
+  })
+
   test('a refresh still running when the session changes never lands in the new one', async ($, on) => {
     const w = world(on)
     w.messages = [MAIL(50)]
@@ -273,7 +458,10 @@ describe('band', () => {
     w.hold = new Promise(resolve => {
       release = resolve
     })
+    w.messages.push(MAIL(51))
+    runsOf(w)
     await w.clock.advance(POLL)
+    expect(runsOf(w).export).toBe(1)
     w.sessionId = 'sid-b'
     w.names['sid-b'] = ''
     w.hold = null
@@ -410,6 +598,23 @@ describe('chats', () => {
     text = textOf(await ui.drawn())
     expect(text).toContain(' · 1 unread')
     expect(await chips(ui, ' 1 ')).toHaveLength(1)
+  })
+
+  test('a quiet chat keeps its row and its unread however much mail other chats bring', async ($, on) => {
+    const w = world(on, { 'baseline:sid-a': 0 })
+    const late = (id: number, from: string): Message => ({ ...MAIL(id), from, at: lateOf(id) })
+    w.messages = [late(1, 'oldpeer'), ...Array.from({ length: 199 }, (_, i) => late(2 + i, 'buni'))]
+    await started($, w)
+    const ui = await opened($, w)
+    const seen = async () => {
+      const text = textOf(await ui.drawn())
+      return [text.includes('oldpeer: mail 1'), /\d+ unread/.exec(text)?.[0]]
+    }
+    expect(await seen()).toEqual([true, '200 unread'])
+
+    w.messages.push(late(201, 'buni'))
+    await w.clock.advance(POLL)
+    expect(await seen()).toEqual([true, '201 unread'])
   })
 
   test('j, k and o move the cursor and open its room; b returns; a new session returns to the chats', async ($, on) => {
@@ -664,6 +869,28 @@ describe('room', () => {
     expect(text).toMatch(/─ new ─/)
     expect(text.indexOf(' new ')).toBeLessThan(text.indexOf('u43 '))
     expect(text.indexOf(' new ')).toBeGreaterThan(text.indexOf('earlier messages not shown'))
+  })
+
+  test('a long room counts every earlier message, and mail unread under many replies is new once, then read', async ($, on) => {
+    const w = world(on, { 'baseline:sid-a': 0 })
+    const reply = (id: number): Message => ({ id, to: 'buni', from: 'wogi', fromSession: 'sid-a', body: `reply ${id}`, at: lateOf(id) })
+    w.messages = [{ ...MAIL(1), at: lateOf(1) }, ...Array.from({ length: 230 }, (_, i) => reply(2 + i))]
+    await started($, w)
+    const ui = await opened($, w)
+    expect(textOf(await ui.drawn())).toContain(' · 1 unread')
+
+    await ui.press({ key: 'chat-buni' })
+    let text = textOf(await ui.drawn())
+    expect(text).toContain('171 earlier messages not shown')
+    expect(text.indexOf(' new ')).toBeGreaterThan(text.indexOf('earlier messages not shown'))
+    expect(text.indexOf(' new ')).toBeLessThan(text.indexOf('reply 172'))
+
+    w.panes = []
+    await w.clock.advance(POLL)
+    await ui.press({ key: 'back' })
+    text = textOf(await ui.drawn())
+    expect(text).toContain('you: reply 231')
+    expect(text).not.toContain('unread')
   })
 
   test('mail landing while the room is open stays whole after newer mail follows it', async ($, on) => {

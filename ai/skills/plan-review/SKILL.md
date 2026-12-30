@@ -2,7 +2,7 @@
 name: plan-review
 description: "Run an independent fresh-session review loop over a saved design plan before approval, converging reviewer feedback or recording SKIP. Use for high-risk, multi-file, architectural, or costly-to-undo plans. Skip implementation code review (code-review), finished-feature verification (verify), and drafting the plan itself (design)."
 argument-hint: "handoff [plan] | run [plan] | continue [plan] | skip [plan] --reason cost|latency|auth_unavailable|low_risk|user_override|other"
-allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion
+allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent, Skill, AskUserQuestion
 disable-model-invocation: false
 ---
 
@@ -59,9 +59,12 @@ Include as much relevant context as practical without dumping unrelated reposito
 - target files listed in `files_affected`, read from `execution_root`, when needed to judge the plan,
 - relevant diffs or command outputs already produced, rooted at `execution_root` and compared
   from `base_commit`,
-- explicit reviewer instructions and the verdict template below.
+- explicit reviewer instructions, and the verdict template with its severity and verdict definitions.
 
 For R2+, include only compact prior-round summaries, not previous raw reviewer transcripts.
+Add a diff of the plan since the last round (keep a copy of each reviewed text to make it) and
+this instruction: check the revised parts and whether the earlier required changes are met; a new
+finding on unchanged text must say why it blocks approval; do not repeat an answered finding.
 
 ## Backend Selection
 
@@ -71,6 +74,8 @@ Prefer a different model from the author session:
 2. Claude author session: use the `ask-codex` skill when available; it delegates to `codex exec --sandbox read-only --ephemeral`.
 3. If cross-model review is unavailable, use a same-tool fresh subagent/session when the environment supports one.
 4. If no automatic fresh reviewer can run, emit a manual handoff prompt.
+
+A call that fails (timeout, quota, auth) moves on to the next backend; it is neither a round nor a `SKIP`.
 
 A plan-review run is itself the explicit request for a second opinion, so calling `ask-codex` or `ask-claude` from here is the one sanctioned use of those skills while another skill is mid-flight.
 
@@ -94,10 +99,14 @@ Reason: invalid_premise | insufficient_context | needs_human_decision | constrai
 Unblock condition: <exact input, decision, or correction needed>
 ```
 
+Severity: `high` is a flaw that would make the implementation miss a success criterion, lose data,
+break a contract others rely on, or cost much to undo. Everything else is `medium` or `low` and goes
+under Suggested changes. Group findings of one kind and list every place.
+
 Verdicts:
 
-- `APPROVED`: no required plan changes before the user decides whether to approve implementation.
-- `NEEDS_REVISION`: fixable plan issues exist. The author session revises the plan, then starts a new fresh review round.
+- `APPROVED`: no `high` finding is open.
+- `NEEDS_REVISION`: at least one `high` finding is open and revising the plan can resolve it.
 - `BLOCKED`: reviewability or progress is structurally blocked. Do not auto-loop.
 
 `BLOCKED` requires a reason code and unblock condition. If revising the plan can resolve the issue, the verdict must be `NEEDS_REVISION`, not `BLOCKED`. Model disagreement alone is never `BLOCKED`.
@@ -137,4 +146,13 @@ Append compact summaries only:
 - Next action: <approve separately | revise and run R<N+1> | ask user | blocked until ...>
 ```
 
-When the verdict is `NEEDS_REVISION`, revise the plan in the author session before running the next round. When the verdict is `BLOCKED`, stop the loop and ask the user for the exact missing input, decision, or correction. When the verdict is `APPROVED`, remind that explicit user approval is still separate.
+## After A Round
+
+Check each finding against the plan and the code before acting on it. Unless the
+verdict is `BLOCKED`, the findings decide, not the word: without an open `high` finding the round is
+`APPROVED`, with one it is `NEEDS_REVISION`.
+
+- `APPROVED`: put the suggestions that hold into the plan, record the rest, and stop. Suggestions start no new round.
+- `NEEDS_REVISION`: revise the plan, then run the next round. A `high` finding you reject goes to that round with your evidence and stays open until a reviewer drops it.
+- `NEEDS_REVISION` in the third round: revise the plan for what it found and stop. Tell the user each `high` finding of that round, whether the plan now answers it (no reviewer has checked that), and whether the approach itself should change. Inside `/design` this goes into its approval question. More rounds run only when the user asks for them (`continue`) or changes the approach, which starts a new count of three.
+- `BLOCKED`: stop and ask the user for the exact missing input, decision, or correction.

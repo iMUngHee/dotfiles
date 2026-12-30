@@ -24,7 +24,7 @@ async function extract(selector, html, probe = false, untilGone) {
     const article = [...document.querySelectorAll("article, main, [role=main]")]
       .some(el => visible(el) && el.innerText.trim() && !el.querySelector('input[type=password], input[type=email], input[autocomplete=username]'));
     if (status === 401 || (!article && (password || signIn && (identity || text)))) return { code: 10 };
-    if (status === 403) return { code: 1, status, error: "HTTP 403. Site refused access. Stop here." };
+    if (status === 403) return { code: 1, error: "HTTP 403. Site refused access. Stop here." };
     if (status >= 400) return { code: 1, error: "HTTP " + status };
     if (/^access denied[.!]?$/i.test(document.title.trim()) && /^access denied\b/i.test(text)) {
       return { code: 1, error: "Access denied by the site." };
@@ -93,7 +93,7 @@ function chunk(value, offset = 0) {
   return value.slice(offset, end) + next;
 }
 
-async function read(daemon, pageId, { selector, html, isolated }, offset, untilGone) {
+async function read(daemon, pageId, { selector, html }, offset, untilGone) {
   // A response can start another request. Cap the whole chain so polling cannot block a read.
   const deadline = Date.now() + 3500;
   for (;;) {
@@ -108,9 +108,6 @@ async function read(daemon, pageId, { selector, html, isolated }, offset, untilG
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   const result = await daemon.evaluate(pageId, extract, selector, html, false, untilGone);
-  if (isolated && result.status === 403) {
-    throw new Error("HTTP 403 in isolation. For a public page, announce the switch and read in the user's running browser once without asking again. Stop on refusal, sign-in or verification.");
-  }
   report(result, offset);
 }
 

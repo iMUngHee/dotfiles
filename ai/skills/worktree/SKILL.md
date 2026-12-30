@@ -22,33 +22,33 @@ root="$(git rev-parse --show-toplevel)" || exit 1
 engine="$HOME/.config/ai/lib/worktree.mjs"
 ```
 
-Fetch an explicitly remote base before `ensure`; do not silently fall back after a
-failed fetch. Local-only refs may be passed directly.
+For a base on a remote, fetch it and pass the remote ref: a plain `<base-ref>` names the local
+branch, which the fetch does not move. Do not silently fall back after a failed fetch. Pass a
+local-only ref directly.
 
 ```bash
 git fetch origin <base-ref>
-node "$engine" ensure --root "$root" --id <id> --base <base-ref>
+node "$engine" ensure --root "$root" --id <id> --base origin/<base-ref>
 ```
 
 The JSON result is authoritative and contains `base_branch`, immutable `base_commit`,
 immutable `start_commit`, `branch`, `worktree`, and `execution_root`. `ensure` reuses an exact branch/path match,
 creates a reservation before Git mutation, initializes the main `tasks/` and `plans/`
 stores, wires only those directories into the worktree, creates a real local `state/`,
-and updates Git-common excludes. A legacy `ROADMAP.md` returns `migration_required`
-before creating PM directories.
+and updates Git-common excludes. A main checkout with `.agents/ROADMAP.md` or
+`.agents/inbox.md`, the formats before `tasks/`, is refused before anything is written.
 
 ## Finish setup
 
-Run dependency installation, `.worktreeinclude` copying, and the project baseline from
-the returned `execution_root`. Prefer lockfile-based installs. A failed install or
-baseline is reported; never hide it.
+Run dependency installation and the project baseline from the returned `execution_root`.
+Prefer lockfile-based installs. A failed install or baseline is reported; never hide it.
 
 Report:
 - execution root and branch;
 - base ref and 40-character base commit;
 - created versus reused;
 - shared `tasks/plans` and local `state` status;
-- copied files, dependency result, and baseline result.
+- dependency result and baseline result.
 
 ## Existing plan operations
 
@@ -58,43 +58,27 @@ PM_SESSION_TOOL=<claude|codex> PM_SESSION_ID="<exact id>" node "$engine" ensure-
 PM_SESSION_TOOL=<claude|codex> PM_SESSION_ID="<exact id>" node "$engine" bind-session --root "$root" --tool <claude|codex> --plan <plan-path>
 PM_SESSION_TOOL=<claude|codex> PM_SESSION_ID="<exact id>" node "$engine" unbind-session --root "$root" --tool <claude|codex>
 node "$engine" resolve-current --root "$root"       # launcher/checkout projection only
-node "$engine" ensure-current --root "$root"        # explicit legacy maintenance only
+node "$engine" ensure-current --root "$root"        # repair the pointers of the current plan
 node "$engine" assert-root --root "$root" --plan <plan-path>
 node "$engine" sync-state --root "$root" --plan <plan-path>
 node "$engine" validate --root "$root"
 node "$engine" validate --root "$root" --all  # repository-wide ownership audit
 ```
 
-Adoption always creates or reuses a dedicated worktree; the main checkout is never a
-plan execution target. `--base` is the human-readable historical-base label.
-`--base-commit` optionally pins an older 40-character diff base while requiring it to
-remain an ancestor of the base ref tip and target/source HEAD. `--start` controls only
-the source of a newly created adoption branch; existing callers that pass only `--base`
-still start at its resolved commit.
-
-```bash
-node "$engine" adopt --root "$root" --plan <plan-path> --base <base-ref> \
-  [--base-commit <40-char-oid>] [--start <ref-or-oid>] \
-  [--branch <branch>] [--path <managed-path>] [--select]
-```
-
-Candidate discovery scans only Git-registered non-main worktrees whose local
-`state/current.txt` exactly names the legacy plan. Zero candidates creates new topology
-only when branch/path are unoccupied; one candidate is reused without changing its
-branch or HEAD; multiple candidates stop before writes. Explicit branch/path options
-may confirm the unique candidate but never claim a pointerless checkout, and `--start`
-is rejected for candidate reuse. Dirty main project files block only new creation, not
-reuse of the exact candidate.
+The main checkout is never a plan execution target. A plan whose frontmatter records no
+worktree is reported as `legacy_unmapped` and is never connected to one: save it again
+through /design, or close it with `pm complete`.
 
 Prompt adapters call `ensure-session` with a strict tool namespace and exact, unsanitized
 session id. A valid binding resolves its exact canonical plan; without a binding, only a
 non-main checkout whose local pointer resolves back to itself may supply plan context.
 An unbound main checkout is always plan-free: its `current.txt` is launcher-only and is
-never an implicit session owner. `ensure-session` may normalize an unambiguous legacy plan
-only from that non-main local checkout. Ambiguous, dirty, detached, occupied,
-foreign-owned, malformed, or staged-residual states remain typed failures. Outside a
-git repository `ensure-session` answers `unbound` with reason `not_a_git_checkout`, so
-the adapter shows the plain unbound block; `resolve-session` still fails there. Direct
+never an implicit session owner. A bound plan that cannot run stays a typed failure, as does
+one whose `persist` stopped midway (`reservation_pending`). Without a binding, the plan that a
+checkout's own pointer names is reported only when it records no worktree (`legacy_unmapped`);
+any other failure there, such as `branch_mismatch` or a deleted plan, reads as plain `unbound`.
+Outside a git repository `ensure-session` answers `unbound` with reason `not_a_git_checkout`,
+so the adapter shows the plain unbound block; `resolve-session` still fails there. Direct
 `resolve-session` and `resolve-current` remain physically read-only.
 
 Session binding files are ephemeral and private. Their identity is the strict tool,
@@ -102,11 +86,6 @@ canonical-main-root digest, and exact-session-id digest; bindings for the same s
 two repositories cannot share a file or lock. Binding loss returns `unbound`, never a
 launcher fallback. `ensure-session` prunes only the exact stale binding after rechecking
 its bytes under the per-binding owner lock.
-
-Adoption serializes reservation → PM-store → target/main current through token-owned
-directory locks. Successful handoff removes its reservation last and reports topology
-`created|reused` plus `adopted_selected|adopted_parked`; a parked result preserves the
-newer main selection while the target remains the valid plan owner.
 
 ## Cleanup
 
@@ -122,8 +101,12 @@ node "$engine" prune --root "$root" --plan <terminal-plan-path>
 
 `validate` lists clean provisional reservations separately and fails on abandoned
 dirty/committed/current/missing worktrees, incomplete ownership handoffs, invalid
-mappings, and orphan reservation stage/temp artifacts. Provisional prune is the same
-safe operation as cancellation; it never removes a current, dirty, committed, or
+mappings, and orphan reservation stage/temp artifacts. With `--all` it also lists in
+`warnings`, without failing, each worktree that a finished plan left behind:
+`finished_plan_worktree` can be pruned once its branch is merged, and
+`finished_plan_worktree_reused` is on another branch, which prune refuses.
+
+Provisional prune is the same safe operation as cancellation; it never removes a current, dirty, committed, or
 plan-owned worktree. Untouched detection compares HEAD with reservation `start_commit`
 (`base_commit` only for legacy reservations). Terminal prune derives the branch/worktree from a `done` or
 `dropped` plan under the PM lock; a caller-supplied terminal flag is never trusted.
@@ -134,7 +117,9 @@ Never call `git worktree remove --force` by default. `--force` is explicit-user-
 
 - Do not create managed worktrees outside `.agents/worktrees/`.
 - Do not hand-edit `.agents/tasks`, plan mappings, reservations, or current pointers.
-- Hooks use `ensure-session` only. It may perform the one lock-protected checkout-local
-  lazy adoption described above; hooks never invoke raw topology or lifecycle commands.
-- **Sandbox**: Claude uses `dangerouslyDisableSandbox`; Codex uses a workspace-write
-  session that includes `.agents/worktrees`.
+- Prompt hooks route through `ensure-session`; the Claude hook also calls `resolve-session` and
+  `bind-session` when a conversation continues under a new session id, to carry its binding over.
+  Hooks never invoke raw topology or lifecycle commands.
+- **Sandbox**: only when a sandbox is on and blocks a write, Claude uses
+  `dangerouslyDisableSandbox`; Codex needs a workspace-write session that includes
+  `.agents/worktrees`.

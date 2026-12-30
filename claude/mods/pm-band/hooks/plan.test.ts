@@ -151,6 +151,24 @@ describe('plan', () => {
     expect(listingOf(ok('{"eligible":1}'))).toEqual({ error: 'unexpected list output' })
   })
 
+  test('a listing holding anything but whole items is an error, in either half', () => {
+    const good = item({ key: 'A', id: 'a', plan: '.agents/plans/a.md', dependsOn: ['b'], blockedBy: 'b', blockedByReason: 'order' })
+    const read = (eligible: unknown[], blocked: unknown[], inbox: unknown = 0) =>
+      listingOf(ok(JSON.stringify({ eligible, blocked, inbox })))
+    const refused = { error: 'unexpected list output' }
+
+    expect(read([good], [good])).toEqual({ eligible: [good], blocked: [good], inbox: 0 })
+    for (const odd of [{}, null, 'a', [good]]) {
+      expect([odd, read([odd], [])]).toEqual([odd, refused])
+      expect([odd, read([good], [good, odd])]).toEqual([odd, refused])
+    }
+    for (const field of Object.keys(good)) {
+      expect([field, read([{ ...good, [field]: { odd: true } }], [])]).toEqual([field, refused])
+    }
+    expect(read([{ ...good, dependsOn: [1] }], [])).toEqual(refused)
+    expect(read([good], [], '2')).toEqual(refused)
+  })
+
   test('the backlog groups by task, ranks, and marks blocked and current', () => {
     const listing: Listing = {
       eligible: [
@@ -197,6 +215,22 @@ describe('plan', () => {
     )
     expect(graph.edges.some(edge => edge.to === 'gone')).toBe(false)
     expect(graph.more).toBe(0)
+  })
+
+  test('items that share an Order are not ordered among themselves; each follows every item of the Order before', () => {
+    const orderedOf = (...items: Item[]) =>
+      graphOf({ eligible: items, blocked: [], inbox: 0 })
+        .edges.filter(edge => edge.kind !== 'task')
+        .map(edge => `${edge.from} ${edge.kind} ${edge.to}`)
+        .sort()
+    const at = (id: string, order: number, over: Partial<Item> = {}) => item({ key: 'A', id, order, ...over })
+
+    expect(orderedOf(at('a', 1), at('b', 1))).toEqual([])
+    expect(orderedOf(at('a', 1), at('b', 1), at('c', 2), at('d', 5))).toEqual(['c order a', 'c order b', 'd order c'])
+    // Order 0 is no Order, and another task's Order says nothing about this one's.
+    expect(orderedOf(at('a', 0), at('b', 2), item({ key: 'B', id: 'c', order: 1 }))).toEqual([])
+    // What an item says it needs stays drawn, a shared Order or not.
+    expect(orderedOf(at('a', 1), at('b', 1, { dependsOn: ['a'] }))).toEqual(['b dependency a'])
   })
 
   test('the graph keeps to the node cap and the props budget', () => {

@@ -1,6 +1,6 @@
 // ops.ts — deterministic atomic lifecycle transitions on top of store.ts.
 // Every mutating op runs under the repo lock; illegal transitions throw OpError.
-// The CLI (pm-roadmap.ts), design, retro, and the GUI all call these — nothing
+// The CLI (pm-roadmap.ts), design and retro all go through these — nothing
 // hand-edits markdown. Internal _impl helpers assume the lock is already held;
 // public ops wrap them in withLock so composites reuse one lock (no re-entrancy).
 import { readdir, mkdir, rename, stat, unlink } from "node:fs/promises";
@@ -9,9 +9,10 @@ import { createHash } from "node:crypto";
 import { join as pathJoin, basename as pathBasename } from "node:path";
 import {
   type Block, type Orphan, parseBlocks, serializeBlocks, getField, setField,
-  parseFrontmatter, serializeFrontmatter, getFmField, coerceMode, parseIdList,
+  parseFrontmatter, serializeFrontmatter, getFmField, inPmLoop, parseIdList,
   taskDir, taskFile, tasksDir, inboxPath, withLock, readStamped, writeCAS,
 } from "./store.ts";
+import { section } from "./join.ts";
 import { makeTarget, regularDescriptor, runTransaction as runTransactionRaw, type TransactionOptions, type TransactionTarget } from "./transaction.ts";
 import {
   listGitWorktrees,
@@ -28,7 +29,6 @@ export class OpError extends Error {}
 const PRIORITIES = new Set(["P0", "P1", "P2", "P3"]);
 const TASK_KEY = /^[A-Z0-9_-]+$/;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const MODES = new Set(["solo", "collab"]);
 
 // RegExp.prototype.test coerces its argument with String(), so KEBAB.test(undefined) tests the
 // string "undefined" and passes — as do null, true, and 12. That is how `- **undefined**` was
@@ -40,8 +40,7 @@ function assertItemId(id: unknown, label: string): asserts id is string {
 
 export interface ItemInput { id: string; title: string; priority?: string; order?: string; note?: string; plan?: string; }
 export interface Deferred { id: string; title: string; priority?: string; order?: string; note?: string; }
-export interface MemoryInput { title: string; note?: string; date?: string; by?: string; }
-export interface LinkInput { label: string; url: string; triggers?: string; summary?: string; by?: string; }
+export interface MemoryInput { title: string; note?: string; date?: string; }
 
 const today = () => new Date().toISOString().slice(0, 10);
 const archiveDir = (root: string) => pathJoin(tasksDir(root), "archive");
@@ -57,7 +56,7 @@ async function loadBlocks(path: string): Promise<{ title: string; blocks: Block[
 // ── D9: never overwrite content the parser did not understand ──
 // serializeBlocks writes back only the parsed model, so rewriting a document that carries
 // orphans destroys them. Every writer passes through here; scan-only loaders (reservedIds,
-// planInUse, assertNoOtherOwners) and the read paths in join/validate/server stay lenient so
+// planInUse, assertNoOtherOwners) and the read paths in join/validate stay lenient so
 // a damaged store remains browsable and diagnosable while that one document is unwritable.
 function orphanRefusal(path: string, orphans: Orphan[]): OpError {
   // Transaction paths use forward slashes everywhere; a native Windows path uses backslashes.
@@ -95,13 +94,6 @@ async function writeBlocksAll(docs: { path: string; title: string; blocks: Block
   for (const r of rendered) await writeCAS(r.path, r.content, null);
 }
 
-// Pre-validate a set of documents without writing any of them. The dashboard PUT replaces
-// links and memory through two separate ops calls, so it must check both up front — otherwise
-// a rejected memory note lands after links have already been replaced (D7).
-export async function assertDocumentsWritable(docs: { path: string; title: string; blocks: Block[] }[]): Promise<void> {
-  await Promise.all(docs.map((d) => renderChecked(d.path, d.title, d.blocks)));
-}
-
 // D9 for transaction targets. makeTarget captures `before` with its own read, and
 // runTransaction enforces only `current === target.before`, so checking the file separately
 // beforehand is a TOCTOU hole: orphans appearing between the check and the capture would
@@ -119,7 +111,7 @@ async function runTransaction(
   return runTransactionRaw(root, operation, targets, opts);
 }
 
-const BLOCK_DOCS = new Set(["backlog.md", "closed.md", "links.md", "memory.md", "_inbox.md"]);
+const BLOCK_DOCS = new Set(["backlog.md", "closed.md", "memory.md", "_inbox.md"]);
 function assertTargetsWritable(targets: TransactionTarget[]): void {
   for (const target of targets) {
     // Transaction paths use forward slashes on every platform.
@@ -137,7 +129,7 @@ function setFm(fields: [string, string][], key: string, val: string): void {
   fields.push([key, val]);
 }
 
-// Shared Order policy: a positive-integer string (no lossy parse). Used by reorder, add, and harvest.
+// Shared Order policy: a positive-integer string (no lossy parse). Used by reorder, add, and complete's deferred items.
 function assertOrder(s: string): void {
   if (!/^[1-9]\d*$/.test(s)) throw new OpError(`order must be a positive integer (got '${s}')`);
 }
@@ -279,65 +271,33 @@ async function writeTaskMeta(root: string, key: string, fields: [string, string]
   setFm(fields, "updated", nowDate);
   await writeCAS(taskFile(root, key, "task.md"), serializeFrontmatter(fields, body), null);
 }
-async function reopenIfDone(root: string, key: string, nowDate: string): Promise<void> {
+// The task.md of a done task made active again, or null when the task is not done.
+async function reopenedTaskMeta(root: string, key: string, nowDate: string): Promise<string | null> {
   const meta = await loadTaskMeta(root, key);
-  if (meta && getFmField(meta.fields, "status") === "done") {
-    setFm(meta.fields, "status", "active");
-    await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-  }
+  if (!meta || getFmField(meta.fields, "status") !== "done") return null;
+  setFm(meta.fields, "status", "active");
+  setFm(meta.fields, "updated", nowDate);
+  return serializeFrontmatter(meta.fields, meta.body);
+}
+async function reopenIfDone(root: string, key: string, nowDate: string): Promise<void> {
+  const reopened = await reopenedTaskMeta(root, key, nowDate);
+  if (reopened !== null) await writeCAS(taskFile(root, key, "task.md"), reopened, null);
 }
 async function assertActiveTask(root: string, key: string): Promise<void> {
   if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
   if (!(await exists(taskFile(root, key, "task.md")))) throw new OpError(`task '${key}' does not exist`);
 }
 
-// Collaboration mode (task.md `mode:`). Absence → solo (legacy task.md keeps working).
-async function taskModeOf(root: string, key: string): Promise<string> {
-  const meta = await loadTaskMeta(root, key);
-  return coerceMode(meta ? getFmField(meta.fields, "mode") : null);
-}
-async function assertCollab(root: string, key: string): Promise<void> {
-  await assertActiveTask(root, key);
-  if ((await taskModeOf(root, key)) !== "collab") throw new OpError(`task '${key}' is solo; switch to collab first (pm task set-mode ${key} collab)`);
-}
-
 // ── transitions (impl: lock already held) ──
-async function _taskCreate(root: string, key: string, title: string, nowDate: string, mode: string): Promise<void> {
+async function _taskCreate(root: string, key: string, title: string, nowDate: string): Promise<void> {
   if (!TASK_KEY.test(key)) throw new OpError(`task key '${key}' violates ^[A-Z0-9_-]+$`);
-  if (!MODES.has(mode)) throw new OpError(`mode must be solo|collab (got '${mode}')`);
   if (await exists(taskFile(root, key, "task.md"))) throw new OpError(`task '${key}' already exists`);
   if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' exists in archive; restore it`);
   await mkdir(taskDir(root, key), { recursive: true });
-  // mode is always written going forward (absence stays solo only for pre-existing task.md).
-  const fm: [string, string][] = [["key", key], ["title", title], ["status", "active"], ["mode", mode], ["created", nowDate], ["updated", nowDate]];
+  const fm: [string, string][] = [["key", key], ["title", title], ["status", "active"], ["created", nowDate], ["updated", nowDate]];
   await writeCAS(taskFile(root, key, "task.md"), serializeFrontmatter(fm, `# ${key} — ${title}\n`), null);
   await writeBlocks(taskFile(root, key, "backlog.md"), `${key} — Backlog`, []);
   await writeBlocks(taskFile(root, key, "closed.md"), `${key} — Closed`, []);
-}
-
-// solo↔collab switch. solo→collab assigns the switcher (actor) as Owner to every backlog.md
-// item lacking one — across all statuses (open|draft|active), since the solo worker owned all
-// in-flight work. closed.md untouched; collab→solo keeps attribution fields (lossless).
-// All-or-nothing: the actor precondition is checked BEFORE any write.
-async function _taskSetMode(root: string, key: string, mode: string, actor: string, nowDate: string): Promise<{ mode: string; assigned: number; actor: string }> {
-  if (!MODES.has(mode)) throw new OpError(`mode must be solo|collab (got '${mode}')`);
-  const meta = await loadTaskMeta(root, key);
-  if (!meta) throw new OpError(`task '${key}' does not exist`);
-  if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
-  const cur = getFmField(meta.fields, "mode") || "solo";
-  if (mode === "collab" && cur !== "collab") {
-    if (!actor) throw new OpError(`collab switch requires an actor — set PM_ACTOR, pass --actor, run 'pm whoami <name>', or set git user.email`);
-    const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-    let assigned = 0;
-    for (const b of f.blocks) if (!(getField(b, "Owner") ?? "").trim()) { setField(b, "Owner", actor); assigned++; }
-    setFm(meta.fields, "mode", mode);
-    await writeBlocks(taskFile(root, key, "backlog.md"), f.title || `${key} — Backlog`, f.blocks);
-    await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-    return { mode, assigned, actor };
-  }
-  setFm(meta.fields, "mode", mode);
-  await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-  return { mode, assigned: 0, actor: "" };
 }
 
 async function _itemAdd(root: string, target: { task: string } | { inbox: true }, it: ItemInput, nowDate: string): Promise<void> {
@@ -370,10 +330,9 @@ async function _itemSetPlan(root: string, key: string, id: string, planPath: str
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-// Note and the block title were the last two item fields without a setter, so correcting either
-// meant expunge + re-add — which silently reset every field the caller did not retype. Both write
-// through writeBlocks, so serializeBlocks refuses anything that cannot round-trip (newline,
-// U+2028/9) before a byte lands; no separate character rule is re-derived here.
+// The note and title setters write through writeBlocks, so serializeBlocks refuses anything that
+// cannot round-trip (newline, U+2028/9) before a byte lands; no separate character rule is
+// re-derived here.
 async function _itemSetNote(root: string, key: string, id: string, note: string): Promise<void> {
   await assertActiveTask(root, key);
   const f = await loadBlocks(taskFile(root, key, "backlog.md"));
@@ -445,58 +404,25 @@ async function _itemSetDeps(root: string, key: string, id: string, deps: string[
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-// Owner attribution (collab only). owner === "-" unassigns (drops Owner + OwnerNote).
-// expectedOwner provides a compare-and-set path for GUI release/handoff; force remains CLI-only.
-async function _itemSetOwner(root: string, key: string, id: string, owner: string, opts: { note?: string; force?: boolean; expectedOwner?: string }): Promise<void> {
-  await assertCollab(root, key);
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  const it = findItem(f.blocks, id);
-  if (!it) throw new OpError(`item '${id}' not in ${key} backlog`);
-  const cur = (getField(it, "Owner") ?? "").trim();
-  if (opts.expectedOwner !== undefined && cur !== opts.expectedOwner.trim()) {
-    throw new OpError(`owner changed for '${id}': expected '${opts.expectedOwner.trim() || "(unassigned)"}', current '${cur || "(unassigned)"}'`);
-  }
-  if (owner === "-") { // unassign — drop attribution fields
-    it.fields = it.fields.filter(([k]) => k.toLowerCase() !== "owner" && k.toLowerCase() !== "ownernote");
-    await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-    return;
-  }
-  const next = owner.trim();
-  if (!next) throw new OpError("owner must be non-empty (or '-' to unassign)");
-  if (cur && cur !== next && !opts.force && opts.expectedOwner === undefined) throw new OpError(`item '${id}' already owned by '${cur}'; pass --force to reassign`);
-  setField(it, "Owner", next);
-  if (opts.note !== undefined) setField(it, "OwnerNote", opts.note);
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-}
-
-async function _itemSetStatus(root: string, key: string, id: string, status: string): Promise<void> {
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  const it = findItem(f.blocks, id);
-  if (!it) throw new OpError(`item '${id}' not in ${key} backlog`);
-  setField(it, "Status", status);
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-}
-
-async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string; plan?: string; closedBy?: string; planlessOnly?: boolean }): Promise<void> {
+async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string }): Promise<void> {
   if (o.status !== "done" && o.status !== "dropped") throw new OpError(`close status must be 'done' or 'dropped' (got '${o.status}')`);
-  if (o.status === "dropped" && !o.reason) throw new OpError("drop requires a Reason");
   const bl = await loadBlocks(taskFile(root, key, "backlog.md"));
   const idx = bl.blocks.findIndex((b) => b.id === id);
   if (idx < 0) throw new OpError(`item '${id}' not in ${key} backlog`);
   const it = bl.blocks[idx];
-  const plan = o.plan ?? getField(it, "Plan") ?? "-";
-  if (o.status === "done" && (plan === "-" || !plan)) throw new OpError(`planless item '${id}' cannot be done`);
-  // Closing only the item would leave its plan draft/active with no open item behind it.
-  if (o.planlessOnly && plan && plan !== "-") throw new OpError(`item '${id}' carries plan ${plan}; drop it with 'complete --status dropped' so the plan closes too`);
+  const plan = getField(it, "Plan") ?? "-";
+  // Closing only the item would leave its plan draft or active with no open item behind it.
+  if (plan && plan !== "-") throw new OpError(`item '${id}' has the plan ${plan}; close both with 'complete ${key} ${id} --plan ${plan} --status ${o.status}'`);
+  // Without a plan the reason is the only record of what was done or why it stopped.
+  if (!o.reason?.trim()) throw new OpError(`closing '${id}' as ${o.status} needs --reason "<${o.status === "done" ? "what was done" : "why it stopped"}>"`);
   bl.blocks.splice(idx, 1);
   const cl = await loadBlocks(taskFile(root, key, "closed.md"));
   const cb: Block = { id, title: it.title, fields: [] };
   setField(cb, "Status", o.status);
-  setField(cb, "Plan", plan);
-  if (o.reason) setField(cb, "Reason", o.reason);
+  setField(cb, "Plan", "-");
+  setField(cb, "Reason", o.reason);
   setField(cb, "Closed", o.closedDate);
   setField(cb, "ClosedSource", "op");
-  if (o.closedBy) setField(cb, "ClosedBy", o.closedBy); // collab attribution (CLI passes only on collab tasks)
   cl.blocks.unshift(cb); // newest first
   // Both documents render and check before either is written: a rejection here must not
   // leave the item removed from the backlog and absent from closed (D7).
@@ -506,12 +432,6 @@ async function _itemClose(root: string, key: string, id: string, o: { status: "d
   ]);
 }
 
-async function _harvestApply(root: string, key: string, deferred: Deferred[], nowDate: string): Promise<void> {
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  for (const d of deferred) f.blocks.push(backlogBlock({ ...d }, "open"));
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title || `${key} — Backlog`, f.blocks);
-  await reopenIfDone(root, key, nowDate);
-}
 // Erase a write that should never have existed. Unlike close/drop this leaves NO tombstone and
 // releases the id, because the item never happened — a tombstone would record a typo as project
 // history and burn a real id forever. Not a lifecycle transition; see SKILL.md.
@@ -539,7 +459,7 @@ async function _itemExpunge(root: string, key: string, id: string, force: boolea
   // (a) the item must exist
   if (!hit) throw new OpError(`item '${id}' not found in ${key}`);
 
-  // (b) a plan that still exists means real work — close/complete is the verb for that.
+  // (b) a plan that still exists means real work — complete is the verb for that.
   // The recorded path alone is not enough: archivePlans renames the plan into plans/archive/
   // BEFORE rewriting this pointer (archive.ts), so a crash in that window leaves a completed
   // item pointing at a path that no longer exists. Test the archive basename too, exactly as
@@ -547,8 +467,8 @@ async function _itemExpunge(root: string, key: string, id: string, force: boolea
   const plan = getField(hit.block, "Plan");
   if (!force && plan && plan !== "-") {
     const archived = pathJoin(root, ".agents", "plans", "archive", pathBasename(plan));
-    if (await exists(pathJoin(root, plan))) throw new OpError(`'${id}' links live plan '${plan}' — expunge erases history; use close/complete (or --force)`);
-    if (await exists(archived)) throw new OpError(`'${id}' links plan '${plan}', archived at '.agents/plans/archive/${pathBasename(plan)}' with a stale pointer — recover it (run archive) before expunging (or --force)`);
+    if (await exists(pathJoin(root, plan))) throw new OpError(`'${id}' links live plan '${plan}' — expunge erases history; use complete (or --force)`);
+    if (await exists(archived)) throw new OpError(`'${id}' links plan '${plan}', archived at '.agents/plans/archive/${pathBasename(plan)}' with a stale pointer — recover it (run 'pm archive-plans') before expunging (or --force)`);
   }
 
   // (c) never strand a DependsOn edge (C14). --force does not relax this: the damage would
@@ -569,7 +489,7 @@ async function _harvestPreflight(root: string, deferred: Deferred[]): Promise<vo
   for (const d of deferred) {
     assertItemId(d.id, "deferred id");
     if (reserved.has(d.id) || seen.has(d.id)) throw new OpError(`deferred id '${d.id}' collides — aborting whole harvest`);
-    if (d.order !== undefined) assertOrder(d.order); // raw Order validated before any write (backlogBlock throw in _harvestApply would be a partial write)
+    if (d.order !== undefined) assertOrder(d.order); // before any write: backlogBlock would throw halfway through
     seen.add(d.id);
   }
 }
@@ -591,20 +511,9 @@ async function _triage(root: string, id: string, toKey: string): Promise<void> {
   await reopenIfDone(root, toKey, today());
 }
 
-async function _setPlanStatus(root: string, planRel: string, status: string): Promise<void> {
-  const s = await readStamped(pathJoin(root, planRel));
-  if (!s) throw new OpError(`plan not found: ${planRel}`);
-  // Surgically replace ONLY the `status:` line inside the frontmatter block; preserve the rest
-  // verbatim. A parse→serialize round-trip would drop multi-line list values (e.g. design's
-  // `files_affected:` list), since the frontmatter parser handles only `key: value` scalars.
-  const fm = s.content.match(/^(---\n)([\s\S]*?\n)(---\n?)/);
-  if (!fm) throw new OpError(`plan ${planRel} has no frontmatter`);
-  const block = /^status:.*$/m.test(fm[2])
-    ? fm[2].replace(/^status:.*$/m, `status: ${status}`)
-    : `status: ${status}\n${fm[2]}`;
-  await writeCAS(pathJoin(root, planRel), fm[1] + block + fm[3] + s.content.slice(fm[0].length), null);
-}
-
+// Replace only the `status:` line inside the frontmatter block and keep the rest verbatim: a
+// parse→serialize round-trip would drop multi-line values such as design's `files_affected:`
+// list, since the frontmatter parser handles only `key: value` scalars.
 function planContentWithStatus(content: string, status: string): string {
   const fm = content.match(/^(---\n)([\s\S]*?\n)(---\n?)/);
   if (!fm) throw new OpError("plan has no frontmatter");
@@ -646,7 +555,7 @@ async function _setStandalonePlanStatus(
   const stamped = await readStamped(path);
   if (!stamped) throw new OpError(`plan not found: ${planRel}`);
   const fm = parseFrontmatter(stamped.content).fields;
-  if ((getFmField(fm, "pm_loop") ?? "false") !== "false") throw new OpError(`plan ${planRel} is not standalone`);
+  if (inPmLoop(fm)) throw new OpError(`plan ${planRel} is not standalone: it has no 'pm_loop: false', so approve or complete its backlog item`);
   await runTransaction(root, `standalone-${status}`, [
     await makeTarget(root, path, regularDescriptor(planContentWithStatus(stamped.content, status))),
     ...pointerTargets,
@@ -654,7 +563,7 @@ async function _setStandalonePlanStatus(
 }
 
 // ── public ops (each takes the lock; composites reuse one lock) ──
-type LockOpts = { nowMs?: number; staleMs?: number; retries?: number; retryMs?: number; transaction?: TransactionOptions };
+type LockOpts = { retries?: number; retryMs?: number; transaction?: TransactionOptions };
 
 export const selectPlan = (root: string, planPath: string, o: LockOpts = {}) => {
   const main = mainCheckout(root);
@@ -701,22 +610,8 @@ export const selectPlan = (root: string, planPath: string, o: LockOpts = {}) => 
   }, o);
 };
 
-export const taskCreate = (root: string, key: string, title: string, o: { nowDate?: string; mode?: string } & LockOpts = {}) =>
-  withLock(root, "taskCreate", () => _taskCreate(root, key, title, o.nowDate ?? today(), o.mode ?? "solo"), o);
-
-export const taskSetMode = (root: string, key: string, mode: string, actor: string, o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "taskSetMode", () => _taskSetMode(root, key, mode, actor, o.nowDate ?? today()), o);
-
-// collaborators roster (task.md `collaborators:`), a normalized comma list. Empty csv clears it.
-async function _taskSetCollaborators(root: string, key: string, csv: string, nowDate: string): Promise<void> {
-  const meta = await loadTaskMeta(root, key);
-  if (!meta) throw new OpError(`task '${key}' does not exist`);
-  if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
-  setFm(meta.fields, "collaborators", csv.split(",").map((s) => s.trim()).filter(Boolean).join(", "));
-  await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-}
-export const taskSetCollaborators = (root: string, key: string, csv: string, o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "taskSetCollaborators", () => _taskSetCollaborators(root, key, csv, o.nowDate ?? today()), o);
+export const taskCreate = (root: string, key: string, title: string, o: { nowDate?: string } & LockOpts = {}) =>
+  withLock(root, "taskCreate", () => _taskCreate(root, key, title, o.nowDate ?? today()), o);
 
 export const taskDone = (root: string, key: string, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "taskDone", async () => {
@@ -749,16 +644,13 @@ export const taskRestore = (root: string, key: string, o: { nowDate?: string } &
 export const itemAdd = (root: string, target: { task: string } | { inbox: true }, it: ItemInput, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "itemAdd", () => _itemAdd(root, target, it, o.nowDate ?? today()), o);
 
-export const itemSetOwner = (root: string, key: string, id: string, owner: string, o: { note?: string; force?: boolean; expectedOwner?: string } & LockOpts = {}) =>
-  withLock(root, "itemSetOwner", () => _itemSetOwner(root, key, id, owner, { note: o.note, force: o.force, expectedOwner: o.expectedOwner }), o);
-
 export const itemApprove = (root: string, key: string, id: string, o: LockOpts = {}) =>
   withLock(root, "itemApprove", () => _approvePlanAndItem(root, key, id, o.transaction), o);
 
 export const itemSetPlan = (root: string, key: string, id: string, planPath: string, o: LockOpts = {}) =>
   withLock(root, "itemSetPlan", () => _itemSetPlan(root, key, id, planPath), o);
 
-// The last two item fields to get setters. '-' clears either; see the ops above for why.
+// '-' clears either.
 export const itemSetNote = (root: string, key: string, id: string, note: string, o: LockOpts = {}) =>
   withLock(root, "itemSetNote", () => _itemSetNote(root, key, id, note), o);
 export const itemSetTitle = (root: string, key: string, id: string, title: string, o: LockOpts = {}) =>
@@ -772,18 +664,15 @@ export const itemSetOrder = (root: string, key: string, id: string, order: strin
 export const itemSetDeps = (root: string, key: string, id: string, deps: string[], o: LockOpts = {}) =>
   withLock(root, "itemSetDeps", () => _itemSetDeps(root, key, id, deps), o);
 
-export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string; plan?: string; closedBy?: string } & LockOpts) =>
-  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today(), plan: opt.plan, closedBy: opt.closedBy }), opt);
+export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string } & LockOpts) =>
+  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today() }), opt);
 
 // Escape hatch, NOT a lifecycle verb: erases the block and frees the id (D1). `force` relaxes
 // only the plan guard; the existence and DependsOn guards always apply (D2).
 export const itemExpunge = (root: string, key: string, id: string, o: { force?: boolean } & LockOpts = {}) =>
   withLock(root, "itemExpunge", () => _itemExpunge(root, key, id, o.force === true), o);
-export const dropItem = (root: string, key: string, id: string, opt: { reason: string; closedBy?: string; planlessOnly?: boolean } & LockOpts) =>
-  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today(), closedBy: opt.closedBy, planlessOnly: opt.planlessOnly }), opt);
-
-export const harvest = (root: string, key: string, deferred: Deferred[], o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "harvest", async () => { await _harvestPreflight(root, deferred); await _harvestApply(root, key, deferred, o.nowDate ?? today()); }, o);
+export const dropItem = (root: string, key: string, id: string, opt: { reason: string } & LockOpts) =>
+  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today() }), opt);
 
 export const triage = (root: string, id: string, toKey: string, o: LockOpts = {}) =>
   withLock(root, "triage", () => _triage(root, id, toKey), o);
@@ -793,17 +682,29 @@ export const reservedIds = (root: string, o: LockOpts = {}) => {
   return withLock(canonicalRoot, "reservedIds", () => reservedIdsImpl(canonicalRoot), o);
 };
 
+// The step grammar is also read by claude/mods/pm-band/hooks/plan.ts (stepsOf), which draws the
+// steps above the prompt. Change the two together.
+const STEP = /^- \[[ x]\] (\d+)\./gm;
+
+// plan-step finds a step by its number, so one without a number could never be checked off.
+function assertNumberedSteps(plan: string): void {
+  const bad = section(plan, "Implementation Steps").split("\n")
+    .filter((line) => /^\s*[-*+] \[[ xX]\]/.test(line) && line.search(STEP) < 0);
+  if (bad.length) throw new OpError(`every implementation step must read '- [ ] N. <step>', or plan-step cannot find it; fix the plan and stage it again: ${JSON.stringify(bad[0].trim())}${bad.length > 1 ? ` and ${bad.length - 1} more` : ""}`);
+}
+
 async function reconcileMappedPlanOwner(root: string, id: string, planPath: string, key?: string): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
   const canonical = await readStamped(pathJoin(root, planPath));
-  if (!canonical) throw new OpError(`plan not found: ${planPath}`);
-  const fields = parseFrontmatter(canonical.content).fields;
+  const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
   const worktree = getFmField(fields, "worktree");
   const branch = getFmField(fields, "branch");
-  if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft" || !worktree || !branch) {
+  if (!worktree || !branch) {
+    throw new OpError(`no reservation for '${id}', and ${planPath} is not a saved plan with a worktree; run 'pm worktree ensure' and 'worktree.mjs stage-plan' first`);
+  }
+  if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft") {
     throw new OpError(`canonical mapped owner is not a retryable draft: ${planPath}`);
   }
-  const pmLoop = (getFmField(fields, "pm_loop") ?? "true").toLowerCase() !== "false";
-  if (!!key !== pmLoop) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
+  if (!!key !== inPmLoop(fields)) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
   if (key) {
     const backlogPath = taskFile(root, key, "backlog.md");
     const backlog = await loadBlocks(backlogPath);
@@ -833,10 +734,9 @@ async function _createPlanAndBacklogItem(
   key: string,
   it: ItemInput,
   planPath: string,
-  nowDate: string,
-  reservationPaths?: { json: string; stage: string },
+  reservationPaths: { json: string; stage: string },
   transaction: TransactionOptions = {},
-): Promise<{ outcome: "persisted_selected" | "persisted_parked" | "persisted_legacy" }> {
+): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
     await assertActiveTask(root, key);
     const backlogPath = taskFile(root, key, "backlog.md");
     const backlog = await loadBlocks(backlogPath);
@@ -847,11 +747,8 @@ async function _createPlanAndBacklogItem(
       const existingPlan = getField(existing, "Plan");
       const existingStatus = getField(existing, "Status");
       const exactRetry = existingPlan === planPath && existingStatus === "draft";
-      linkExisting = !!reservationPaths && existingPlan === "-" && existingStatus === "open";
+      linkExisting = existingPlan === "-" && existingStatus === "open";
       if (!exactRetry && !linkExisting) {
-        if (!reservationPaths && existingPlan === "-" && existingStatus === "open") {
-          throw new OpError(`existing item '${it.id}' requires reservation-backed persist`);
-        }
         if (existingPlan !== planPath) throw new OpError(`id '${it.id}' already used by another plan`);
         throw new OpError(`existing item '${it.id}' is not a retryable draft (status: ${existingStatus ?? "missing"})`);
       }
@@ -862,28 +759,27 @@ async function _createPlanAndBacklogItem(
     }
 
     const targets: TransactionTarget[] = [];
-    let reservation: any = null;
-    let preflightTargetCurrent = "";
-    if (reservationPaths) {
-      const reservationStamped = await readStamped(reservationPaths.json);
-      const stageStamped = await readStamped(reservationPaths.stage);
-      if (!reservationStamped) throw new OpError(`reservation '${it.id}' is missing its JSON`);
-      reservation = JSON.parse(reservationStamped.content);
-      const canonical = await readStamped(pathJoin(root, planPath));
-      const ownerContent = stageStamped?.content ?? canonical?.content;
-      if (!ownerContent) throw new OpError(`reservation '${it.id}' has neither a staged nor canonical plan`);
-      const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
-      if (reservation.id !== it.id || reservation.stage_sha256 !== ownerHash) throw new OpError(`reservation '${it.id}' owner hash mismatch`);
-      const stagedFm = parseFrontmatter(ownerContent).fields;
-      for (const [field, expected] of [["id", it.id], ["status", "draft"], ["branch", reservation.branch], ["worktree", reservation.worktree], ["base_commit", reservation.base_commit]] as [string, string][]) {
-        if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
-      }
-      if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
-      if (!canonical) targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
-      const targetRoot = pathJoin(root, reservation.worktree);
-      preflightTargetCurrent = await readState(targetRoot, "current.txt");
-      if (preflightTargetCurrent && preflightTargetCurrent !== planPath) throw new OpError(`target current conflict: ${preflightTargetCurrent}`);
-    } else if (!(await exists(pathJoin(root, planPath)))) throw new OpError(`plan not found: ${planPath}`);
+    const reservationStamped = await readStamped(reservationPaths.json);
+    const stageStamped = await readStamped(reservationPaths.stage);
+    if (!reservationStamped) throw new OpError(`reservation '${it.id}' is missing its JSON`);
+    const reservation = JSON.parse(reservationStamped.content);
+    const canonical = await readStamped(pathJoin(root, planPath));
+    const ownerContent = stageStamped?.content ?? canonical?.content;
+    if (!ownerContent) throw new OpError(`reservation '${it.id}' has neither a staged nor canonical plan`);
+    const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
+    if (reservation.id !== it.id || reservation.stage_sha256 !== ownerHash) throw new OpError(`reservation '${it.id}' owner hash mismatch`);
+    const stagedFm = parseFrontmatter(ownerContent).fields;
+    for (const [field, expected] of [["id", it.id], ["status", "draft"], ["branch", reservation.branch], ["worktree", reservation.worktree], ["base_commit", reservation.base_commit]] as [string, string][]) {
+      if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
+    }
+    if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
+    if (!canonical) {
+      assertNumberedSteps(ownerContent);
+      targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
+    }
+    const targetRoot = pathJoin(root, reservation.worktree);
+    const targetObserved = await readState(targetRoot, "current.txt");
+    if (targetObserved && targetObserved !== planPath) throw new OpError(`target current conflict: ${targetObserved}`);
 
     if (!existing) {
       backlog.blocks.push(backlogBlock({ ...it, plan: planPath }, "draft"));
@@ -893,44 +789,27 @@ async function _createPlanAndBacklogItem(
       setField(existing, "Status", "draft");
       targets.push(await makeTarget(root, backlogPath, regularDescriptor(serializeBlocks(backlog.title || `${key} — Backlog`, backlog.blocks))));
     }
+    const reopened = await reopenedTaskMeta(root, key, today());
+    if (reopened !== null) targets.push(await makeTarget(root, taskFile(root, key, "task.md"), regularDescriptor(reopened)));
     if (targets.length) await runTransaction(root, "persist-plan", targets, transaction);
 
-    if (reservation) {
-      const targetRoot = pathJoin(root, reservation.worktree);
-      const targetSeed = await writeCurrentCAS(targetRoot, preflightTargetCurrent, planPath);
-      if (!targetSeed.updated && targetSeed.current !== planPath) throw new OpError(`target pointer reconciliation failed: ${targetSeed.current}`);
-      const mainResult = await writeCurrentCAS(root, reservation.expected_main_current ?? "", planPath);
-      const outcome = mainResult.updated || mainResult.current === planPath ? "persisted_selected" : "persisted_parked";
-      await unlink(reservationPaths!.stage).catch(() => {});
-      await unlink(reservationPaths!.json).catch(() => {});
-      return { outcome };
-    }
-    const observed = await readState(root, "current.txt");
-    const mainResult = await writeCurrentCAS(root, observed, planPath);
-    return { outcome: mainResult.updated || mainResult.current === planPath ? "persisted_legacy" : "persisted_parked" };
+    const targetSeed = await writeCurrentCAS(targetRoot, targetObserved, planPath);
+    if (!targetSeed.updated && targetSeed.current !== planPath) throw new OpError(`target pointer reconciliation failed: ${targetSeed.current}`);
+    const mainResult = await writeCurrentCAS(root, reservation.expected_main_current ?? "", planPath);
+    const outcome = mainResult.updated || mainResult.current === planPath ? "persisted_selected" : "persisted_parked";
+    await unlink(reservationPaths.stage).catch(() => {});
+    await unlink(reservationPaths.json).catch(() => {});
+    return { outcome };
 }
 
-export const createPlanAndBacklogItem = async (root: string, key: string, it: ItemInput, planPath: string, o: { nowDate?: string } & LockOpts = {}) => {
-  let reservation: any = null;
-  let canonicalRoot = root;
-  try {
-    canonicalRoot = mainCheckout(root);
-    reservation = await readReservation(canonicalRoot, it.id);
-  } catch {
-    reservation = null;
+export const createPlanAndBacklogItem = async (root: string, key: string, it: ItemInput, planPath: string, o: LockOpts = {}) => {
+  const main = mainCheckout(root);
+  // A successful persist removes its reservation, so a retry has only the saved plan to go by.
+  if (!(await readReservation(main, it.id))) {
+    return withLock(main, "createPlanAndBacklogItem", () => reconcileMappedPlanOwner(main, it.id, planPath, key), o);
   }
-  if (!reservation) {
-    return withLock(canonicalRoot, "createPlanAndBacklogItem", async () => {
-      const canonical = await readStamped(pathJoin(canonicalRoot, planPath));
-      const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
-      if (canonical && getFmField(fields, "worktree") && getFmField(fields, "branch")) {
-        return reconcileMappedPlanOwner(canonicalRoot, it.id, planPath, key);
-      }
-      return _createPlanAndBacklogItem(canonicalRoot, key, it, planPath, o.nowDate ?? today(), undefined, o.transaction);
-    }, o);
-  }
-  return withReservationLock(canonicalRoot, it.id, ({ json, stage }: { json: string; stage: string }) =>
-    withLock(canonicalRoot, "createPlanAndBacklogItem", () => _createPlanAndBacklogItem(canonicalRoot, key, it, planPath, o.nowDate ?? today(), { json, stage }, o.transaction), o));
+  return withReservationLock(main, it.id, ({ json, stage }: { json: string; stage: string }) =>
+    withLock(main, "createPlanAndBacklogItem", () => _createPlanAndBacklogItem(main, key, it, planPath, { json, stage }, o.transaction), o));
 };
 
 export const createStandalonePlan = async (root: string, id: string, planPath: string, o: LockOpts = {}) => {
@@ -948,10 +827,11 @@ export const createStandalonePlan = async (root: string, id: string, planPath: s
       if (!ownerContent) throw new OpError(`reservation '${id}' has neither a staged nor canonical plan`);
       const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
       const fm = parseFrontmatter(ownerContent).fields;
-      if (data.stage_sha256 !== ownerHash || getFmField(fm, "id") !== id || getFmField(fm, "pm_loop") !== "false") {
+      if (data.stage_sha256 !== ownerHash || getFmField(fm, "id") !== id || inPmLoop(fm)) {
         throw new OpError(`standalone plan owner does not match reservation '${id}'`);
       }
       if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
+      if (!canonical) assertNumberedSteps(ownerContent);
       const targetRoot = pathJoin(main, data.worktree);
       const targetObserved = await readState(targetRoot, "current.txt");
       if (targetObserved && targetObserved !== planPath) throw new OpError(`target current conflict: ${targetObserved}`);
@@ -975,14 +855,14 @@ export const completePlanFromRetro = (
   root: string,
   key: string,
   id: string,
-  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string; nowDate?: string; closedBy?: string } & LockOpts,
+  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string } & LockOpts,
 ) => {
   const canonicalRoot = canonicalOperationRoot(root);
   return withLock(canonicalRoot, "completePlanFromRetro", async () => {
   const deferred = opt.deferred ?? [];
   // preconditions — EVERY check BEFORE any write, so the transaction is all-or-nothing.
-  if (opt.terminalStatus !== "done" && opt.terminalStatus !== "dropped") throw new OpError(`complete status must be 'done' or 'dropped' (got '${opt.terminalStatus}')`); // before _setPlanStatus, else the plan goes terminal then _itemClose throws (partial write)
-  if (opt.terminalStatus === "dropped" && !opt.reason) throw new OpError("drop requires a Reason"); // same: before any write
+  if (opt.terminalStatus !== "done" && opt.terminalStatus !== "dropped") throw new OpError(`complete status must be 'done' or 'dropped' (got '${opt.terminalStatus}')`);
+  if (opt.terminalStatus === "dropped" && !opt.reason) throw new OpError("drop requires a Reason");
   await _harvestPreflight(canonicalRoot, deferred);
   const item = findItem((await loadBlocks(taskFile(canonicalRoot, key, "backlog.md"))).blocks, id);
   if (!item) throw new OpError(`item '${id}' not in ${key} backlog`);
@@ -1006,7 +886,6 @@ export const completePlanFromRetro = (
   if (opt.reason) setField(closedBlock, "Reason", opt.reason);
   setField(closedBlock, "Closed", opt.closedDate ?? today());
   setField(closedBlock, "ClosedSource", "op");
-  if (opt.closedBy) setField(closedBlock, "ClosedBy", opt.closedBy);
   closed.blocks.unshift(closedBlock);
   const checkouts = completionCheckouts(canonicalRoot);
   await withCurrentLocks(checkouts, async () => {
@@ -1053,7 +932,7 @@ export const reclassifyClosedPlan = (
   if (!planStamped) throw new OpError(`plan not found: ${opt.planPath}`);
   const planFields = parseFrontmatter(planStamped.content).fields;
   if (getFmField(planFields, "id") !== id) throw new OpError(`plan id does not match closed item '${id}'`);
-  if (getFmField(planFields, "pm_loop") !== "true") throw new OpError(`plan ${opt.planPath} must declare pm_loop: true`);
+  if (!inPmLoop(planFields)) throw new OpError(`plan ${opt.planPath} is standalone (pm_loop: false)`);
 
   const planFrom = getFmField(planFields, "status") ?? "";
   const itemFrom = getField(item, "Status") ?? "";
@@ -1092,8 +971,6 @@ export const standaloneComplete = (root: string, planPath: string, status: "done
   }, o);
 };
 
-// The step grammar `- [ ] N.` is also read by claude/mods/pm-band/hooks/plan.ts (stepsOf),
-// which draws the steps above the prompt. Change the two together.
 export const planStep = (root: string, planPath: string, step: number, checked: boolean, o: LockOpts = {}) =>
   withLock(root, "planStep", async () => {
     if (!Number.isInteger(step) || step < 1) throw new OpError("plan step must be a positive integer");
@@ -1102,7 +979,7 @@ export const planStep = (root: string, planPath: string, step: number, checked: 
     if (!stamped) throw new OpError(`plan not found: ${planPath}`);
     let seen = 0;
     let found = false;
-    const next = stamped.content.replace(/^- \[[ x]\] (\d+)\./gm, (line, number) => {
+    const next = stamped.content.replace(STEP, (line, number) => {
       seen++;
       if (Number(number) !== step) return line;
       found = true;
@@ -1114,37 +991,8 @@ export const planStep = (root: string, planPath: string, step: number, checked: 
     ]);
   }, o);
 
-// pm-context link write: upsert a single link by label (lock-held).
-// Block shape mirrors migrate's linkBlock: id = label, no inline title, URL + Triggers + Summary.
-async function _addTaskLink(root: string, key: string, l: LinkInput): Promise<void> {
-  const label = l.label.trim();
-  if (!label || /[*\n\r]/.test(label)) throw new OpError("link label must be non-empty and free of '*' or newlines (it becomes the block id)");
-  if (!/^https?:\/\//.test(l.url)) throw new OpError(`link URL must be http(s): '${l.url}'`);
-  await assertActiveTask(root, key); // task must exist (refuses bare links.md / archived task)
-  const f = await loadBlocks(taskFile(root, key, "links.md"));
-  let b = f.blocks.find((x) => x.id.toLowerCase() === label.toLowerCase()); // labels are case-insensitive unique (upsert)
-  const dupUrl = f.blocks.find((x) => x !== b && (getField(x, "URL") ?? "").toLowerCase() === l.url.toLowerCase());
-  if (dupUrl) throw new OpError(`URL already linked under '${dupUrl.id}' (URL must be unique per task)`);
-  if (!b) { b = { id: label, title: "", fields: [] }; f.blocks.push(b); }
-  setField(b, "URL", l.url);
-  setField(b, "Triggers", l.triggers ?? "");
-  setField(b, "Summary", l.summary ?? "");
-  if (l.by) setField(b, "By", l.by); // collab publisher (CLI stamps only on collab tasks)
-  await writeBlocks(taskFile(root, key, "links.md"), f.title || `${key} — Links`, f.blocks);
-}
-
-// pm-context link removal: drop every link whose label or URL contains `match` (lock-held).
-async function _removeTaskLink(root: string, key: string, match: string): Promise<void> {
-  await assertActiveTask(root, key);
-  const f = await loadBlocks(taskFile(root, key, "links.md"));
-  const m = match.toLowerCase();
-  const kept = f.blocks.filter((b) => !(b.id.toLowerCase().includes(m) || (getField(b, "URL") ?? "").toLowerCase().includes(m)));
-  if (kept.length === f.blocks.length) throw new OpError(`no link matching '${match}' in ${key}`);
-  await writeBlocks(taskFile(root, key, "links.md"), f.title || `${key} — Links`, kept);
-}
-
 // retro memory write: upsert a single durable-decision note by title (lock-held).
-// Block shape mirrors migrate's memBlock: id = title, no inline title, Note + Date.
+// Block shape: id = title, no inline title, Note + Date.
 async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate: string): Promise<void> {
   const title = m.title.trim();
   if (!title || /[*\n\r]/.test(title)) throw new OpError("memory note title must be non-empty and free of '*' or newlines (it becomes the block id)");
@@ -1154,20 +1002,9 @@ async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate
   if (!b) { b = { id: title, title: "", fields: [] }; f.blocks.push(b); }
   setField(b, "Note", m.note ?? "");
   setField(b, "Date", m.date ?? nowDate);
-  if (m.by) setField(b, "By", m.by); // collab publisher (CLI stamps only on collab tasks)
   await writeBlocks(taskFile(root, key, "memory.md"), f.title || `${key} — Memory`, f.blocks);
 }
 
-// GUI write ops (links/memory full-state write through the same lock).
-export const updateTaskLinks = (root: string, key: string, links: Block[], o: LockOpts = {}) =>
-  withLock(root, "updateTaskLinks", () => writeBlocks(taskFile(root, key, "links.md"), `${key} — Links`, links), o);
-// pm-context's single-link writers (the CLI `links <KEY> add|remove` surface).
-export const addTaskLink = (root: string, key: string, l: LinkInput, o: LockOpts = {}) =>
-  withLock(root, "addTaskLink", () => _addTaskLink(root, key, l), o);
-export const removeTaskLink = (root: string, key: string, match: string, o: LockOpts = {}) =>
-  withLock(root, "removeTaskLink", () => _removeTaskLink(root, key, match), o);
-export const updateTaskMemory = (root: string, key: string, memory: Block[], o: LockOpts = {}) =>
-  withLock(root, "updateTaskMemory", () => writeBlocks(taskFile(root, key, "memory.md"), `${key} — Memory`, memory), o);
 // retro's single-note memory writer (the CLI `memory <KEY> add` surface).
 export const addTaskMemory = (root: string, key: string, m: MemoryInput, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "addTaskMemory", () => _addTaskMemory(root, key, m, o.nowDate ?? today()), o);

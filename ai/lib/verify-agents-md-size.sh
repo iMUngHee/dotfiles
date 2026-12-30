@@ -1,6 +1,6 @@
 #!/bin/bash
-# Verify ~/.codex/AGENTS.md size against the cap declared in
-# codex/config.toml.template's project_doc_max_bytes.
+# ai/scripts/bootstrap.sh applies a repository budget to global instructions.
+# Share the number with project_doc_max_bytes, which limits project instructions.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,7 @@ CAP=${CAP:-32768}
 SIZE=$(wc -c < "$TARGET" | tr -d ' ')
 
 if [ "$SIZE" -gt "$CAP" ]; then
-    echo "FAIL: ~/.codex/AGENTS.md is $SIZE B (cap $CAP B). Codex will head-truncate the tail."
+    echo "FAIL: ~/.codex/AGENTS.md is $SIZE B (repository budget $CAP B)."
     exit 1
 fi
 

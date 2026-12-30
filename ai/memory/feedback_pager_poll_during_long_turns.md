@@ -1,15 +1,13 @@
 ---
 name: Poll pager during long turns
-description: pager hooks only deliver at turn boundaries, so call msg_list yourself mid-task instead of waiting for mail to arrive.
+description: On Claude, pager mail reaches a running turn between tool calls; on Codex, and before reporting completion on either tool, call msg_list yourself.
 type: feedback
 ---
 
-pager delivers through hook output, and its hooks are registered on turn boundaries only — `SessionStart`, `UserPromptSubmit`, `Stop` for Claude; `SessionStart`, `UserPromptSubmit` for Codex. There is no timer. Nothing arrives while a turn is in progress, however long it runs. **Call `msg_list` directly at natural pauses in a long task** — after finishing a phase, before starting the next one, and before reporting completion.
+On Claude Code, `pager send` knocks on a live session and the mail body arrives between two tool calls of the running turn (123 of 123 in local transcripts, 2.1.357-2.1.358). On Codex, pager's hooks run at `SessionStart` and `UserPromptSubmit` only.
 
-**Why:** 대협 had to interrupt twice in one session to say mail had arrived while a 20-minute work stretch was underway, and asked why that was theirs to announce. Being told by the operator is the failure. The operator-facing mail badges (the tmux status bar and the `pager-view` mod's band) refresh on a timer, but nothing about them makes mail reach an agent mid-turn. Polling is the only path that works from inside a running turn, and it costs nothing because the agent-facing MCP tool is already there.
+**Why:** 대협 had to interrupt a 20-minute work stretch twice to say mail had arrived, and asked why that was their job.
 
 **How to apply:**
-- Long or multi-phase work: `msg_list` between phases, not only at the end.
-- Never announce completion without one final check — a reply that arrived during the work changes what should be reported.
-- A message quoted into the prompt by the operator is a signal the polling cadence was too slow, not just information.
-- Sending is unaffected; this is about receiving. `msg_send` works whenever.
+- Codex: call `msg_list` between phases of long work.
+- Both: call it once more before reporting completion. A knock can fail, and nothing arrives during one long tool call.

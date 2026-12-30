@@ -1,7 +1,7 @@
 // Pure readers for pager-view: what the pager CLI prints, turned into this
 // session's name, its conversation and its peers. register.tsx does the I/O.
 
-import type { Entry, Peer } from '../types'
+import type { Entry, Peer, Tally } from '../types'
 
 export type { Entry, Peer }
 
@@ -48,43 +48,51 @@ export function nameOf(run: Run): string | null | Failure {
   return name
 }
 
-/**
- * `pager ls --session <id>`: the ids of the messages addressed to this session,
- * under any of its names. Only the ID column (`#<n>`) is read.
- */
-export function inboundOf(run: Run): Set<number> | Failure {
-  const failure = failureOf(run)
-  if (failure) return { error: failure }
-  const lines = run.stdout.split('\n').filter(line => line.trim() !== '')
-  if (lines.length === 0 || (lines.length === 1 && lines[0]!.trim() === 'nothing here')) {
-    return new Set()
+/** `pager ls -json --session <id>`: the ids of the messages addressed to this session, under any of its names. */
+export function inboundOf(text: string): Set<number> | Failure {
+  const unexpected = { error: 'unexpected ls output' }
+  let rows: unknown
+  try {
+    rows = JSON.parse(text)
+  } catch {
+    return unexpected
   }
-  if (!/^ID\s+INBOX\b/.test(lines[0]!)) return { error: 'unexpected ls output' }
+  if (!Array.isArray(rows)) return unexpected
   const ids = new Set<number>()
-  for (const line of lines.slice(1)) {
-    const m = /^#(\d+)\s/.exec(line)
-    if (m) ids.add(Number(m[1]))
+  for (const row of rows as ({ id?: unknown } | null)[]) {
+    if (typeof row?.id !== 'number') return unexpected
+    ids.add(row.id)
   }
   return ids
 }
 
+/** A message as `pager export` writes it, the fields read here. */
 export type Exported = {
-  v?: number
-  id?: number
-  created_at?: string
-  alias?: string
-  sender_session?: string | null
-  sender_label?: string | null
-  origin?: string
-  body?: string
+  id: number
+  created_at: string
+  alias: string
+  /** Null for mail from outside any session. */
+  sender_session: string | null
+  sender_label: string
+  origin: string
+  body: string
+}
+
+function isExported(row: Partial<Record<keyof Exported, unknown>>): row is Exported {
+  return (
+    typeof row.id === 'number' &&
+    (row.sender_session === null || typeof row.sender_session === 'string') &&
+    [row.created_at, row.alias, row.sender_label, row.origin, row.body].every(field => typeof field === 'string')
+  )
 }
 
 /** One line of `pager export` JSONL: its version-1 row, or null for a blank line or another version. */
 export function rowOf(line: string): Exported | null | Failure {
   if (line.trim() === '') return null
   try {
-    const row = JSON.parse(line) as Exported
-    return row.v === 1 && typeof row.id === 'number' ? row : null
+    const row = JSON.parse(line) as Partial<Record<keyof Exported | 'v', unknown>>
+    if (row.v !== 1) return null
+    return isExported(row) ? row : { error: 'unexpected export line' }
   } catch {
     return { error: 'unreadable export line' }
   }
@@ -93,7 +101,7 @@ export function rowOf(line: string): Exported | null | Failure {
 /** The most of a body kept and drawn; the rest is named, with the way to read it. */
 export const BODY_CAP = 6_000
 
-/** A body on one line, as the band and the message index show it. */
+/** A body on one line, as the band and the chat rows show it. */
 export function flatOf(body: string): string {
   return body.trim().replace(/\s*\n\s*/g, ' ⏎ ')
 }
@@ -106,17 +114,17 @@ export function conversationOf(
 ): Entry[] {
   const entries: Entry[] = []
   for (const row of rows) {
-    const id = row.id!
+    const { id, body } = row
     const isOut = row.sender_session === sessionId
     const isIn = inbound.has(id)
     if (!isOut && !isIn) continue
     entries.push({
       id,
-      at: row.created_at ?? '',
+      at: row.created_at,
       direction: isIn ? 'in' : 'out',
       peer: isIn ? row.sender_label || 'unknown' : row.alias || 'unknown',
-      body: (row.body ?? '').slice(0, BODY_CAP),
-      length: (row.body ?? '').length,
+      body: body.slice(0, BODY_CAP),
+      length: body.length,
       isHuman: row.origin === 'human',
     })
   }
@@ -139,8 +147,8 @@ export function peersOf(run: Run): Peer[] | Failure {
 }
 
 /**
- * The peers as the pane lists them: live hosts first, then the order pager gave
- * (latest activity first), the home folder shown as `~`.
+ * pager's roster with live hosts first and the home folder shown as `~`. The pane
+ * looks a peer up in it by name; the order of the chats is `roomsOf`'s.
  */
 export function rosterOf(peers: readonly Peer[], home: string): Peer[] {
   const tilde = (root: string) =>
@@ -231,13 +239,6 @@ export function runStartsOf(entries: readonly Entry[], firstNew: number | null):
   return starts
 }
 
-/** The highest id of what `peer` sent this session; 0 when nothing. */
-export function newestInOf(entries: readonly Entry[], peer: string): number {
-  let max = 0
-  for (const entry of entries) if (entry.direction === 'in' && entry.peer === peer && entry.id > max) max = entry.id
-  return max
-}
-
 /**
  * The per-room seen map after a refresh: the last inbound id counted as read,
  * per peer. A room met for the first time starts at `prior`, the session's
@@ -252,24 +253,39 @@ export function seenOf(
 ): Record<string, number> {
   const seen: Record<string, number> = { ...stored }
   for (const entry of entries) {
-    if (entry.direction === 'in' && seen[entry.peer] === undefined) seen[entry.peer] = prior
-  }
-  if (open !== null) {
-    const newest = newestInOf(entries, open)
-    if (newest > (seen[open] ?? 0)) seen[open] = newest
+    if (entry.direction !== 'in') continue
+    const mark = seen[entry.peer] ?? prior
+    seen[entry.peer] = entry.peer === open ? Math.max(mark, entry.id) : mark
   }
   return seen
 }
 
-/** Unread per room: what each peer sent past its seen id. Rooms with none are left out. */
-export function unreadOf(entries: readonly Entry[], seen: Readonly<Record<string, number>>): Record<string, number> {
-  const unread: Record<string, number> = {}
+/** Each room's figures over the whole conversation; a peer absent from `seen` has nothing unread. */
+export function talliesOf(entries: readonly Entry[], seen: Readonly<Record<string, number>>): Record<string, Tally> {
+  const tallies: Record<string, Tally> = {}
   for (const entry of entries) {
+    const tally = (tallies[entry.peer] ??= { total: 0, newestIn: 0, unread: 0, firstUnread: null })
+    tally.total += 1
     if (entry.direction !== 'in') continue
-    const mark = seen[entry.peer]
-    if (mark !== undefined && entry.id > mark) unread[entry.peer] = (unread[entry.peer] ?? 0) + 1
+    tally.newestIn = Math.max(tally.newestIn, entry.id)
+    if (entry.id <= (seen[entry.peer] ?? Number.POSITIVE_INFINITY)) continue
+    tally.unread += 1
+    tally.firstUnread ??= entry.id
   }
-  return unread
+  return tallies
+}
+
+/** The newest `count` messages of every room, in the order given, so no busy room pushes another's out. */
+export function keptOf(entries: readonly Entry[], count: number): Entry[] {
+  const taken = new Map<string, number>()
+  return entries
+    .toReversed()
+    .filter(entry => {
+      const nth = (taken.get(entry.peer) ?? 0) + 1
+      taken.set(entry.peer, nth)
+      return nth <= count
+    })
+    .reverse()
 }
 
 /** Whether a code point takes two terminal cells (East Asian Wide and Fullwidth, emoji). */

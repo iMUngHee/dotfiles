@@ -11,10 +11,10 @@ import {
   foldOf,
   inboundOf,
   isMissing,
+  keptOf,
   liveOf,
   nameOf,
   newCountOf,
-  newestInOf,
   newestOf,
   peersOf,
   revealOf,
@@ -23,7 +23,7 @@ import {
   rowOf,
   runStartsOf,
   seenOf,
-  unreadOf,
+  talliesOf,
 } from './pager'
 import type { Entry, Peer } from './pager'
 
@@ -34,13 +34,12 @@ session: sid-a (via flag)
 name:    wogi
 `
 
-// The table `pager ls --session` prints, a long body cut and one wrapped.
-const LS = `ID    INBOX  FROM  STATE      BODY
-#149  wogi   buni  delivered  [buni → wogi] first …
-#152  review buni  delivered  [buni → review] second
-#160  wogi   lopu  waiting    [lopu → wogi] third line
-      continues here
-`
+// What `pager ls -json --session` prints, the fields that matter here.
+const LS = JSON.stringify([
+  { id: 149, alias: 'wogi', sender_label: 'buni', state: 'delivered', body: 'first' },
+  { id: 152, alias: 'review', sender_label: 'buni', state: 'delivered', body: 'second' },
+  { id: 160, alias: 'wogi', sender_label: 'lopu', state: 'waiting', body: '#161 third line\n#162 continues here' },
+])
 
 const row = (over: Record<string, unknown>) => JSON.stringify({ v: 1, origin: 'agent', ...over })
 
@@ -83,18 +82,17 @@ describe('pager', () => {
     expect(nameOf(ok('name:    wogi  claude  live\n'))).toBe('wogi')
   })
 
-  test('inbound ids come from the ls ID column only, across every name', () => {
-    expect([...(inboundOf(ok(LS)) as Set<number>)]).toEqual([149, 152, 160])
-    expect(inboundOf(ok('nothing here\n'))).toEqual(new Set())
-    expect(inboundOf(ok('ID? what\n#1 x'))).toEqual({ error: 'unexpected ls output' })
-    expect(inboundOf({ exitCode: 0, stdout: LS, stderr: '', isStdoutTruncated: true })).toEqual({
-      error: 'output truncated',
-    })
+  test('inbound ids come from the listing, across every name; anything else in its place is an error', () => {
+    expect([...(inboundOf(LS) as Set<number>)]).toEqual([149, 152, 160])
+    expect(inboundOf('[]\n')).toEqual(new Set())
+    for (const text of ['', LS.slice(0, -5), '{"id":1}', '[null]', '[{"id":"1"}]']) {
+      expect(inboundOf(text)).toEqual({ error: 'unexpected ls output' })
+    }
   })
 
   test('the conversation is inbound by id plus what this session sent, oldest first', () => {
     const rows = rowsOf(EXPORT)
-    const inbound = inboundOf(ok(LS)) as Set<number>
+    const inbound = inboundOf(LS) as Set<number>
     const entries = conversationOf(rows, inbound, 'sid-a')
 
     expect(entries.map(e => [e.id, e.direction, e.peer])).toEqual([
@@ -142,6 +140,20 @@ vatu  claude  C:\\Users\\uu\\x           gone  2m ago
   test('a broken export line is an error, not a partial conversation', () => {
     expect(rowOf('{not json')).toEqual({ error: 'unreadable export line' })
     expect(() => rowsOf(`${EXPORT}\n{not json`)).toThrow('unreadable export line')
+  })
+
+  test('a version 1 row with a field of the wrong kind is an error; another version is skipped whatever it holds', () => {
+    const good = { v: 1, id: 1, created_at: '2026-10-07T05:00:00.000Z', alias: 'wogi', sender_session: 'sid-buni', sender_label: 'buni', origin: 'agent', body: 'hi' }
+    expect(rowOf(JSON.stringify(good))).toMatchObject({ id: 1, body: 'hi' })
+    // Mail from outside any session has no sender session.
+    expect(rowOf(JSON.stringify({ ...good, sender_session: null }))).toMatchObject({ id: 1 })
+    for (const field of Object.keys(good).filter(name => name !== 'v')) {
+      expect([field, rowOf(JSON.stringify({ ...good, [field]: { odd: true } }))]).toEqual([field, { error: 'unexpected export line' }])
+      expect([field, rowOf(JSON.stringify({ ...good, [field]: undefined }))]).toEqual([field, { error: 'unexpected export line' }])
+    }
+    expect(rowOf('{"v":1,"id":1,"body":42}')).toEqual({ error: 'unexpected export line' })
+    expect(rowOf('{"v":2,"id":"x","body":42}')).toBe(null)
+    expect(rowOf('  ')).toBe(null)
   })
 
   test('peers read the who table', () => {
@@ -232,15 +244,24 @@ describe('chats', () => {
 
     const first = seenOf({}, entries, 10, null)
     expect(first).toEqual({ buni: 10, lopu: 10 })
-    expect(unreadOf(entries, first)).toEqual({ buni: 1, lopu: 1 })
+    expect(talliesOf(entries, first)).toEqual({
+      buni: { total: 3, newestIn: 12, unread: 1, firstUnread: 12 },
+      lopu: { total: 1, newestIn: 13, unread: 1, firstUnread: 13 },
+    })
 
     const opened = seenOf(first, entries, 13, 'buni')
     expect(opened).toEqual({ buni: 12, lopu: 10 })
-    expect(unreadOf(entries, opened)).toEqual({ lopu: 1 })
-    expect(newestInOf(entries, 'buni')).toBe(12)
-    expect(newestInOf(entries, 'nobody')).toBe(0)
+    expect(talliesOf(entries, opened).buni).toEqual({ total: 3, newestIn: 12, unread: 0, firstUnread: null })
+    // A peer this session only wrote to has nothing unread.
+    expect(talliesOf([entry(14, 'out', 'kiwi')], opened).kiwi).toEqual({ total: 1, newestIn: 0, unread: 0, firstUnread: null })
     // A stored mark is kept, and sent messages never count.
     expect(seenOf({ buni: 12 }, entries, 0, null)).toEqual({ buni: 12, lopu: 0 })
+  })
+
+  test('every room keeps its own newest messages, in the order they came', () => {
+    const entries = [entry(1, 'in', 'lopu'), entry(2, 'in', 'buni'), entry(3, 'out', 'buni'), entry(4, 'in', 'buni')]
+    expect(keptOf(entries, 2).map(one => one.id)).toEqual([1, 3, 4])
+    expect(entries.map(one => one.id)).toEqual([1, 2, 3, 4])
   })
 
   test('cells count a Hangul syllable or jamo as two and a Latin letter as one', () => {

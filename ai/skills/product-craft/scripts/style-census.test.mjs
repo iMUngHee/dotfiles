@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,7 @@ test("code-built UI assignments, geometry constructors and ARGB colours are coun
   assert.deepEqual(report.categories.colors.map(x => x.value), ["#11131f", "#11131f80"]);
 });
 
-test("CLI walks supported source files, deduplicates paths and skips dependency folders", async () => {
+for (const viaLink of [false, true]) test(`CLI walks supported source files, deduplicates paths and skips dependency folders${viaLink ? " via a directory link" : ""}`, async () => {
   const dir = await mkdtemp(join(tmpdir(), "craft-census-"));
   try {
     await mkdir(join(dir, "node_modules"));
@@ -73,7 +73,10 @@ test("CLI walks supported source files, deduplicates paths and skips dependency 
       await mkdir(join(dir, folder));
       await writeFile(join(dir, folder, "Generated.cs"), "FontSize = 999;");
     }
-    const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("style-census.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+    const source = fileURLToPath(new URL(".", import.meta.url));
+    const scripts = viaLink ? join(dir, "linked scripts") : source;
+    if (viaLink) await symlink(source, scripts, "junction");
+    const run = (...args) => spawnSync(process.execPath, [join(scripts, "style-census.mjs"), ...args], { encoding: "utf8" });
     const output = run("--json", dir, join(dir, "a.css"));
     assert.equal(output.status, 0, output.stderr);
     const report = JSON.parse(output.stdout);
@@ -104,4 +107,14 @@ test("eight-digit colours in XAML-family code are read alpha first", () => {
     { path: "view.css", text: "a { color: #ffffff59; }" },
   ]);
   assert.deepEqual(categories.colors.map(entry => [entry.value, entry.count]), [["#ffffff59", 3]]);
+});
+
+test("50% RGB and alpha channels match their byte and decimal equivalents", () => {
+  const { categories } = census([{ path: "colors.css", text: `
+    a { color: rgb(50% 0% 0%); background: rgba(0, 0, 0, 50%); }
+    b { color: #800000; background: rgba(0, 0, 0, 0.5); }
+  ` }]);
+  assert.deepEqual(Object.fromEntries(categories.colors.map(c => [c.value, c.count])), {
+    "#800000": 2, "#00000080": 2,
+  });
 });

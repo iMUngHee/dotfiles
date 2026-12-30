@@ -1,9 +1,8 @@
-# windows/scripts/install-rust-tools.ps1 - the Rust tooling the rust skill and
-# Claude's rust-analyzer-lsp plugin expect, matching what the Mac and the VM get.
+# windows/scripts/install-rust-tools.ps1 - the Rust tooling the rust skill
+# expects, matching what the Mac and the VM get.
 #
-#   - the rust-analyzer rustup component (lib/rust-analyzer.sh on Unix): the
-#     plugin runs `rust-analyzer` from PATH, and without the component rustup's
-#     proxy only says it is unavailable.
+#   - the rust-analyzer rustup component (lib/rust-analyzer.sh on Unix): without
+#     it rustup's `rust-analyzer` proxy on PATH only says it is unavailable.
 #   - cargo-nextest and cargo-mutants (the skill's test and mutation loop).
 #     Neither is in winget, and `cargo install` would need the MSVC linker from
 #     Visual Studio Build Tools, which this tier does not install, so the

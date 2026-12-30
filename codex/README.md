@@ -13,10 +13,7 @@ codex/
 │   └── codex-ask-claude/       # Codex-only skill; invokes as `ask-claude`
 └── scripts/
     ├── bootstrap.sh            # Build AGENTS.md, deep-merge config.toml, overlay skills, prune bundled skills
-    ├── mcp-secret-env.sh       # Load MCP env from the OS secret store, then exec server
-    ├── mcp-secret-set.sh       # Store one MCP env value in the OS secret store
-    ├── pre-commit-sensitive-scan.sh  # Read-only staged-diff sensitive-info scan
-    └── sync-back.sh            # Stub (Codex side has no editable artifacts to sync back)
+    └── pre-commit-sensitive-scan.sh  # Read-only scan of the staged files for secrets
 ```
 
 ## Bootstrap behavior
@@ -24,18 +21,18 @@ codex/
 Called from `ai/scripts/bootstrap.sh` (or directly).
 
 1. **`~/.codex/AGENTS.md`** built from `ai/AGENTS.manifest`:
-   - concat sources in manifest order
+   - concat sources in manifest order; a source that is missing stops the build and leaves the deployed file as it was
    - append local `ai/memory/private/*.md` files not already in the manifest; private filenames stay out of tracked files and a missing directory is skipped
-   - frontmatter stripped per-file
+   - the leading frontmatter block of each file stripped; one that never closes stops the build
    - tokens sed-expanded for Codex (`{{TOOL_HOME}}` → `~/.codex`, `{{PLAN_DIR}}` → `.agents/plans`, etc.)
-   - sized against `project_doc_max_bytes` — warns/fails if over cap
    - appends `codex/DEVGUARD.md` as the Codex-only addendum
    - `AUTO-GENERATED` header — direct edits are lost
+   - written with mode 0600, like `config.toml`: it can hold private memory
+   - the orchestrator then runs `ai/lib/verify-agents-md-size.sh`, which fails when the file is over this repository's budget. Codex itself does not cut this file
 
 2. **`~/.codex/config.toml`** deep-merged with `config.toml.template`:
-   - first deploy: `cp template target`
-   - subsequent: `yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1) | del(...)' target template` — template keys override; the retired `experimental_network` table and legacy top-level hook arrays are removed; other user/machine keys (trust levels, NUX counters, `[mcp_servers.*]`, `[notice]`, etc.) survive
-   - depends on `yq` (mikefarah)
+   - template keys override; the retired `experimental_network` table and legacy top-level hook arrays are removed; other user/machine keys (trust levels, NUX counters, MCP servers of your own, etc.) survive
+   - `yq` (mikefarah) does the merge. Without it a first deploy copies the template and a later one stops with an error
 
 3. **`~/.agents/skills/`** overlayed (note: not `~/.codex/skills/` — Codex discovery path is `~/.agents/skills/`):
    - per-skill symlinks from `ai/skills/*/`, `ai/skills/private/*/`, `codex/skills/*/`
@@ -43,26 +40,22 @@ Called from `ai/scripts/bootstrap.sh` (or directly).
    - plan/state/task artifacts are not deployed here; repo-local `.agents/plans`, `.agents/state`, and `.agents/tasks/` are sibling entries
 
 4. **Bundled Codex system skills disabled by default**:
-   - `~/.codex/skills/.system/.codex-system-skills.marker` is preserved
-   - bundled skill directories under `~/.codex/skills/.system/` are removed
+   - Codex installs them again when `~/.codex/skills/.system/.codex-system-skills.marker` is missing or stale, so bootstrap has the installed CLI refresh the marker, then removes the skill directories beside it
+   - when the refresh fails it says so on stderr, keeps the directories and goes on deploying
    - user skills under `~/.agents/skills/`, `ai/skills/`, and `codex/skills/` are unaffected
    - set `CODEX_DISABLE_SYSTEM_SKILLS=0` before bootstrap to keep bundled skills
 
 ## What's enforced via template
 
-`config.toml.template` declares the keys that should always match the repo:
+`config.toml.template` is the list of the keys that always match the repo. What the values are for:
 
-- `project_doc_max_bytes` (sets the AGENTS.md cap, default 131072)
-- `check_for_update_on_startup` (off: the package manager owns Codex updates)
-- `approval_policy` + `approvals_reviewer` + `sandbox_mode` (default startup automation = maximum local autonomy: no approvals + no sandbox)
-- `[features]` disables default apps/plugins and skill MCP dependency install prompts
-- `[tui].theme`
-- `[tui].vim_mode_default`
-- `[tui].status_line_use_colors`
-- `[tui].status_line`
-- `[tui].terminal_title`
-- Codex safety, quality gate, and notification hooks
-- `[notice].fast_default_opt_out`
+- `project_doc_max_bytes` limits a project's own AGENTS.md. The budget check for the global file borrows the number.
+- `check_for_update_on_startup` is off: the package manager owns Codex updates.
+- `approval_policy`, `approvals_reviewer` and `sandbox_mode` give maximum local autonomy: no approvals, no sandbox.
+- `[desktop]` keeps the automatic import from Claude Code off, and leaves its hooks out should the import be turned on.
+- `[features]` turns off the default apps and plugins and the install prompts for a skill's MCP dependencies.
+- `[mcp_servers.pager]` and `[mcp_servers.gaebu]` are declared while their binaries are installed and removed when they are not.
+- `[hooks]` holds the safety, final gate, message delivery and notification hooks.
 
 Everything else under `~/.codex/config.toml` is user/machine-managed and is preserved across bootstraps.
 Model and reasoning effort are local choices: the template never sets `model` or `model_reasoning_effort`, so bootstrap preserves the values selected on each machine.
@@ -127,41 +120,27 @@ inside child Node processes while exercising real socket and stdio transports.
 
 ## MCP servers
 
-Local-only — `[mcp_servers.*]` blocks are managed by hand in `~/.codex/config.toml`. The bootstrap deep-merge preserves them.
+The template owns `pager` and `gaebu`, which run over stdio. When `~/.codex/config.toml` declares either one over HTTP, bootstrap stops with an error and leaves the file as it was: rename that server or remove its HTTP settings first. Every other `[mcp_servers.*]` block is managed by hand in `~/.codex/config.toml` and survives the merge.
 
-MCP secrets must not be stored as plaintext `[mcp_servers.<name>.env]` tables. Store them in the OS secret store:
+`codex mcp list` shows what is registered, not whether a server starts. Codex does not expand `$HOME` in `command`, so give an absolute path or a name on PATH.
 
-```sh
-printf '%s' "$VALUE" | ~/.config/codex/scripts/mcp-secret-set.sh <profile> <KEY>
-```
-
-Then wrap the MCP server command with:
-
-```toml
-[mcp_servers.<name>]
-command = "$HOME/.config/codex/scripts/mcp-secret-env.sh"
-args = ["<profile>", "--", "/path/to/server", "stdio"]
-```
-
-Verify with `codex mcp list`.
+Keep MCP secrets out of plaintext `[mcp_servers.<name>.env]` tables.
 
 ## Skills
 
 Codex discovers skills at `~/.agents/skills/` (note: `.agents/`, not `.codex/`). The bootstrap overlay merges three sources into that directory:
 
-- `ai/skills/<name>/` — shared (19)
-- `ai/skills/private/<name>/` — shared but gitignored (kafdrop-hunt)
-- `codex/skills/codex-<id>/` — Codex-only (1: `ask-claude`)
+- `ai/skills/<name>/` — shared
+- `ai/skills/private/<name>/` — shared but gitignored
+- `codex/skills/codex-<id>/` — Codex-only (`ask-claude`)
 
-Repo-local artifacts use `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/links/memory); do not place them under `.agents/skills`.
-
-Codex also auto-installs bundled system skills such as `skill-creator` under `~/.codex/skills/.system/`. Bootstrap disables those by preserving the marker file and pruning the bundled skill directories, so custom skills remain available without the default bundled skills appearing in the model prompt.
+Repo-local artifacts use `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/memory); do not place them under `.agents/skills`.
 
 ## Codex-only instructions
 
 `codex/DEVGUARD.md` is appended to generated `~/.codex/AGENTS.md` after shared `ai/` content. Use it for Codex-specific invocation paths only; shared policy stays in `ai/`.
 
-Commit-time sensitive-info scanning uses `codex/scripts/pre-commit-sensitive-scan.sh`. Run it before `git commit` in 대협-owned repos and surface any `FAIL` or `WARN` before committing.
+Before each `git commit` in 대협-owned repos, run `~/.config/codex/scripts/pre-commit-sensitive-scan.sh`. It checks staged paths and the complete staged text of each file, lines that were there before included. A Git read failure stops the scan. Surface any `FAIL` or `WARN` before committing.
 
 The names `SHA-256`, `UTF-16` and `UTF-32` are excluded from ticket warnings
 before the first match is selected. Actual ticket identifiers later in the same
@@ -174,14 +153,17 @@ Codex hook blocks are enforced through `config.toml.template`.
 On Windows, every shell hook uses `command_windows` to pass stdin through `run-bash-hook.ps1` into Git Bash; direct `.sh` execution is not supported by PowerShell.
 
 - `UserPromptSubmit` → `prompt-guard.sh` blocks high-confidence secrets before submission.
-- `UserPromptSubmit` → `inject-context.sh` resolves the exact Codex session binding through `ensure-session`, permits only checkout-local legacy normalization, and injects the bound draft/active plan within a 30-second bound. An unbound main session is plan-free, `current.txt` is launcher-only, and the shared restored/compacted-summary continuation guard is delivered; direct `resolve-session` remains read-only.
-- The enforced desktop sync policy keeps every current Claude import category except `HOOKS`; bootstrap also backs up any previously imported `~/.codex/hooks.json` and `~/.codex/hooks/` layer so `config.toml` remains the single hook source.
+- `UserPromptSubmit` → `inject-context.sh` resolves the exact Codex session binding through `ensure-session` and injects the bound draft/active plan within a 30-second bound. An unbound main session gets no plan, since its `current.txt` is launcher-only, and every session without a validated binding gets the guard against continuing from a restored or compacted summary; direct `resolve-session` remains read-only.
+- `SessionStart` and `UserPromptSubmit` → `pager-hook.sh` delivers mail from other sessions (see Status Line).
+- `SessionStart`, `UserPromptSubmit` and `Stop` → `gaebu hook codex` injects the team position card and records prompt evidence.
 - `PreToolUse` → `protect-files.sh` blocks sensitive file access (lockfiles are left to their package managers).
-- `PostToolUse` → `post-edit-pipeline.sh` runs bounded format/check feedback after edits.
-- `Stop` → `stop-gate.sh` runs the final quality gate and then sends task completion or review-needed notifications.
+- `PostToolUse` → `post-edit-pipeline.sh` auto-formats edited files within a time limit.
+- `Stop` → `stop-gate.sh` runs the final gate and then sends task completion or review-needed notifications.
 - `PermissionRequest` → `codex/hooks/notify.sh approval` sends approval notifications.
 
-The Stop gate uses staged, unstaged, and untracked files to select suites; only tracked changes the session made through its edit tools since its last Stop may be auto-formatted. Selected suites share a 300-second budget, within the 360-second hook registration. A tree state that already passed skips the suites; the key and its limits are described under "Gate stages" in `claude/README.md`. No type checker runs for any language: checking belongs to each project and to the language skills. Repository matching compares directory identity so Git's Windows paths and Git Bash paths select the same checks.
+`config.toml` is the single hook source: bootstrap moves aside a `~/.codex/hooks.json` or `~/.codex/hooks/` that Codex imported from Claude Code.
+
+The final gate formats and tests only the files the session changed with its edit tools. It is the same gate as Claude Code's, described under "Final gate" in `claude/README.md`, with the same budget, retries and suites (`ai/lib/repo-suites.sh`). `githooks/pre-commit` tests an agent's commit, which covers changes made through the shell.
 
 Hook stdout follows the Codex 0.163.0 event schemas. PostToolUse returns one JSON
 object with `hookSpecificOutput.hookEventName = "PostToolUse"` and
@@ -200,7 +182,10 @@ Hook trust is machine-local. After a pull or bootstrap changes a hook definition
 changed hooks before trusting them. Bootstrap deploys the definitions; it does not
 approve them. On Codex 0.163.0, headless `codex exec` can silently skip untrusted
 hooks, so a successful command without hook activity does not verify the hooks.
-Use the TUI's hook review to grant trust yourself. The
+To check without the TUI, compare each hook position with the
+`[hooks.state."<config path>:<event>:<group>:<index>"]` tables in
+`~/.codex/config.toml`: a position without a `trusted_hash` never runs, and
+nothing says so. Use the TUI's hook review to grant trust yourself. The
 `--dangerously-bypass-hook-trust` flag is only for controlled, explicitly authorized
 integration tests; it does not replace that review or persist trust.
 
@@ -222,4 +207,4 @@ Skill SKILL.md files use the same frontmatter as Claude (`name`, `description`, 
 
 ## Sandbox
 
-Codex skills that write to disk should declare the required sandbox in their SKILL.md `Rules` section. The shared `worktree` skill (`ai/skills/worktree`) writes to `.git/config`, `node_modules/`, env files, and `.agents/worktrees/`, so it documents `-s workspace-write --add-dir .agents/worktrees` (Codex) alongside the Claude-Code sandbox note.
+Codex skills that write to disk should declare the sandbox they need in their SKILL.md `Rules` section, as the shared `worktree` skill (`ai/skills/worktree`) does.

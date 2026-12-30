@@ -11,4 +11,4 @@ If you state a technical claim without having checked it (no source quote, no co
 **How to apply:**
 - Don't ask 대협 what `git diff`/`git log`/grep can answer.
 - External tool/CLI capabilities & schemas: verify against the INSTALLED version (e.g. `codex features list`, live tool metadata), not web docs or general knowledge — they drift by version.
-- Completion claims are governed by guardrails.md (evidence in the same message); this memory covers every other claim — capabilities, causes, external facts. [[rationalization]] now only guards scope creep.
+- Completion claims are governed by guardrails.md (evidence in the same message); this memory covers every other claim — capabilities, causes, external facts.

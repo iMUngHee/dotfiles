@@ -7,7 +7,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine, On, RenderElement, RenderInput } from 'claude-code'
 
-import type { Entry, Opened, PagerState } from '../types'
+import type { Entry, Opened, PagerState, Tally } from '../types'
 import {
   agoOf,
   cellsOf,
@@ -18,10 +18,10 @@ import {
   foldOf,
   inboundOf,
   isMissing,
+  keptOf,
   liveOf,
   nameOf,
   newCountOf,
-  newestInOf,
   newestOf,
   peersOf,
   revealOf,
@@ -30,17 +30,23 @@ import {
   rowOf,
   runStartsOf,
   seenOf,
-  unreadOf,
+  talliesOf,
 } from './pager'
 import type { Exported, Failure, Room, Run } from './pager'
 
 export const PANE = 'pager'
 const POLL_MS = 5_000
+/**
+ * How old the last whole read may grow while nobody has the pane on screen. Until
+ * then a poll only lists the ids received: that costs 4 ms, an export 34 ms for a
+ * 6 MB store (2026-12-30), and a listing misses nothing but the mail this session
+ * sent, a peer coming or going, and a new name.
+ */
+const WHOLE_READ_MS = 60_000
 const REFRESH_DEBOUNCE_MS = 300
 // How often the session id is compared, well inside POLL_MS; see watchSession.
 const SESSION_WATCH_MS = 1_000
-const SHOWN_ENTRIES = 200
-/** The newest messages a room draws: the engine refuses a drawing over 100,000 characters. */
+/** The newest messages a room keeps and draws: the engine refuses a drawing over 100,000 characters. */
 const ROOM_MESSAGES = 60
 /**
  * The body text a room's messages may draw together, leaving the rest of the
@@ -70,7 +76,7 @@ const EMPTY: PagerState = {
   lastAgo: null,
   now: 0,
   error: null,
-  unread: {},
+  tallies: {},
 }
 
 const pager = atom({ plugin: 'pager-view', key: 'pager' } as const, EMPTY)
@@ -93,49 +99,72 @@ async function run($: Engine, argv: string[]): Promise<Run> {
 }
 
 /**
- * The rows of `pager export` that `isKept` wants, read as a stream. The command
- * dumps the whole database and takes no filter, so `$.process.run` would stop at
- * its 4 MiB stdout cap (near 2,200 messages at ~1.9 KB each) and fail every
- * refresh from then on; a stream holds only this session's share.
+ * Runs `argv` and hands its stdout to `take` piece by piece, until `take` answers
+ * a failure; answers why the run failed, or null. `$.process.run` stops at 4 MiB
+ * of stdout and both readers below can pass that: an export holds every session's
+ * mail, and a listing whole bodies.
  */
-async function exported($: Engine, isKept: (row: Exported) => boolean): Promise<Exported[] | Failure> {
-  const child = $.process.spawn({ argv: ['pager', 'export'] })
+async function streamed(
+  $: Engine,
+  argv: string[],
+  take: (text: string) => Failure | null,
+): Promise<Failure | null> {
+  const child = $.process.spawn({ argv })
   // Closing the stream before its end rejects `result`.
   child.result.catch(() => {})
-  const reading = (async (): Promise<Exported[] | Failure> => {
-    const rows: Exported[] = []
-    let rest = ''
+  const reading = (async (): Promise<Failure | null> => {
     let stderr = ''
     for await (const piece of child) {
       if (piece.stream === 'stderr') {
         stderr = (stderr + piece.text).slice(-2_000)
         continue
       }
-      const lines = (rest + piece.text).split('\n')
-      rest = lines.pop() ?? ''
-      for (const line of lines) {
-        const row = rowOf(line)
-        if (row === null) continue
-        if ('error' in row) return row
-        if (isKept(row)) rows.push(row)
-      }
+      const failure = take(piece.text)
+      if (failure !== null) return failure
     }
     const { code } = await child.result
-    if (code !== 0) return { error: stderr.trim().split('\n').at(-1) || `exit ${code}` }
-    const last = rowOf(rest)
-    if (last !== null && 'error' in last) return last
-    if (last !== null && isKept(last)) rows.push(last)
-    return rows
+    return code === 0 ? null : { error: stderr.trim().split('\n').at(-1) || `exit ${code}` }
   })().catch((error: unknown): Failure => ({ error: error instanceof Error ? error.message : String(error) }))
   // A spawn has no timeout of its own, and a child that writes nothing never wakes the loop.
   let timer = { cancel: () => {} }
   const expiry = new Promise<Failure>(resolve => {
-    timer = $.clock.after(RUN_TIMEOUT_MS, () => resolve({ error: 'pager export timed out' }))
+    timer = $.clock.after(RUN_TIMEOUT_MS, () => resolve({ error: `${argv.slice(0, 2).join(' ')} timed out` }))
   })
-  const outcome = await Promise.race([reading, expiry])
+  const failure = await Promise.race([reading, expiry])
   timer.cancel()
-  if (!Array.isArray(outcome)) void child.return(undefined as never).catch(() => {})
-  return outcome
+  if (failure !== null) void child.return(undefined as never).catch(() => {})
+  return failure
+}
+
+/** The rows of `pager export` that `isKept` wants; the command itself takes no filter. */
+async function exported($: Engine, isKept: (row: Exported) => boolean): Promise<Exported[] | Failure> {
+  const rows: Exported[] = []
+  const keep = (lines: readonly string[]): Failure | null => {
+    for (const line of lines) {
+      const row = rowOf(line)
+      if (row === null) continue
+      if ('error' in row) return row
+      if (isKept(row)) rows.push(row)
+    }
+    return null
+  }
+  let rest = ''
+  const failure = await streamed($, ['pager', 'export'], text => {
+    const lines = (rest + text).split('\n')
+    rest = lines.pop() ?? ''
+    return keep(lines)
+  })
+  return failure ?? keep([rest]) ?? rows
+}
+
+/** The ids of the messages this session has received. */
+async function received($: Engine, sessionId: string): Promise<Set<number> | Failure> {
+  let text = ''
+  const failure = await streamed($, ['pager', 'ls', '-json', '--session', sessionId], piece => {
+    text += piece
+    return null
+  })
+  return failure ?? inboundOf(text)
 }
 
 // Module state: a reload starts it over, as it does $.clock timers. `generation`
@@ -152,7 +181,7 @@ async function exported($: Engine, isKept: (row: Exported) => boolean): Promise<
 // would drop another session's scheduled refresh, `generation` would void its
 // running one, `isRefreshing` would serialise their I/O, and `sessionSeen`
 // would see the id flip on every watch and wipe each view in turn; the fix
-// then is to key all five by session id.
+// then is to key all of them by session id.
 //
 // Baselines are never pruned: one `baseline:<uuid>` per session, forever, in a
 // $.store capped at 4 MiB of JSON. At ~55 bytes an entry that is tens of
@@ -164,9 +193,16 @@ let isDirty = false
 let pending: { cancel: () => void } | null = null
 // The id watchSession last saw.
 let sessionSeen = ''
+// The ids received as of the last whole read; see isUpToDate.
+let inboundRead: ReadonlySet<number> | null = null
 
 async function isPaneOpen($: Engine): Promise<boolean> {
   return (await $.ui.panes()).some(one => one.id === PANE)
+}
+
+/** Whether a person can see the pane: one behind another tab, or not yet placed, is open but reads nothing. */
+async function isPaneShown($: Engine): Promise<boolean> {
+  return (await $.ui.panes()).some(one => one.id === PANE && one.isShown && one.isPlaced)
 }
 
 /**
@@ -202,9 +238,26 @@ async function storedSeen($: Engine, sessionId: string): Promise<Record<string, 
   return isSeenMap(stored) ? stored : {}
 }
 
+/**
+ * Whether the last whole read still stands: nobody has the pane on screen, that
+ * read is under WHOLE_READ_MS old, and nothing was received since. A session with
+ * no name yet, or whose last read failed, has nothing that could stand.
+ */
+async function isUpToDate($: Engine, sessionId: string): Promise<boolean> {
+  const last = await read($, pager)
+  const known = inboundRead
+  if (known === null || last.sessionId !== sessionId || last.name === null || last.error !== null) return false
+  // Counted at the next poll, so the view never grows older than the limit.
+  if ((await $.clock.now()) + POLL_MS > last.now + WHOLE_READ_MS) return false
+  if (await isPaneShown($)) return false
+  const inbound = await received($, sessionId)
+  return !('error' in inbound) && inbound.size === known.size && [...inbound].every(id => known.has(id))
+}
+
 async function refreshOnce($: Engine): Promise<void> {
   const started = generation
   const sessionId = await $.session.id()
+  if (await isUpToDate($, sessionId)) return
   const isStale = async () => started !== generation || sessionId !== (await $.session.id())
   const settle = async (next: (prev: PagerState) => PagerState) => {
     if (await isStale()) return
@@ -219,14 +272,14 @@ async function refreshOnce($: Engine): Promise<void> {
   if (name !== null && typeof name === 'object') return failed(name.error)
   if (name === null) return settle(() => ({ ...EMPTY, sessionId }))
 
-  const inbound = inboundOf(await run($, ['pager', 'ls', '--session', sessionId]))
+  const inbound = await received($, sessionId)
   if ('error' in inbound) return failed(inbound.error)
-  const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id!))
+  const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id))
   if ('error' in rows) return failed(rows.error)
-  const isSeen = await isPaneOpen($)
+  const isSeen = await isPaneShown($)
   // A room on screen reads its mail as it lands.
   const shownRoom = isSeen ? await read($, room) : null
-  // The band counts live peers too, so `who` runs on every refresh (~13 ms measured).
+  // The band counts live peers too, so `who` runs on every whole read (~13 ms measured).
   const who = peersOf(await run($, ['pager', 'who']))
   if ('error' in who) return failed(who.error)
   const now = await $.clock.now()
@@ -235,22 +288,23 @@ async function refreshOnce($: Engine): Promise<void> {
   if (await isStale()) return
 
   const { prior, next: baseline } = await baselineAt($, sessionId, newestOf(inbound), isSeen)
-  const entries = conversationOf(rows, inbound, sessionId).slice(-SHOWN_ENTRIES)
+  const conversation = conversationOf(rows, inbound, sessionId)
   const before = await storedSeen($, sessionId)
-  const seen = seenOf(before, entries, prior, shownRoom)
+  const seen = seenOf(before, conversation, prior, shownRoom)
   if (JSON.stringify(seen) !== JSON.stringify(before)) await $.store.set(seenKey(sessionId), seen)
-  const last = entries.at(-1)
+  const last = conversation.at(-1)
+  inboundRead = inbound
   await settle(() => ({
     sessionId,
     name,
-    entries,
+    entries: keptOf(conversation, ROOM_MESSAGES),
     peers: rosterOf(who, home),
     newCount: newCountOf(inbound, baseline),
     live: liveOf(who, name),
     lastAgo: last ? agoOf(last.at, now) : null,
     now,
     error: null,
-    unread: unreadOf(entries, seen),
+    tallies: talliesOf(conversation, seen),
   }))
 }
 
@@ -278,15 +332,15 @@ function soon($: Engine): void {
   })
 }
 
-/** /pager and a click on the band's name: open the pane on the chats, and count the look as seen. */
+/** /pager and a click on the band's name: open the pane on the chats, and count the look as seen once it is placed. */
 async function openPane($: Engine): Promise<void> {
   // A pane opened anew starts on the chats; one already up stays in its room.
   if (!(await isPaneOpen($))) await update($, room, () => null)
-  await $.ui.open({ id: PANE, title: 'pager', focus: true })
-  // Clear the badge now; the next refresh moves the stored baseline (the pane is open).
+  const { isPlaced } = await $.ui.open({ id: PANE, title: 'pager', focus: true })
+  // Clear the badge now; the next refresh moves the stored baseline (the pane is shown).
   const state = await read($, pager)
   const sessionId = await $.session.id()
-  if (state.sessionId === sessionId && state.newCount > 0) {
+  if (isPlaced && state.sessionId === sessionId && state.newCount > 0) {
     await update($, pager, prev => ({ ...prev, newCount: 0 }))
   }
   soon($)
@@ -306,24 +360,19 @@ async function openRoom($: Engine, name: string): Promise<void> {
   const state = await read($, pager)
   const sessionId = await $.session.id()
   const isCurrent = state.sessionId === sessionId
-  const seen = isCurrent ? await storedSeen($, sessionId) : {}
-  const mark = seen[name]
-  const mine = isCurrent ? state.entries.filter(entry => entry.peer === name) : []
-  // Unread is what `unreadOf` counts: inbound past the room's mark. No mark, nothing unread.
-  const firstNew =
-    mark === undefined ? undefined : mine.find(entry => entry.direction === 'in' && entry.id > mark)?.id
-  const at: Opened = { room: name, firstNew: firstNew ?? null, newest: mine.at(-1)?.id ?? 0 }
+  const tally = isCurrent ? state.tallies[name] : undefined
+  const newest = isCurrent ? state.entries.findLast(entry => entry.peer === name)?.id : undefined
+  const at: Opened = { room: name, firstNew: tally?.firstUnread ?? null, newest: newest ?? 0 }
   await update($, opened, () => at)
   await update($, folds, () => ({}))
   await update($, room, () => name)
   await update($, cursor, () => name)
-  if (isCurrent) {
-    const newest = newestInOf(state.entries, name)
-    if (newest > (mark ?? 0)) await $.store.set(seenKey(sessionId), { ...seen, [name]: newest })
-    if ((state.unread[name] ?? 0) > 0) {
-      const rest = (unread: Record<string, number>) =>
-        Object.fromEntries(Object.entries(unread).filter(([peer]) => peer !== name))
-      await update($, pager, prev => ({ ...prev, unread: rest(prev.unread) }))
+  if (tally !== undefined) {
+    const seen = await storedSeen($, sessionId)
+    if (tally.newestIn > (seen[name] ?? 0)) await $.store.set(seenKey(sessionId), { ...seen, [name]: tally.newestIn })
+    if (tally.unread > 0) {
+      const cleared: Tally = { ...tally, unread: 0, firstUnread: null }
+      await update($, pager, prev => ({ ...prev, tallies: { ...prev.tallies, [name]: cleared } }))
     }
   }
   if (at.firstNew === null) return scrollTo($, 'end')
@@ -384,13 +433,12 @@ async function switched($: Engine): Promise<void> {
   await update($, folds, () => ({}))
 }
 
-// /clear, /resume and /branch change the id under the process. classic.SessionStart
-// said so for all three, but on a machine with managed settings (and in Team and
-// Enterprise organizations) the built-in cc-plugin-sec-default runs outermost and
-// sends every classic.* event past the plugins a person installs
-// (next.to(e, "append")): a classic hook here never runs, and the engine reports
-// it as skipped. session.end still fires for /clear and resume, but before the id
-// changes and never for /branch. So the id is compared on a timer.
+// /clear, /resume and /branch change the id under the process. session.load reports
+// them, and the id has moved once it settles; the timer compares the id too, for a
+// change that comes with no event. classic.SessionStart cannot stand in: on a machine
+// with managed settings (and in Team and Enterprise organizations) the built-in
+// cc-plugin-sec-default runs outermost and sends every classic.* event past the
+// plugins a person installs (next.to(e, "append")), so a classic hook here never runs.
 async function watchSession($: Engine): Promise<void> {
   const sessionId = await $.session.id()
   if (sessionId === sessionSeen) return
@@ -414,8 +462,16 @@ export function register(on: On): void {
     return result
   })
 
-  // If it fails, .catch hands back what next settled to (or runs it once when it
-  // had not run), so a failure never blocks or repeats work.
+  // If a hook below fails, .catch hands back what next settled to (or runs it once when
+  // it had not run), so a failure never blocks or repeats work.
+
+  // A load that was refused leaves the id as it was, and the view with it.
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    await watchSession($)
+    return result
+  }).catch(($, e, next) => next(e))
+
   on('command.run', { command: PANE }, async $ => {
     await openPane($)
     return {}
@@ -544,7 +600,7 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
   const { Box, Text, Button } = $.ui.resolve(e)
   const { state } = view
   const rooms = roomsOf(state.entries, state.peers, self)
-  const total = Object.values(state.unread).reduce((sum, count) => sum + count, 0)
+  const total = Object.values(state.tallies).reduce((sum, tally) => sum + tally.unread, 0)
   const header = (
     <Text wrap="truncate-end">
       <Text backgroundColor="claude" color="inverseText" bold>{` ${self} `}</Text>
@@ -606,7 +662,7 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
 function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room, isCursor: boolean): RenderElement {
   const { Box, Text, Button } = $.ui.resolve(e)
   const isLive = one.peer?.host === 'live'
-  const unread = state.unread[one.name] ?? 0
+  const unread = state.tallies[one.name]?.unread ?? 0
   const age = agoOf(one.last.at, state.now)
   const bar = (
     <Box width={2} flexShrink={0}>
@@ -709,8 +765,7 @@ function roomBody($: Engine, e: RenderInput<'Pane'>, view: View, name: string, w
   const { state } = view
   const peer = state.peers.find(one => one.name === name) ?? null
   const isLive = peer?.host === 'live'
-  const all = state.entries.filter(entry => entry.peer === name)
-  const recent = all.slice(-ROOM_MESSAGES)
+  const recent = state.entries.filter(entry => entry.peer === name)
   const isTerminal = e.surface === 'terminal'
   const was = view.opened?.room === name ? view.opened : null
   // Whole by default: from the first unread at open (or the newest then) on.
@@ -833,10 +888,11 @@ function roomBody($: Engine, e: RenderInput<'Pane'>, view: View, name: string, w
   }
 
   const items: RenderElement[] = []
-  if (all.length > shown.length) {
+  const earlier = (state.tallies[name]?.total ?? 0) - shown.length
+  if (earlier > 0) {
     items.push(
       <Box key="earlier" justifyContent="center" marginTop={1}>
-        <Text dimColor>{`${all.length - shown.length} earlier messages not shown`}</Text>
+        <Text dimColor>{`${earlier} earlier messages not shown`}</Text>
       </Box>,
     )
   }

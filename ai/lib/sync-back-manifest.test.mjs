@@ -83,15 +83,15 @@ test("genuine drift still fails in strict mode, including a private entry missin
   assert.match(result.stdout, /FAIL: --strict/);
 });
 
-test("a Windows ';' plugin-dir list syncs back to the repo as ':'", async () => {
+test("a Windows plugin-dir list syncs back to its path separator token", async () => {
   const { root, home } = await fixture();
   const settings = (dirs) =>
     `${JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: dirs }, permissions: { allow: [], deny: [] } }, null, 2)}\n`;
-  const repoDirs = "~/.claude/mods/pm-band:~/.claude/mods/pager-view";
+  const repoDirs = "C:/mods/a__PATH_LIST_SEP__D:/mods/b";
   await writeFile(join(root, "claude", "settings.json"), settings(repoDirs));
   await mkdir(join(home, ".claude"), { recursive: true });
   // What claude/scripts/bootstrap.sh deploys on Windows.
-  await writeFile(join(home, ".claude", "settings.json"), settings(repoDirs.replace(":", ";")));
+  await writeFile(join(home, ".claude", "settings.json"), settings(repoDirs.replace("__PATH_LIST_SEP__", ";")));
 
   const result = run(root, home);
   assert.equal(result.status, 0, result.stdout + result.stderr);

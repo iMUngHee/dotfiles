@@ -90,7 +90,7 @@ async function refreshOnce($: Engine): Promise<void> {
   const paths = await pathsOf($)
   const resolved = resolvedOf(
     await run($, ['node', paths.resolver, 'resolve-session', '--root', cwd, '--tool', 'claude'], {
-      // resolvedOf hides the pane on git's English "not a git repository"; a translated
+      // resolvedOf hides the band line on git's English "not a git repository"; a translated
       // git (a ko_KR Linux, for one) words it otherwise.
       env: { PM_SESSION_TOOL: 'claude', PM_SESSION_ID: sessionId, LC_ALL: 'C' },
       timeoutMs: 10_000,
@@ -189,13 +189,12 @@ async function switched($: Engine): Promise<void> {
   await update($, selected, () => null)
 }
 
-// /clear, /resume and /branch change the id under the process. classic.SessionStart
-// said so for all three, but on a machine with managed settings (and in Team and
-// Enterprise organizations) the built-in cc-plugin-sec-default runs outermost and
-// sends every classic.* event past the plugins a person installs
-// (next.to(e, "append")): a classic hook here never runs, and the engine reports
-// it as skipped. session.end still fires for /clear and resume, but before the id
-// changes and never for /branch. So the id is compared on a timer.
+// /clear, /resume and /branch change the id under the process. session.load reports
+// them, and the id has moved once it settles; the timer compares the id too, for a
+// change that comes with no event. classic.SessionStart cannot stand in: on a machine
+// with managed settings (and in Team and Enterprise organizations) the built-in
+// cc-plugin-sec-default runs outermost and sends every classic.* event past the
+// plugins a person installs (next.to(e, "append")), so a classic hook here never runs.
 async function watchSession($: Engine): Promise<void> {
   const sessionId = await $.session.id()
   if (sessionId === sessionSeen) return
@@ -220,6 +219,14 @@ export function register(on: On): void {
 
   // The hooks below only observe; if one fails, .catch hands back what next settled
   // to (or runs it once when it had not run), so a failure never blocks or repeats work.
+
+  // A load that was refused leaves the id as it was, and the view with it.
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    await watchSession($)
+    return result
+  }).catch(($, e, next) => next(e))
+
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     soon($)
@@ -282,7 +289,7 @@ function bandLine($: Engine, e: RenderInput<'AbovePrompt'>, state: BandState): R
   if (view.kind === 'none') {
     return (
       <Text dimColor wrap="truncate-end">
-        ○ no plan
+        ○ no plan{state.error !== null ? ' ⚠' : ''}
       </Text>
     )
   }
@@ -354,6 +361,15 @@ function paneOf(
       {tabStrip($, e, shown, width)}
       {/* The drawing keeps the row: its own margins already part it from the tabs. */}
       {isGraph || isTight ? '' : <Text> </Text>}
+      {/* Without a listing the body itself says what failed. Over the drawing the line keeps to
+          the one row graphBody gives up for it. */}
+      {shown !== 'steps' && list.listing !== null && list.error !== null ? (
+        <Text dimColor wrap={isGraph ? 'truncate-end' : 'wrap'}>
+          ⚠ backlog: {list.error}
+        </Text>
+      ) : (
+        ''
+      )}
       {body}
       {/* Steps and backlog have no keys of their own, so their bar names the tabs' and the
           scroll's; the graph's line under the drawing is its bar. Text, not Buttons: the
@@ -606,7 +622,6 @@ function backlogBody(
       ) : (
         ''
       )}
-      {list.error !== null ? <Text dimColor>⚠ {list.error}</Text> : ''}
     </Box>
   )
 }
@@ -636,8 +651,8 @@ function graphBody(
   if (graph.nodes.length === 0) return emptyOf($, e, 'The backlog is empty.', EMPTY_HINT)
   const detail = detailOf(list, pick)
   const { Box, Client } = $.ui.resolve(e as RenderInput<'Pane'> & { surface: 'terminal' })
-  // What the tab strip and the line under the drawing leave of the body.
-  const height = Math.max(5, e.props.scroll.bodyRows - 3)
+  // What the tab strip, a failed read's warning and the line under the drawing leave of the body.
+  const height = Math.max(5, e.props.scroll.bodyRows - (list.error !== null ? 4 : 3))
   // The desktop sets text in a proportional face: the Client places each run at
   // its cell instead of drawing rows of spaced text (see graph.tsx).
   const props: GraphProps = e.surface === 'terminal' ? graph : { ...graph, isPlaced: true, rows: height }

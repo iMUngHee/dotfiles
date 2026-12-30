@@ -202,6 +202,12 @@ test("layer debt only shrinks", async (t) => {
   });
 });
 
+function runLayers(g, extra = {}) {
+  return spawnSync(BASH, [g.at("scripts/check-layers.sh"), "--doc", "ARCHITECTURE.md", "--", "bash", "scripts/edges.sh"], {
+    cwd: g.root, env: vars(extra), encoding: "utf8",
+  });
+}
+
 test("layer debt grown in a commit on main fails in the gate and in the helper", (t) => {
   const g = layerRepo(t);
   g.put("src/domain/model.js", 'import { h } from "../http/handler.js";\nexport const x = 1;\n');
@@ -210,7 +216,7 @@ test("layer debt grown in a commit on main fails in the gate and in the helper",
   const r = g.run(["--fast"]);
   assert.equal(r.status, 1);
   assert.match(out(r), /debt grew/);
-  const alone = spawnSync(BASH, [g.at("scripts/check-layers.sh"), "--doc", "ARCHITECTURE.md", "--", "bash", "scripts/edges.sh"], { cwd: g.root, env: vars(), encoding: "utf8" });
+  const alone = runLayers(g);
   assert.equal(alone.status, 1);
   assert.match(out(alone), /debt grew/);
 });
@@ -238,10 +244,19 @@ test("check-layers.sh run alone honors a CHECK_BASE set by check-config.sh", (t)
   g.put("scripts/check-data/layers.tsv", LAYER_POLICY + debt);
   g.put("scripts/check-config.sh", `CHECK_BASE=${paid}\n${LAYERS_CONFIG}`);
   g.commit("bring it back");
-  const alone = spawnSync(BASH, [g.at("scripts/check-layers.sh"), "--doc", "ARCHITECTURE.md", "--", "bash", "scripts/edges.sh"], { cwd: g.root, env: vars(), encoding: "utf8" });
-  assert.equal(alone.status, 1);
-  assert.match(out(alone), /debt grew/);
-  assert.match(out(g.run(["--fast"])), /debt grew/);
+  for (const extra of [{}, { CHECK_BASE: "HEAD" }]) {
+    const alone = runLayers(g, extra);
+    assert.equal(alone.status, 1, out(alone));
+    assert.match(out(alone), /debt grew/);
+    assert.match(out(g.run(["--fast"], extra)), /debt grew/);
+  }
+});
+
+test("check-layers.sh run alone stops on a failing configuration", (t) => {
+  const g = layerRepo(t);
+  g.put("scripts/check-config.sh", "return 7\n");
+  const alone = runLayers(g);
+  assert.equal(alone.status, 7, out(alone));
 });
 
 test("the base resolver is the same text in check.sh and check-layers.sh", () => {

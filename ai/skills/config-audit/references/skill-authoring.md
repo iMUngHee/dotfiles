@@ -1,6 +1,6 @@
 # Skill Authoring Measurement Contract
 
-Checked against the Claude Code skills documentation on 2026-07-20:
+Checked against the Claude Code skills documentation on 2026-12-30:
 
 https://code.claude.com/docs/en/skills
 
@@ -26,17 +26,22 @@ The reporter recognizes the current Claude Code skill fields below:
 | `disable-model-invocation` | Boolean |
 | `user-invocable` | Boolean |
 | `allowed-tools` | String or string list |
+| `disallowed-tools` | String or string list |
 | `model` | String |
 | `effort` | String |
 | `context` | String |
 | `agent` | String |
+| `background` | Boolean; only read with `context: fork` |
 | `hooks` | Mapping or list |
 | `paths` | String or string list |
 | `shell` | String |
+| `metadata` | Mapping |
+| `license` | String |
+| `compatibility` | String |
 
 Claude Code treats these fields as optional, with `description` recommended. The local catalog expects `name`, `description`, and `disable-model-invocation` to be explicit so invocation intent is reviewable. Missing explicit local fields are warnings, not parse failures.
 
-Measured 2026-09-04 on Claude Code 2.1.260: `model` switches the model only when the skill also sets `context: fork`. In inline execution — direct `/name` and Skill-tool auto-invocation, in both `-p` and interactive sessions — the session model is used regardless of the field. `effort` is honored inline (`${CLAUDE_EFFORT}` reflects the override, and an `effort: low` skill answers a reasoning probe without a thinking block). The reporter keeps accepting `model` as a valid field, but the local catalog carries none; do not add it to a skill that does not fork. Since 2026-10-19 the catalog carries no `effort` either: 대협 keeps model and effort as per-machine choices, so neither is pinned anywhere in the repo.
+`model` applies when a person runs `/name`; when Claude starts the skill through the Skill tool, the session keeps its model (measured 2026-12-30 on Claude Code 2.1.358 in `-p`, as documented; on 2.1.260 it did nothing without `context: fork`). `effort` applies in both cases (measured 2026-09-04 on 2.1.260). The reporter accepts both fields, but the local catalog carries neither: since 2026-10-19 대협 keeps model and effort as per-machine choices, so nothing in the repo pins them, neither skills and agents nor `claude/settings.json` and the Codex template. To measure again, give a probe skill `model: haiku`, run `claude -p "/probe" --output-format json` and read `modelUsage`.
 
 Unknown fields are warnings rather than failures. Claude Code can add fields independently of this repository, so an unknown field must be checked against current official documentation before it is removed or rejected.
 
@@ -44,6 +49,7 @@ Unknown fields are warnings rather than failures. Claude Code can add fields ind
 
 - `disable-model-invocation: false` or an omitted value means Claude may load the skill automatically. Its `description` and `when_to_use` contribute to the Claude listing view.
 - `disable-model-invocation: true` means the skill is manual-only in Claude Code. Its listing text is counted as excluded rather than model-visible.
+- The workflow skills (`design`, `verify`, `code-review`, `pr-body`, `retro`, `tidy`) keep `false` on purpose: 대협 wants Claude to start them when the description matches. Do not propose `true` for them. Use `true` for a skill that writes shared state or does something irreversible, such as `worktree`.
 - `user-invocable` controls user menu visibility and does not replace `disable-model-invocation`.
 - `when_to_use` is measured separately and then combined with `description` for the Claude listing total.
 - The Codex view counts `description` for skills in the Codex deployment scope. It does not reinterpret Claude invocation fields.
@@ -82,6 +88,7 @@ All sizes are Unicode character counts, not byte counts or tokenizer estimates.
 | Claude manual-only characters | Combined text excluded by `disable-model-invocation: true` |
 | Codex description characters | `description` in the effective Codex deployment scope |
 | Body lines | Markdown body lines after frontmatter |
+| Body characters | Trimmed Markdown body after frontmatter; only diagnosed, not listed |
 | Nested skills | Nested `SKILL.md` files under deployed top-level skill roots |
 
 The Codex total is a deterministic deployment inventory. It is not labeled as exact prompt tokens or proof that every installed Codex version consumes every field identically. Runtime samples are compared separately and any mismatch is reported rather than guessed away.
@@ -105,8 +112,9 @@ The reporter emits raw totals and ranked contributors. It intentionally has no 3
 - Intentional overlay shadowing
 - More than 1,536 combined Claude listing characters under the documented default cap
 - More than 500 body lines under the documented skill-body recommendation
+- More than 20,000 body characters: after a compaction Claude Code re-attaches only the first 5,000 tokens of a skill, so rules further down are lost for the rest of the session
 
-Warnings do not change the process exit code. Any failure produces exit code 1. Invalid CLI arguments or an analysis failure produce exit code 2.
+Warnings do not change the process exit code. Any failure produces exit code 1. Invalid CLI arguments or an analysis failure produce exit code 2. `go run .` turns both into 1; for the second it prints `exit status 2` on stderr.
 
 ## Resource checks
 

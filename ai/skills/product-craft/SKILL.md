@@ -89,8 +89,8 @@ Derive what the surface owes from the app itself:
 - **States** each screen can be in, and the **component baselines** from
   `references/component-baselines.md` for every component kind in use.
 
-Anything you decided without the owner goes into one short **Decided for you** list that
-leads your report. It is never recorded as settled.
+List choices made without the owner under **Decided for you** as described in Reporting.
+Keep them provisional.
 
 ### 4. Direction — `references/interface.md`
 
@@ -113,11 +113,12 @@ toolkit facts.
 
 ### 6. Review — `references/review.md`
 
-Run the review on the running build: native-resolution tiles, geometry measurement, a style
-census of the source, journey replay, exploratory tasks across the full in-scope UI, the
-result beside its reference, and a reviewer in a separate context who has not seen the code.
-Fix what is found and run it again. Stop when nothing above polish remains, or after three
-rounds — then report exactly what is left.
+Review the running build with native-resolution tiles, geometry measurements, a style
+census, journey replay, exploratory tasks across the in-scope UI and reference comparisons.
+Use an independent reviewer when authorized and available. Otherwise finish the checks
+you can run and report that independent review is outstanding.
+For build work, fix in-scope findings and repeat the affected checks. Stop after three
+rounds or when nothing above polish remains. Report what is left.
 
 Do not report the surface as done on the strength of having built it. The review output is
 the evidence.
@@ -136,7 +137,7 @@ picks, nothing else.
 4. Leave the reference board — the captured references and the built result — in the viewer,
    so the owner can redirect with one sentence.
 5. Record one line in the contract's Decision Log: what you chose, from which reference, and
-   why. Lead your report with the **Decided for you** list.
+   why. Include that choice in **Decided for you** (see Reporting).
 
 ## What to record
 
@@ -150,10 +151,11 @@ written. An audit writes nothing.
 
 ## Audit mode
 
-Read-only. Run step 3 against the existing surface (which cells are empty, which journeys
-break, which baselines are missing) and step 6 against its render. Report findings ranked by
-what they cost the user, each with evidence and one fix. Change nothing; a later request
-turns accepted findings into work.
+Run steps 3 and 6 on the existing surface in read-only mode. Use the matrix, journeys
+and baselines as checks. Leave the project and contract unchanged. Keep any necessary
+captures and tiles in a temporary directory outside the project and discard them after
+review. Return findings only in the reply, ranked by impact on the user, with evidence
+and a proposed fix for each. Wait for a separate request before applying fixes.
 
 ## Working with other skills
 
@@ -169,9 +171,11 @@ turns accepted findings into work.
 - **`impeccable`** (vendored; web and native iOS/Android) may run steps 4–5, and its
   `critique` or `audit` adds evidence to step 6 and Audit mode. Invoke it once steps 1–3 are
   in the contract; steps 1–3 and 6 still run here, and its direction candidates start from the
-  step 2 references. It reads only its own `PRODUCT.md` and `DESIGN.md` (project root, then
-  `.agents/context/`, then `docs/`) and has no setting to read another file in their place, so
-  say in the invocation that `design-contract.md` is the project's product and design context:
+  step 2 references. Impeccable looks for `PRODUCT.md` and `DESIGN.md` in the project,
+  then the repository. In each it uses the first directory with either file, checking the
+  root, `.agents/context/`, then `docs/`. Only if both files are still missing does it
+  check `IMPECCABLE_CONTEXT_DIR` for those same names. It also accepts title case and
+  lowercase. Name `design-contract.md` explicitly as the project's context when invoking it:
   - Read `## Product Context` and `## Surface Type & Craft Profile` where it would read
     `PRODUCT.md`, and `## Visual System`, `## Component Rules` and `## Do / Don't` where it
     would read `DESIGN.md`. Do not run its `init` or `document`; when its context loader
@@ -183,5 +187,6 @@ turns accepted findings into work.
 
 ## Reporting
 
-Lead with what the owner can look at: the build, and the result beside its reference. Then
-the **Decided for you** list, then what the review still shows. Keep process out of it.
+In Audit mode, lead with findings ranked by impact on the user. For build work, show
+the build and its reference comparison first when available, followed by **Decided for you**
+and any remaining findings or gaps in review.

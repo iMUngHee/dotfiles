@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 const CARD = {
@@ -302,6 +302,15 @@ test('old card-1/board-1 values are discarded', async ($, on) => {
   await ui.unmount()
 })
 
+const COMPOSE = {
+  model: 'm',
+  promptModel: 'm',
+  surfaces: [],
+  tools: [],
+  outputStyle: null,
+  traits: [],
+} as const
+
 test('prompt.compose stamps the hook only with the card in, at most every ten minutes', async ($, on) => {
   const calls: string[][] = []
   let now = 1_000_000
@@ -322,34 +331,26 @@ test('prompt.compose stamps the hook only with the card in, at most every ten mi
   on('prompt.compose', () => ({ sections: [] }))
   const stamps = (session: string) =>
     calls.filter(a => a.join(' ').includes(`session heartbeat --session ${session} --compose`)).length
-  const request = {
-    model: 'm',
-    promptModel: 'm',
-    surfaces: [],
-    tools: [],
-    outputStyle: null,
-    traits: [],
-  } as const
 
   // No seat, no section: nothing reached the model, so nothing is stamped.
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  expect((await $.prompt.compose(request)).sections.length).toBe(0)
+  expect((await $.prompt.compose(COMPOSE)).sections.length).toBe(0)
   expect(stamps('s-1')).toBe(0)
 
   isMember = true
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const first = await $.prompt.compose(request)
+  const first = await $.prompt.compose(COMPOSE)
   expect(first.sections.some(s => s.id === 'gaebu:card')).toBe(true)
-  await $.prompt.compose(request)
+  await $.prompt.compose(COMPOSE)
   expect(stamps('s-1')).toBe(1)
   now += 600_000
-  await $.prompt.compose(request)
+  await $.prompt.compose(COMPOSE)
   expect(stamps('s-1')).toBe(2)
 
   // /clear starts a new session id, which gets its own stamp at once.
   id = 's-2'
   await $.prompt.submit({ text: 'x', origin: { kind: 'unclassified' } } as never)
-  await $.prompt.compose(request)
+  await $.prompt.compose(COMPOSE)
   expect(stamps('s-2')).toBe(1)
 })
 
@@ -406,6 +407,162 @@ test('the band shows my seat and what waits, or that I hold none', async ($, on)
   await band.press({ key: 'open-gaebu' })
   expect(opened).toEqual(['gaebu-board'])
   await band.unmount()
+})
+
+/** Sessions that hold a seat, over a clock the test moves. The id can move with an event or without one. */
+function sessionWorld(on: On) {
+  const w = {
+    clock: mock.clock(on, { now: 1_000_000 }),
+    id: 'alpha',
+    seated: ['alpha'],
+    refusesLoad: false,
+    /** The reads that fail, and the number a text card that is read now carries. */
+    failing: [] as ('json' | 'text' | 'board')[],
+    edition: 1,
+    /** Set to hold every card read of that session until the test lets it go. */
+    held: {} as Record<string, Promise<void>>,
+    calls: [] as string[],
+    status: undefined as string | undefined,
+  }
+  on('session.id', () => ({ value: w.id }))
+  // The kit takes only `{ skip }` from a test here (`{ id }` is the engine's alone), so the
+  // answer tells nothing: whether the load went through is whether the id moved.
+  on('session.load', (_, e) => {
+    if (!w.refusesLoad) w.id = e.id ?? 'fresh'
+    return { skip: 'answered by the kit' }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: { command: 'gaebu' } }))
+  on('ui.status', (_, e) => {
+    w.status = (e as { text?: string }).text
+    return { value: undefined }
+  })
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({ children: [] }))
+  on('prompt.compose', () => ({ sections: [] }))
+  on('process.run', async (_, e) => {
+    const argv = (e as { argv: string[] }).argv
+    w.calls.push(argv.join(' '))
+    const read = argv.includes('board') ? 'board' : !argv.includes('me') ? null : argv.includes('--json') ? 'json' : 'text'
+    if (read && w.failing.includes(read)) return ran(JSON.stringify({ reason: 'busy', message: 'state lock timed out' }), 1)
+    if (!argv.includes('me')) return defaultRun(argv)
+    const session = String(argv[argv.indexOf('--session') + 1])
+    await w.held[session]
+    if (!w.seated.includes(session)) return ran(JSON.stringify({ reason: 'not_member', message: 'session has no member' }), 1)
+    return argv.includes('--json') ? ran(JSON.stringify({ ...CARD, alias: session, chain: [`좌장군부 속관 주부 ${session}`] })) : ran(`[개부] ${session} card ${w.edition}`)
+  })
+  return w
+}
+
+async function cardSection($: Parameters<TestBody>[0]): Promise<string | undefined> {
+  return (await $.prompt.compose(COMPOSE)).sections.find(section => section.id === 'gaebu:card')?.text
+}
+
+test('a prompt composed right after the session id moved leaves the old card out', async ($, on) => {
+  const w = sessionWorld(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await cardSection($)).toContain('alpha card')
+
+  w.id = 'beta'
+  w.calls.length = 0
+  expect([w.id, (await cardSection($)) !== undefined]).toEqual(['beta', false])
+  // No section was added, so neither session may be told that one was.
+  expect(w.calls.filter(call => call.includes('--compose'))).toEqual([])
+})
+
+test('a session load clears the old seat as it settles, and a refused one keeps it', async ($, on) => {
+  const w = sessionWorld(on)
+  w.seated.push('beta')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  w.refusesLoad = true
+  await $.session.load({ id: 'beta' })
+  expect(await bandText($)).toContain('주부 alpha')
+  expect(await cardSection($)).toContain('alpha card')
+  expect(textOf(await ui.drawn())).toContain('hook adapter')
+  expect(w.status).toContain('주부 alpha')
+
+  w.refusesLoad = false
+  let release: () => void = () => {}
+  w.held['beta'] = new Promise<void>(resolve => { release = resolve })
+  await $.session.load({ id: 'beta' })
+  expect(await bandText($)).toBe('개부  일정을 읽는 중입니다')
+  expect(await cardSection($)).toBeUndefined()
+  expect(textOf(await ui.drawn())).not.toContain('hook adapter')
+  expect(w.status).toBeUndefined()
+
+  release()
+  await w.clock.settle()
+  expect(await bandText($)).toContain('주부 beta')
+  expect(await cardSection($)).toContain('beta card')
+  await ui.unmount()
+})
+
+test('a card read still running when a load settles never lands in the new session', async ($, on) => {
+  const w = sessionWorld(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  let release: () => void = () => {}
+  w.held['alpha'] = new Promise<void>(resolve => { release = resolve })
+  await w.clock.advance(30_000)
+  await $.session.load({ id: 'beta' })
+  release()
+  await w.clock.settle()
+  expect(await bandText($)).toBe('개부  이 세션은 아직 편성되지 않았습니다')
+  expect(await cardSection($)).toBeUndefined()
+})
+
+test('an id that moves with no event is noticed within a second', async ($, on) => {
+  const w = sessionWorld(on)
+  w.seated.push('beta')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  w.id = 'beta'
+  await w.clock.advance(1_000)
+  expect(await bandText($)).toContain('주부 beta')
+  expect(await cardSection($)).toContain('beta card')
+})
+
+test('failed card reads mark the last card stale once, until a read succeeds', async ($, on) => {
+  const w = sessionWorld(on)
+  on('prompt.submit', (_, e) => e)
+  /** What the next prompt carries when these reads fail: how many warnings, and which card. */
+  const promptAfter = async (...failing: typeof w.failing) => {
+    w.failing = failing
+    w.edition += 1
+    await $.prompt.submit({ text: 'x', origin: { kind: 'unclassified' } } as never)
+    const section = (await cardSection($)) ?? ''
+    return [section.match(/\[STALE\]/g)?.length ?? 0, section.match(/alpha card \d+/)?.[0]]
+  }
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await promptAfter()).toEqual([0, 'alpha card 2'])
+
+  expect([await promptAfter('json'), await promptAfter('text'), await promptAfter('text'), await promptAfter('text')])
+    .toEqual([[1, 'alpha card 2'], [1, 'alpha card 2'], [1, 'alpha card 2'], [1, 'alpha card 2']])
+  expect(await bandText($)).toContain('[PARTIAL]')
+
+  expect(await promptAfter()).toEqual([0, 'alpha card 7'])
+  expect(await bandText($)).not.toContain('[')
+})
+
+test('a card is current when only the board could not be read', async ($, on) => {
+  const w = sessionWorld(on)
+  w.failing = ['board']
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await bandText($)).toContain('[PARTIAL]')
+  expect(await cardSection($)).toContain('alpha card 1')
+  expect(await cardSection($)).not.toContain('[STALE]')
+})
+
+test('a first card read that fails puts nothing in the prompt', async ($, on) => {
+  const w = sessionWorld(on)
+  w.failing = ['json']
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await cardSection($)).toBeUndefined()
+  w.failing = ['text']
+  await w.clock.advance(30_000)
+  expect(await cardSection($)).toBeUndefined()
+  w.failing = []
+  await w.clock.advance(30_000)
+  expect(await cardSection($)).toContain('alpha card 1')
 })
 
 const SCHEDULE = {

@@ -99,7 +99,7 @@ async function main(args) {
     if (!safariAttach && !["open", "list_pages", "take_snapshot", "read", "click", "fill"].includes(action)) {
       throw new Error("Safari supports open, list_pages, take_snapshot, read, click and fill.");
     }
-    if (opening || safariAttach ? options.length : action === "list_pages" ? target !== undefined :
+    if (opening ? options.some(v => v !== "--brief") : safariAttach ? options.length : action === "list_pages" ? target !== undefined :
         !resume || !/^\d+\.\d+$/.test(target)) throw new Error(usage);
     if (action === "read") readOptions(options);
     if (action === "take_snapshot" && options.length || action === "click" && options.length !== 1 ||
@@ -388,7 +388,7 @@ async function main(args) {
       if (!page || existing.some(item => item.id === page)) throw new Error("Navigation failed. Check the URL and browser.");
       if (batch) {
         try {
-          await read(daemon, page, { ...extraction, isolated });
+          await read(daemon, page, extraction);
         } finally {
           if (resume) {
             try { await daemon.call("close_page", { pageId: page }); }

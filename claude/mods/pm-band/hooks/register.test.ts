@@ -95,6 +95,7 @@ function world(on: On, env: Record<string, string> = { HOME }) {
     hold: null as null | Promise<void>,
     /** What the mods beneath pm-band draw in the band; nothing by default. */
     beneath: null as null | string,
+    refusesLoad: false,
   }
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -103,6 +104,12 @@ function world(on: On, env: Record<string, string> = { HOME }) {
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: w.sessionId }))
+  // The kit takes only `{ skip }` from a test here (`{ id }` is the engine's alone), so the
+  // answer tells nothing: whether the load went through is whether the id moved.
+  on('session.load', ($, e) => {
+    if (!w.refusesLoad) w.sessionId = e.id ?? 'sid-new'
+    return { skip: 'answered by the kit' }
+  })
   on('session.cwd', () => ({ value: '/work/tree' }))
   on('ui.panes', () => ({
     value: w.panes.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
@@ -210,7 +217,7 @@ describe('register', () => {
     expect(w.reads.map(path => path.replace(/\\/g, '/').replace(/^[A-Za-z]:/, ''))).toEqual([`${MAIN}/${PLAN_REL}`])
     const resolver = w.runs.find(r => r.argv.includes('resolve-session'))
     expect(resolver?.argv[1]).toBe(`${HOME}/.config/ai/lib/worktree.mjs`)
-    // resolvedOf hides the pane on git's English "not a git repository"; a translated git words it otherwise.
+    // resolvedOf hides the band line on git's English "not a git repository"; a translated git words it otherwise.
     expect(resolver?.init?.env).toEqual({ PM_SESSION_TOOL: 'claude', PM_SESSION_ID: 'sid-a', LC_ALL: 'C' })
   })
 
@@ -270,6 +277,17 @@ describe('register', () => {
     expect(await bandText($)).toBe('▶ demo  ▰▰▱▱ 2/4  pm-band plan.ts ⚠\n\nstepsgraph')
   })
 
+  test('a failed refresh marks a kept "no plan" too', async ($, on) => {
+    const w = world(on)
+    w.resolver = () => ({ status: 'unbound', main_root: MAIN })
+    await started($, w)
+    w.resolver = () => ({ fail: 'boom' })
+    await $.tool.call({ tool: 'Bash', command: 'true' })
+    await w.clock.advance(SETTLE)
+
+    expect(await bandText($)).toBe('○ no plan ⚠')
+  })
+
   test('the band yields to a survey and keeps what the mods beneath draw', async ($, on) => {
     const w = world(on)
     w.beneath = '✉ wogi · 2 new'
@@ -297,6 +315,26 @@ describe('register', () => {
     await w.clock.advance(SETTLE)
 
     expect(w.runs.filter(r => r.argv.includes('resolve-session')).length).toBe(2)
+  })
+
+  test('a loaded session starts with nothing of the last one, before any timer; a refused load changes nothing', async ($, on) => {
+    const w = world(on)
+    await started($, w)
+    const ui = await openPane($, w)
+    const before = await bandText($)
+    expect(before).toContain('demo')
+
+    w.refusesLoad = true
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe(before)
+
+    w.refusesLoad = false
+    w.resolver = () => ({ fail: 'b is not readable yet' })
+    await $.session.load({ id: 'sid-b' })
+    expect(await bandText($)).toBe('')
+    expect(textOf(await ui.drawn())).not.toContain('demo')
+    await w.clock.advance(SETTLE)
+    expect(await bandText($)).toBe('⚠ plan: b is not readable yet')
   })
 
   test("a refresh still running when the session changes never lands in the new one", async ($, on) => {
@@ -411,15 +449,56 @@ ${'━'.repeat(8)}${'─'.repeat(70)}
     expect(text).toContain('The backlog is empty.')
     expect(await ui.find({ type: 'Client' })).toBeUndefined()
 
-    w.resolver = () => ({ fail: 'resolver crashed' })
-    await $.tool.call({ tool: 'Bash', command: 'true' })
-    await w.clock.advance(SETTLE)
-    await ui.press({ key: 'tab-backlog' })
-    // A failed resolve keeps the last good listing and names the failure under it.
-    text = textOf(await ui.drawn())
-    expect(text).toContain('The backlog is empty.')
-    expect(text).not.toContain('loading…')
   })
+
+  test('a listing of an unexpected shape is named in both tabs, not drawn', async ($, on) => {
+    const w = world(on)
+    w.listing = () => ({ eligible: [{}], blocked: [], inbox: 0 }) as unknown as Listing
+    await started($, w)
+    const ui = await openPane($, w)
+    for (const key of ['tab-backlog', 'tab-graph']) {
+      await ui.press({ key })
+      expect(textOf(await ui.drawn())).toContain('⚠ backlog: unexpected list output')
+    }
+  })
+
+  const KEPT: [string, Listing, string][] = [
+    ['a listing', LISTING, 'needs-demo'],
+    ['an empty listing', { eligible: [], blocked: [], inbox: 0 }, 'The backlog is empty.'],
+  ]
+  for (const [kind, good, kept] of KEPT) {
+    test(`a failed read keeps ${kind} and names the failure once above it, in both tabs, until a read succeeds`, async ($, on) => {
+      const w = world(on)
+      w.listing = () => good
+      await started($, w)
+      const ui = await openPane($, w)
+      /** Both tabs as a refresh leaves them, and the rows the drawing takes. */
+      const refreshed = async () => {
+        await $.tool.call({ tool: 'Bash', command: 'true' })
+        await w.clock.advance(SETTLE)
+        await ui.press({ key: 'tab-backlog' })
+        const backlog = textOf(await ui.drawn())
+        await ui.press({ key: 'tab-graph' })
+        return { backlog, graph: textOf(await ui.drawn()), rows: (await ui.find({ type: 'Client' }))?.props.height }
+      }
+      const before = await refreshed()
+
+      w.listing = () => ({ fail: 'offline' })
+      const failed = await refreshed()
+      expect(failed.backlog.match(/⚠( backlog:)? offline/g)).toEqual(['⚠ backlog: offline'])
+      expect(failed.graph.match(/⚠( backlog:)? offline/g)).toEqual(['⚠ backlog: offline'])
+      expect(failed.backlog.indexOf('⚠')).toBeLessThan(failed.backlog.indexOf(kept))
+      // The line takes its row from the drawing, so the pane does not grow.
+      if (good === LISTING) expect(failed.rows).toBe(Number(before.rows) - 1)
+
+      w.listing = () => good
+      w.resolver = () => ({ fail: 'resolver crashed' })
+      expect((await refreshed()).graph).toContain('⚠ backlog: resolver crashed')
+
+      w.resolver = () => BOUND
+      expect(await refreshed()).toEqual(before)
+    })
+  }
 
   test('off the terminal the tab strip is native Buttons, the shown one primary, with no rule', async ($, on) => {
     const w = world(on)

@@ -12,8 +12,11 @@ a review script; it needs `npm install` in the skill directory (`interface.md`).
 
 ## 0. Capture
 
-Run the real build with realistic fixtures. Capture every screen and every state the
-contract names, at the medium's extremes (`media.md`), into `.agents/design/review/`.
+Run the real build with realistic fixtures. Capture every in-scope screen and state at
+the medium's extremes (`media.md`). For build work, save captures in `.agents/design/review/`.
+In Audit mode, keep captures and tiles outside the project in a temporary directory,
+then discard them. Report observations and measurements in the reply. Leave the
+contract and build unchanged.
 Screens you could not capture are listed as not reviewed — never passed over in silence.
 
 Menus, flyouts, tooltips, dropdowns and many dialogs are separate windows or layers that a
@@ -64,7 +67,8 @@ toolbar, list row, dialog and form. In each, check:
   each row of controls and compare centre lines yourself. When the surface exposes nothing
   (custom drawing), say so; tiles are then the only check.
 
-Each script prints its own usage. Treat every reported delta as real until you have looked
+The `.mjs` scripts print their usage with `--help`; the header comment of the other two says
+how to run them. Treat every reported delta as real until you have looked
 at that spot in a tile.
 
 ## 3. Census — consistency lives in the source
@@ -116,15 +120,19 @@ did not anticipate in Findings.
 Put each main screen next to the reference it was taken from, at the same size. Ask one
 question: would someone shown both believe they are products of the same quality? Name what
 makes the build look less finished — thinner hierarchy, weaker spacing rhythm, flatter
-surfaces, stock controls showing through, missing imagery, default icons — and fix those
-things specifically.
+surfaces, stock controls showing through, missing imagery, default icons — and propose
+a specific fix for each.
 
 Also put it next to a stock app of the toolkit and the owner's other apps. If it is
 indistinguishable from either, the direction did not make it into the build.
 
 ## 6. A reviewer in a separate context
 
-Hand the captures to a reviewer that has not seen the code or the contract's reasoning — a
+If delegation or sharing the captures is unavailable or unauthorized, finish the checks
+you can run and report why independent review remains outstanding. A self-check cannot
+substitute for an independent review.
+
+Otherwise hand the captures to a reviewer who has not seen the code or the contract's reasoning — a
 fresh agent in its own context, or another available session. The builder's knowledge of
 what was intended is exactly what must be absent. Give it only:
 
@@ -164,8 +172,11 @@ Record each finding as:
   misaligned icon, a mid-word break, three greys for one role, a missing rename.
 - **polish**: a competent reviewer would mention it but not mind.
 
-Fix blocks and degrades that fall inside the work's scope and run the affected steps again.
-For build work, add any newly confirmed in-scope path or state to the contract. After fixing
+In Audit mode, stop at the findings. Include the evidence itself in the reply so it
+remains useful after temporary files are gone.
+
+For build work, fix in-scope blocks and degrades and run the affected steps again.
+Add any newly confirmed in-scope path or state to the contract. After fixing
 it, repeat the task from the same starting state and replay the affected contract journeys.
 Findings about screens the work only touched through shared values — their own layout, their
 own controls — are reported as out of scope with their severity, not fixed and not hidden.
@@ -196,5 +207,5 @@ Pick a method when a finding leaves a specific question to answer.
 ## Reporting
 
 State what was reviewed and how, what was found and fixed, what remains with its severity,
-and what was not reviewed. Attach the build beside its reference. Never write that the
+and what was not reviewed. For build work, attach the build beside its reference. Never write that the
 surface is finished on the strength of having built it — say what the review showed.

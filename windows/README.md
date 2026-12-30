@@ -76,7 +76,7 @@ Re-run any time with `cfg-sync`.
 | Surface | How it installs | Hooks run? |
 |---|---|---|
 | Claude Code (CLI) | winget `Anthropic.ClaudeCode` | yes, through Git Bash |
-| Claude Desktop / Cowork | winget `Anthropic.Claude` | no |
+| Claude Desktop / Cowork | winget `Anthropic.Claude` | only in Code sessions |
 | Codex CLI | npm `@openai/codex` | yes, through Git Bash |
 | Codex desktop app | Microsoft Store `9PLM9XGG6VKS` | no |
 
@@ -86,8 +86,8 @@ Codex into the ChatGPT desktop app, which ships through the Store — and the Ap
 it installs is in fact named `OpenAI.Codex`. The `ChatGPT` results in the winget
 repo (`j178`, `lencx`, `sonnylab`) are third-party wrappers, not this.
 
-The two GUI surfaces read the same deployed `~/.claude` and `~/.codex` files but
-run no hooks, which is why `claude/CLAUDE.md` scopes its "Hook-Enforced" section
+The two GUI surfaces read the same deployed `~/.claude` and `~/.codex` files, but
+hooks run only in the Code sessions of Claude Desktop, which is why `claude/CLAUDE.md` scopes its "Hook-Enforced" section
 explicitly — a protection that is only asserted, never executed, is worse than
 no claim at all.
 
@@ -146,7 +146,7 @@ there is nothing to symlink. So the repo's contribution is packaging:
 
 ```powershell
 cowork-skills                     # zip every skill to windows/dist/cowork-skills/
-cowork-skills -Only design,grill  # just these
+cowork-skills -Only design,retro  # just these
 cowork-skills -List               # report only
 ```
 
@@ -187,7 +187,7 @@ via AppleScript). There is no equivalent here, so Windows always notifies.
 | Font is not from winget | winget's whole Nerd Font catalogue is one package (`DEVCOM.JetBrainsMonoNerdFont`), and `ghostty/config` pins FiraCode. `scripts/install-nerdfont.ps1` fetches it from `ryanoasis/nerd-fonts` with SHA-256 verification and installs per-user (no elevation), the same shape as the ghostty AppImage step on Linux. |
 | No tmux | No native Windows port. Windows Terminal panes cover the splitting; the tmux status scripts, pane labels and the `claude`/`codex` wrapper functions in `.zshrc` have no counterpart. |
 | No Ghostty | No Windows build. `ghostty/config` maps to Windows Terminal except `adjust-cell-height` and the cursor-smear shader, which have no WT setting. |
-| No Claude Code sandboxing | Native Windows does not support it. `claude/settings.json` already sets `sandbox.enabled: false`. |
+| No Claude Code sandboxing | Native Windows does not support it, and `claude/settings.json` does not turn it on. |
 | Prompt `git:(x)` clean mark | zsh shows `✔` when clean; starship has no "clean" variable, so clean renders as bare `git:(main)`. Dirty still shows `✗`. |
 | No `make`, so no `make test` / `make reinstall` for pager | `make` is not installed, and installing it would not bring those targets back: `test` runs `go test -race`, `-race` needs cgo, and the Makefile exports `CGO_ENABLED=0` precisely so no C toolchain is ever required. Race is out of reach here anyway — TSan references `WakeByAddressSingle`/`WakeByAddressAll`, and zig's bundled MinGW ships no `libsynchronization` to resolve them from. `scripts/install-pager.ps1` covers `make reinstall` minus its test gate — staged build, smoke, swap by rename, last three binaries kept; the gate that does run is `go test ./...` without `-race`, which passes in full. |
 | `git status` shows every tracked file modified | A clone made before `.gitattributes` landed keeps index stat entries sized for the CRLF working tree, so every file reads as modified while `git diff` is empty and `git merge --ff-only` refuses to run. `git add --renormalize .` clears it: the blobs already match, so nothing is staged. Hit in both this repo and `pager`. |

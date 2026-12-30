@@ -211,6 +211,7 @@ for (const tool of ["functions.exec_command", "mcp__host__exec_command"]) {
       'cat "C:\\Users\\me\\PRIVATE.KEY"',
       "cat ./bundle.p12",
       "cat ./bundle.pfx;",
+      "cat AuthKey.p8",
       "cat credentials/token",
       "cat secrets/token",
       "cat service-secret.txt",
@@ -218,6 +219,55 @@ for (const tool of ["functions.exec_command", "mcp__host__exec_command"]) {
       const result = run("protect-files.sh", tool, { command });
       assert.equal(result.status, 2, command + result.stderr);
     }
+  });
+}
+
+// Code that reads an environment variable or a jq field names no file. The
+// second list keeps the same words blocked where they can be a real path.
+for (const [runtime, tool] of [["claude", "Bash"], ["codex", "functions.exec_command"]]) {
+  test(`${runtime} lets environment and jq field access through`, () => {
+    for (const command of [
+      "node -e 'console.log(process.env.HOME, process.env)'",
+      "node -e 'spawn(x, { env: { ...process.env, PATH: bin + process.env[\"PATH\"] } })'",
+      "cat > a.ts <<'E'\nconst mode = import.meta.env.MODE;\nreturn this.env.LOADER;\nE",
+      "cat > a.go <<'E'\ncmd.Env = append(os.Environ(), extra)\nE",
+      "jq -r 'to_entries[] | \"\\(.key):\\(.value|type)\"' a.json",
+      "jq -r '.hooks | to_entries[] | .key as $k | [.key,.value] | {a:1, .key}' a.json",
+      "jq '.list[].key' a.json",
+    ]) {
+      const result = run("protect-files.sh", tool, { command }, process.env, runtime);
+      assert.equal(result.status, 0, `${command}\n${result.stderr}`);
+    }
+  });
+
+  test(`${runtime} still blocks files whose names look like that access`, () => {
+    for (const command of [
+      "cat .env",
+      "cat .env.production",
+      "source ./app/.env; node -e 'process.env.HOME'",
+      "cat config/process.env",
+      "cat ./this.env",
+      "cat {.env,.key}",
+      "cat server.key",
+      "cat ~/{a,b}.key",
+      "cat server[12].key",
+      "cat .key",
+      "jq '[.key]' .env",
+      "echo \"$(cat tls.key)\"",
+    ]) {
+      const result = run("protect-files.sh", tool, { command }, process.env, runtime);
+      assert.equal(result.status, 2, command);
+      assert.match(result.stderr, /Blocked/);
+    }
+  });
+
+  test(`${runtime} still blocks when the code forms cannot be filtered out`, () => {
+    const broken = mkdtempSync(join(root, "broken-sed-"));
+    writeFileSync(join(broken, "sed"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+    const env = { ...process.env, PATH: broken + delimiter + process.env.PATH };
+    const result = run("protect-files.sh", tool, { command: "cat .env" }, env, runtime);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /Blocked/);
   });
 }
 

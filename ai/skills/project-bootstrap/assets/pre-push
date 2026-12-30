@@ -13,7 +13,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 # The checks read the working tree, so an uncommitted edit could hide a
 # violation that the pushed commit still has.
-if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+status=$(git status --porcelain --untracked-files=normal) || exit 2
+if [ -n "$status" ]; then
 	echo "pre-push: the working tree has uncommitted changes; commit or clean them before pushing, because the checks read the working tree" >&2
 	exit 1
 fi
@@ -31,5 +32,8 @@ done
 if scripts/check.sh --passed; then
 	echo "pre-push: HEAD already passed scripts/check.sh here; skipping the fast check"
 	exit 0
+elif [ "$?" -ne 1 ]; then
+	echo "pre-push: could not check the pass record" >&2
+	exit 2
 fi
 exec scripts/check.sh --fast

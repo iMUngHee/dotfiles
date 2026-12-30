@@ -22,9 +22,6 @@ const EDGES: GraphEdge[] = [
 ]
 const SIZE = { columns: 60, rows: 20 }
 
-const isInside = (p: { x: number; y: number }, size = SIZE) =>
-  p.x >= 0 && p.y >= 0 && p.x <= size.columns - 1 && p.y <= size.rows - 1
-
 describe('layout', () => {
   test('the same graph and size settle to the same places', () => {
     const one = settle(NODES, EDGES, SIZE)
@@ -38,9 +35,7 @@ describe('layout', () => {
 
     expect(ticks).toBeLessThan(400)
     expect(Object.keys(layout.pos).sort()).toEqual(NODES.map(n => n.id).sort())
-    // No "inside the grid" here on purpose: unbounded is what graph.tsx runs,
-    // and under it the region is a camera, not a fence. The bounded case has
-    // its own test below.
+    // No "inside the grid" here on purpose: the region is a camera, not a fence.
   })
 
   test('connected nodes end nearer each other than unconnected ones on average', () => {
@@ -76,19 +71,14 @@ describe('layout', () => {
     expect(after.pos['#A']).not.toEqual(pos['#A'])
   })
 
-  test('unbounded, nodes may leave the region; bounded, they never do', () => {
+  test('nodes may leave a region too small for them', () => {
     const tiny = { columns: 12, rows: 3 }
-    const start = { pos: placed(NODES, EDGES, tiny), temperature: startTemperature(tiny) * 4 }
-    let free = start
-    let kept = start
-    for (let i = 0; i < 200; i++) {
-      // Unbounded is the default, because it is what graph.tsx runs; bounded
-      // is the one that has to ask.
-      free = tick(NODES, EDGES, free, tiny).layout
-      kept = tick(NODES, EDGES, kept, tiny, new Set(), { isBounded: true }).layout
-    }
-    expect(Object.values(free.pos).some(p => !isInside(p, tiny))).toBe(true)
-    expect(Object.values(kept.pos).every(p => isInside(p, tiny))).toBe(true)
+    let layout = { pos: placed(NODES, EDGES, tiny), temperature: startTemperature(tiny) * 4 }
+    for (let i = 0; i < 200; i++) layout = tick(NODES, EDGES, layout, tiny).layout
+
+    const isInside = (p: { x: number; y: number }) =>
+      p.x >= 0 && p.y >= 0 && p.x <= tiny.columns - 1 && p.y <= tiny.rows - 1
+    expect(Object.values(layout.pos).every(isInside)).toBe(false)
   })
 
   test('kept places survive a new graph; new nodes land near a placed neighbour', () => {

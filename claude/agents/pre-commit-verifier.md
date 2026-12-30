@@ -16,7 +16,7 @@ git diff --cached --name-only 2>/dev/null
 # 2. Unstaged (working tree)
 git diff --name-only 2>/dev/null
 # 3. Fallback: inspect the last commit (post-commit review mode)
-git diff --name-only HEAD~1 2>/dev/null
+git show --first-parent --name-only --format= HEAD 2>/dev/null
 ```
 
 ### Validated active plan input (for Scope Creep check only)
@@ -24,14 +24,12 @@ git diff --name-only HEAD~1 2>/dev/null
 The dispatcher may provide this record from its already validated session-routing block:
 
 ```text
-validated_plan_path: <canonical repository-relative plan path>
+validated_plan_path: <absolute path of the plan file>
 validated_plan_status: active
-validated_plan_main_root: <canonical main checkout>
 ```
 
-Use the record only when all three fields are present, `validated_plan_status` is exactly
-`active`, and `validated_plan_path` resolves below `validated_plan_main_root`. Read that
-plan's `title` and `files_affected` for Check 5. Never rediscover a plan from checkout
+Use the record only when both fields are present, `validated_plan_status` is exactly
+`active`, and the file exists. Read that plan's `title` and `files_affected` for Check 5. Never rediscover a plan from checkout
 state, the current branch, another worktree, or a launcher selection. If the dispatcher
 does not provide a valid record, Scope Creep reports `— (no validated active plan,
 skipped)`; plan absence is not an error.
@@ -60,7 +58,7 @@ For each changed file, check:
   - GitHub tokens: `ghp_[0-9a-zA-Z]{36}`, `gho_[0-9a-zA-Z]{36}`, `ghs_[0-9a-zA-Z]{36}`, `ghu_[0-9a-zA-Z]{36}`, `github_pat_[0-9a-zA-Z_]{22,}`
   - Slack tokens: `xox[bpars]-[0-9a-zA-Z-]{10,}`
   - Google API key: `AIza[0-9A-Za-z_-]{35}`
-  - OpenAI key: `sk-[0-9a-zA-Z]{20,}`
+  - OpenAI and Anthropic keys: `(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}`
   - Private key block: `-----BEGIN[[:space:]]+(RSA |EC |OPENSSH )?PRIVATE KEY-----`
 - SQL injection: string concatenation in queries instead of parameterized queries
 - XSS: unescaped user input rendered in HTML/templates
@@ -91,7 +89,7 @@ Measure the total size of the pending change — staged and unstaged together, f
 { git diff --numstat --cached 2>/dev/null; git diff --numstat 2>/dev/null; } \
   | awk '{a+=$1; r+=$2} END {print a+r}'
 # Post-commit review fallback (only if the above yields 0):
-# git diff --numstat HEAD~1 2>/dev/null | awk '{a+=$1; r+=$2} END {print a+r}'
+# git show --first-parent --numstat --format= HEAD 2>/dev/null | awk '{a+=$1; r+=$2} END {print a+r}'
 ```
 
 Thresholds (insertions + deletions combined):
@@ -111,7 +109,7 @@ Compare the staged file list against the plan's `files_affected` and `title`:
 False-positive suppression:
 - If `files_affected` is empty or has a single entry, skip (plan is too coarse to compare).
 - If staged file count ≤ 2, skip (small changes generate noise).
-- Always treat the following paths as OK regardless of the plan: `.agents/plans/*.md`, `MEMORY.md`, `MEMORY.private.md`, `memory/**/*.md` (these are meta-work that supports any plan).
+- Always treat the following paths as OK regardless of the plan: `.agents/plans/*.md`, `MEMORY.md`, `memory/**/*.md` (these are meta-work that supports any plan).
 
 ### 6. Convention Drift
 
@@ -132,7 +130,7 @@ Pattern-match the staged diff `+` lines only. Do NOT reason about algorithms or 
 
 Patterns:
 - Empty catch / except blocks: `catch\s*\([^)]*\)\s*\{\s*\}` or `except[^:]*:\s*pass`
-- Assignment in condition: `if\s*\([^)]*[^=!<>]=[^=][^)]*\)` (excluding `==`, `<=`, `>=`, `!=`)
+- Assignment in condition: `if\s*\([^)]*[^=!<>]=[^=>][^)]*\)` (excluding `==`, `<=`, `>=`, `!=`, `=>`)
 - New `any` type introduced in TypeScript (only on `+` lines; ignore pre-existing `any`).
 - Python `None` comparison via `==` / `!=` instead of `is` / `is not`.
 - New exported function whose parameters are dereferenced without null/undefined guard or optional-chaining on the very next lines.

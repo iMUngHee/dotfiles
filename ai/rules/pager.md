@@ -24,8 +24,10 @@ send is not. Send when one of these holds — not otherwise.
 ## How
 
 Two channels reach another session, and their inboxes do not cross over: a
-`SendMessage` never lands in `msg_list`, and a `pager send` never lands in the peer's
-built-in inbox. Pick one per exchange and expect the reply on that same one.
+`SendMessage` never lands in `msg_list`, and the body of a `pager send` never lands in
+the peer's built-in inbox. Pick one per exchange and expect the reply on that same one.
+A Claude peer gets only a one-line `[pager-poke]` notice there; answer the mail with
+`pager send`, even when the notice suggests `SendMessage`.
 
 - **Default — `pager`.** `pager who` for the name, then `pager send <name> "<body>"`.
   The only channel that reaches Codex, and the only one with an inbox you can read

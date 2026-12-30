@@ -158,7 +158,11 @@ resolve_base() {
 # End of the base resolver, kept identical in check.sh and check-layers.sh.
 
 
-clean() { [ -z "$(git status --porcelain --untracked-files=normal)" ]; }
+clean() {
+	local status
+	status=$(git status --porcelain --untracked-files=normal) || exit 2
+	[ -z "$status" ]
+}
 
 # A pass is keyed by commit (a commit message can change a ratchet verdict),
 # base, tool versions and date (exceptions and deadlines expire).
@@ -199,6 +203,11 @@ scan_patterns() {
 		if ! [[ $id =~ ^[A-Za-z0-9_-]+$ ]] || [ -z "$fix" ] ||
 			! [[ $rmode =~ ^(ban|ratchet)$ ]] || ! [[ $deadline =~ ^(-|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]]; then
 			echo "$patterns:$row: expected id, ere, allow, ban|ratchet, YYYY-MM-DD|-, reason, fix separated by tabs"
+			setup=1
+			continue
+		fi
+		if [ -e "$tmp/hits.$id" ]; then
+			echo "$patterns:$row: duplicate id $id"
 			setup=1
 			continue
 		fi
@@ -893,7 +902,7 @@ export CHECK_RESOLVED_BASE=$gate_base CHECK_BASE_ERROR
 
 if [ "$mode" = passed ]; then
 	# A run without a base never compared growth, so it never counts.
-	[ -n "$gate_base" ] && clean && grep -qE "^(fast|full) $(pass_key)\$" "$passes" 2>/dev/null
+	[ -n "$gate_base" ] && clean && [ -f "$passes" ] && grep -qE "^(fast|full) $(pass_key)\$" "$passes"
 	exit
 fi
 
@@ -963,7 +972,7 @@ if [ ${#failed[@]} -gt 0 ]; then
 	done
 	exit 1
 fi
-echo "check.sh $mode: ok in $((SECONDS - started))s"
 if clean; then
 	echo "$mode $(pass_key)" >>"$passes"
 fi
+echo "check.sh $mode: ok in $((SECONDS - started))s"

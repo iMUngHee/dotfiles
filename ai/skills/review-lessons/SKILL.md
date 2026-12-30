@@ -1,6 +1,6 @@
 ---
 name: review-lessons
-description: "Own .agents/review-lessons.md: record a LOCAL lesson, collect review feedback from the user's own past PRs, and re-evaluate every existing entry so the file stays current without anyone curating it. TRIGGER: from /retro — always for LOCAL harvest, and for a full collection when the file is missing or its Collected date is over 30 days old. SKIP: a consumer that only needs to read the file, a session with no code and no critique, a collection while gh is unauthenticated (a LOCAL record needs no network)."
+description: "Own .agents/review-lessons.md: record a LOCAL lesson, collect review feedback from the user's own past PRs, and re-evaluate every existing entry so the file stays current without anyone curating it. TRIGGER: from /retro — always for LOCAL harvest, and for a full collection when the file is missing, says `Collected never`, or was collected over 30 days ago. SKIP: a consumer that only needs to read the file, a session with no code and no critique, a collection while gh is unauthenticated (a LOCAL record needs no network)."
 allowed-tools: Bash, Read, Write, Edit
 disable-model-invocation: false
 ---
@@ -30,37 +30,29 @@ Stop with a plain message if any of these fail — never write a partial file.
 
 ```bash
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "not in a git repo"; exit 1; }
-gh auth status >/dev/null 2>&1        || { echo "gh not authenticated"; exit 1; }   # collection only
+main_root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+git -C "$main_root" check-ignore -q .agents/review-lessons.md ||
+  { echo "not saved: $main_root/.agents/review-lessons.md is not a path Git ignores, or is tracked"; exit 1; }
 ```
 
-Recording a `LOCAL` entry touches no network: it needs only the git check, then goes straight
-to §6 and §7. The `gh` check and §2–§5 belong to a collection run; when `gh` is
+The file holds internal PR numbers and reviewer names (this skill itself must not), so it is
+written only where Git ignores it. `check-ignore` fails for a path that is not ignored, for a
+tracked file and for a Git error. In each case write nothing, there or anywhere else, and pass
+on the message without the lessons themselves. Leave the ignore rules to the user.
+
+Recording a `LOCAL` entry touches no network: after these checks it goes straight to §6 and §7.
+A collection run also needs `gh auth status` to succeed, then does §2–§5. When `gh` is
 unauthenticated, still record the LOCAL entries and report the collection as skipped.
 
-Derive every identifier from the remote rather than hardcoding it — this skill lives in a
-public repository and must carry no organisation-specific host, slug, account, or PR number,
-including in examples and error text:
-
-```bash
-host=$(gh repo view --json url --jq '.url | split("/")[2]')
-owner=$(gh repo view --json owner --jq .owner.login)
-name=$(gh repo view --json name --jq .name)
-me=$(gh api --hostname "$host" user --jq .login)
-```
-
-`gh api` defaults to the public host, so `--hostname "$host"` is required on every call —
-without it an enterprise host returns 404 for every path.
-
-`gh repo view` resolves the repo the way `gh` itself does. On a fork that is the upstream
-default; if the PRs you want are on the fork, say which repo was targeted in the output
-header so the sample is explainable.
+This skill lives in a public repository, so it carries no organisation-specific host, slug,
+account, or PR number, including in examples and error text. §3 derives them from the remote.
 
 ## 2. Sample
 
 Stated in the output so the sample can be reproduced:
 
-- PRs authored by the current user: `gh pr list --author @me --state all`
-  (use `--author @me` — a literal login may not match, depending on the host)
+- PRs authored by the current user, in the repository that `gh repo view` resolves. On a fork
+  that is the upstream default, so name the repository in the output header
 - Ordered by creation date, newest first; open, merged and closed PRs all count
 - Scan **40 PRs**, target **20 distinct feedback threads**
 - Hitting the PR cap first is a normal outcome. Report the shortfall; do not widen silently
@@ -68,28 +60,15 @@ Stated in the output so the sample can be reproduced:
 Count threads, not comments: one contested point with a long reply chain, or one reviewer
 splitting a single concern across several lines, would otherwise dominate the sample.
 
-## 3. Fetch — one batched GraphQL query
-
-REST needs three calls per PR. GraphQL aliases fetch every PR in a **single** request, and
-returns review threads pre-grouped instead of leaving you to reassemble them from
-`in_reply_to_id`. A 40-PR query is roughly 11 KB of query text and stays well inside limits.
-
-Build the query with `jq`, not a shell loop. **In zsh an unquoted `$var` does not word-split**,
-so `for n in $nums` silently iterates once with the whole string as `n` and produces a query
-covering a single PR. Generating the text in `jq` avoids the shell's splitting rules entirely:
+## 3. Fetch
 
 ```bash
-q=$(gh pr list --author @me --state all --limit 40 --json number \
-  | jq -r --arg o "$owner" --arg n "$name" '
-      "query { repository(owner: \"\($o)\", name: \"\($n)\") { "
-      + ([.[].number | "p\(.): pullRequest(number: \(.)) { number title createdAt
-          reviewThreads(first:30){nodes{isResolved comments(first:10){nodes{author{login __typename} path body}}}}
-          reviews(first:20){nodes{author{login __typename} body state}}
-          comments(first:30){nodes{author{login __typename} body}} }"] | join(" "))
-      + " } }"')
-
-gh api --hostname "$host" graphql -f query="$q"
+out=$(mktemp) && node ~/.config/ai/skills/review-lessons/collect.mjs > "$out" && echo "$out"
 ```
+
+The printed path holds `repository`, `me` and `pullRequests`, with every page of the three
+sources. No path means the collection failed: report the reason it printed and leave the
+existing lessons file as it is. An empty `pullRequests` is a finished collection of 0 PRs.
 
 Three sources, because a point can land in any of them:
 
@@ -107,7 +86,7 @@ feedback received".
 | Author | Treatment |
 |---|---|
 | `author.__typename == "Bot"` | **Exclude.** Feeding AI-authored review back into an AI turns its own output into a norm |
-| The PR author (`$me`) | Not feedback. Evidence of how the point was **resolved** |
+| The PR author (`me`) | Not feedback. Evidence of how the point was **resolved** |
 | Anyone else | The feedback itself |
 
 Use `__typename`, not a login pattern. A bot's REST `login` may end in `[bot]` while the same
@@ -151,7 +130,7 @@ marked `Source: LOCAL`.
   is invent one — record only what the user actually said, in their reasoning, so a wrong
   summary is visible and correctable rather than laundered into a rule.
 - A collection run never deletes `LOCAL` entries; they have no PR to re-derive them from.
-- In a repository that enforces its rules by machine — it has `scripts/check-data/banned-patterns.tsv`
+- In a repository that enforces its rules by machine — it has `<repo>/scripts/check-data/banned-patterns.tsv`
   or `.ai/rules` items tagged `[check: …]` — a lesson a machine could catch is not finished as
   prose. Give the entry `- Enforce: <the ban, banned-patterns line or tagged rule that would
   catch it>`, or `- Enforce: none — <why a machine cannot decide it>`. Writing that check is the
@@ -161,24 +140,15 @@ marked `Source: LOCAL`.
 
 ## 7. Write the output
 
-Path: `<main-root>/.agents/review-lessons.md`, where `<main-root>` is the main checkout, not
-the worktree the session happens to run in — one file per repository, read the same from
-every worktree:
-
-```bash
-main_root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-git -C "$main_root" check-ignore -q .agents/review-lessons.md || echo "not ignored"
-```
-
-The file may contain internal PR numbers and reviewer names (the skill itself must not), so
-it must stay out of git. Nothing here adds the ignore entry: when the check prints
-`not ignored`, write the file and tell the user it needs one.
+Path: `$main_root/.agents/review-lessons.md` from §1. That is the main checkout, not the
+worktree the session happens to run in — one file per repository, read the same from every
+worktree. Write it only after the §1 check passed in this run.
 
 Four sections, so a collected point is not silently promoted into a standing rule:
 
 - **Adopted** — consumers apply these. An entry lands here on its own evidence, without
   waiting for approval:
-  - `State: accepted` **and** (seen in 2+ PRs **or** raised by 2+ distinct reviewers), or
+  - `State: accepted` **and** (2+ PRs under `Seen in` **or** 2+ names under `Reviewers`), or
   - `Source: LOCAL`
 - **Candidates** — everything else: single-reviewer one-offs, `partial`, `open`, and anything
   whose condition you could not pin down. Consumers read them as context; they do not direct
@@ -203,17 +173,20 @@ Excluded: bot accounts (<list>)
 
 ### <one-line lesson>
 - Applies when: <condition — the situation that makes it true>
+- Why: <the reasoning that was given>
 - Check: <what to actually look at>
 - Type: correctness | convention | preference
-- State: accepted | partial
-- Source: PR #<num> (reviewer <name>) | LOCAL
-- Enforce: <check that would catch it> | none — <why>   (only where §6 asks for it)
-- Seen in: <N> PRs (#<num>, #<num>) · reviewers: <count>
+- State: accepted | partial | open
+- Source: PR | LOCAL
+- Seen in: #<num>, #<num>   (LOCAL only: none)
+- Reviewers: <name>, <name>   (LOCAL only: none)
 - Last evidence: <YYYY-MM-DD>
+- Enforce: <check that would catch it> | none — <why>   (only where §6 asks for it)
+- Verify: <command that counts violations> | none   (§8)
 
 ## Candidates
 
-(same shape)
+(same shape, or the one-line form)
 
 ## Rejected points (do not apply)
 
@@ -225,6 +198,18 @@ Excluded: bot accounts (<list>)
 - <one-line lesson> → <path of the project rule that now owns it>
 ```
 
+**One-line form.** A shortened entry (§8) keeps every field except `Check`, in one line. With
+the source, the condition or the PR numbers gone, a later run could not tell a LOCAL rule from
+a one-off, or restore the entry:
+
+```markdown
+- <lesson> · <type> · <state> · <PR|LOCAL> · seen: #<num>, #<num> · by: <name>, <name> · last: <date> · when: <condition> · why: <reasoning> · enforce: <…> · verify: `<command>`
+```
+
+**The `Collected` line belongs to collection runs.** A run that only records LOCAL entries
+leaves it as it is, so the file still shows when the PRs were last read. A file that such a run
+creates says `Collected never`.
+
 Classify every entry, because frequency alone does not make a point correct — a defect raised
 once can matter more than a preference raised five times:
 
@@ -232,8 +217,10 @@ once can matter more than a preference raised five times:
 - `convention` — this repo's established way of doing something
 - `preference` — a design or style choice that was argued for
 
-Count recurrence as **the number of distinct PRs** a point appeared in, not the number of
-comments.
+Recurrence is **the number of distinct PRs** listed under `Seen in`, not the number of
+comments. Samples of different runs overlap, so add a PR number or a reviewer name only when
+the entry does not list it yet, and count from the lists. An older entry may have only
+`reviewers: <count>`; that count holds until a run finds the names.
 
 ## 8. Re-evaluate on every run — nobody curates this file
 
@@ -254,10 +241,10 @@ Then, on each run:
 
 | Finding | Action |
 |---|---|
-| `Verify` returns 0 | `dormant` — already being followed. Demote to Candidates and **compress to a single line** (title, type, date, the Verify command). Keep it; it is what proves the habit stuck |
-| `Verify` returns N > 0 | `active` — record the count. A large count is the strongest priority signal the file carries |
+| `Verify` returns 0 | `dormant` — already being followed. Demote to Candidates in the **one-line form** (§7). Keep it; it is what proves the habit stuck |
+| `Verify` returns N > 0 | `active` — record the count. A large count is the strongest priority signal the file carries. Expand an entry in the one-line form again, and put it in the section its fields earn: a LOCAL one returns to Adopted |
 | `Verify: none`, absent from the new sample | **Keep as is.** Silence may mean it is followed, or that nobody touched that code. Never delete on absence alone |
-| The same point is raised again in new PRs | Increment `Seen in`; recompute the Adopted bar |
+| The same point is raised again in new PRs | Add the new PR numbers and reviewers to its lists; recompute the Adopted bar |
 | A written project rule now covers it (`grep -rn '<lesson keyword>'` over this repository's own rule and convention files — its instructions file, `rules/`, `CONVENTIONS.md`, lint config) | `superseded` — replace the body with a one-line pointer to the rule. The rule is authoritative; a duplicate lesson competes with it |
 | Its `Enforce:` check now exists (the banned-patterns id is in the file, or a `[check: …]` rule names it) | `superseded` — point at the check. A check enforces what the lesson could only ask |
 | The API or structure it depended on is gone | Remove, naming what disappeared |
@@ -267,10 +254,8 @@ Then, on each run:
 
 **Length.** Cap Adopted at 12 and Candidates at 15. Over the cap, compress from the weakest
 evidence upward — `dormant` first, then oldest `Last evidence`, then single-reviewer one-offs
-— to the one-line form. Compressing is not deleting: the title, type, date and `Verify` stay,
-so a re-run can expand an entry again if violations reappear. `Rejected points` are one line
-each by construction and are not capped; they are the cheapest and most easily re-derived
-mistakes in the file.
+— to the one-line form. `Rejected points` are two lines each by construction and are not capped;
+they are the cheapest and most easily re-derived mistakes in the file.
 
 Age is a signal to re-check, not an expiry rule.
 

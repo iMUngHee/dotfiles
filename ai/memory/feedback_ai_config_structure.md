@@ -8,9 +8,9 @@ type: feedback
 `~/.config/` uses 3 tiers: `ai/` (shared content), `claude/` and `codex/` (tool-native content). New files go where their dependency lives.
 
 ## Native prefix convention
-Files inside `claude/` or `codex/` get a `claude-` / `codex-` prefix. Files in `ai/` have no prefix.
+Files and skill directories in `claude/{rules,memory,skills}/` and `codex/{rules,memory,skills}/` get a `claude-` / `codex-` prefix; the other folders there (hooks, agents, scripts) do not. Files in `ai/` have no prefix.
 
-When a `claude-`/`codex-` skill becomes identical across tools, **unify it into `ai/skills/<name>/`** (shared, no prefix) and keep only the platform-specific bits as dual `Claude:` / `Codex:` notes — the pattern `verify`/`design`/`worktree` use (e.g. worktree's sandbox invocation: Claude `dangerouslyDisableSandbox` vs Codex `-s workspace-write`). Don't keep near-duplicate per-tool skills. Note: `ai/` skills must stay tool-agnostic (no `EnterWorktree`/`EnterPlanMode`/`~/.claude`-only refs).
+When a `claude-`/`codex-` skill becomes identical across tools, **unify it into `ai/skills/<name>/`** (shared, no prefix) and keep only the platform-specific bits as dual `Claude:` / `Codex:` notes.
 
 ## Deploy model
 - Claude: reads `ai/` via symlink overlay with in-context token substitution.
@@ -27,7 +27,5 @@ When a `claude-`/`codex-` skill becomes identical across tools, **unify it into 
 Shared plan/state tokens are intentionally tool-agnostic:
 - `PLAN_DIR` placeholder -> `.agents/plans`
 - `STATE_DIR` placeholder -> `.agents/state`
-
-(The `ROADMAP` token was retired with the pm task-first redesign — the backlog now lives per-task under `.agents/tasks/<KEY>/`, no single `ROADMAP.md`.)
 
 Codex skill discovery uses `.agents/skills`. Keep `.agents/plans`, `.agents/state`, `.agents/tasks/`, and `.agents/skills` as separate siblings.

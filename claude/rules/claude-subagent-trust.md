@@ -9,6 +9,8 @@ Two kinds of subagent, two trust models:
 
 Only for a specialized agent — `pre-commit-verifier` (pre-commit scan), `reviewer` (/code-review), `verifier` (/verify), `Explore` (read-only codebase mapping) — or to fan out 3+ genuinely independent items.
 
+**Pre-commit scan** → `pre-commit-verifier`, with the output of `git diff --cached --name-only` and a short summary of the change. Only when the session-routing block holds a validated active plan, add `validated_plan_status: active` and `validated_plan_path` as an absolute path: the block's path is relative to the main checkout, not to the execution root. On a FAIL for sensitive information, stop and ask 대협 before committing; report a WARN and go on.
+
 **Read-only investigation** → `Explore` (no Edit/Write tools). Any other type can change files even when told not to, through Bash if not Edit/Write — compare `git status` and the diff from before and after. Revert only a change you can attribute to the agent; leave anything else in place and report it, since the user and other sessions edit the same tree.
 
 ## Parallelize

@@ -7,7 +7,6 @@
 - **Override rules:** this contract owns what the two mods show and how. Their data and refresh contracts (read-only CLIs, no I/O while drawing, session-tagged single-flight refresh, the pager badge baseline) are upstream inputs recorded in `.agents/plans/2026-10-07-claude-mods-pm-pager.md` and stay authoritative; the per-room `seen` map of 2026-10-09 follows the same rules (kept in `$.store` per session id, moved only by refreshes and handlers). UI engineering may update only Implementation Bridge after build authorization.
 - **Owner:** 대협.
 - **Depth:** Full.
-- **Last updated:** 2026-10-30.
 
 ## Surface Type & Craft Profile
 
@@ -35,11 +34,11 @@
 - **`/pm` pane:** tab strip `1 steps`, `2 backlog`, `3 graph`.
   - steps: plan id, status chip, `done/total · pct` at the right, the plan title, the gauge; then the `NOW` card with the current step's full text, so it is on screen in an inline pane (about eleven rows); then every step, the current one marked `▶`; then the key bar.
   - backlog: one section per task (key, rule, item count), then rows of marker, priority chip, id, `⤷ needs X` / `⤷ after X` and title; the current plan's item marked; the inbox count, then the key bar.
-  - graph: the drawing (task hubs, items, task/dependency/order links), then the detail line of the picked node and the key bar. VS Code and mobile show the backlog list instead.
+  - graph: the drawing (task hubs, items, task/dependency/order links), then one line: the picked node's detail, or the key bar while nothing is picked. VS Code and mobile show the backlog list instead.
 - **`/pager` pane:** two views in one pane; no tabs.
   - chats (default): a header with this session's name as a chip, the live count and the total unread; then one two-line row per conversation — the peers this session has sent to or received from, by their last message, newest first. Peers without messages are not listed (2026-10-30); this session is never a row.
   - room: a header with the back control, the peer's name, presence, tool and root; then the conversation oldest to newest as a transcript: runs (one side, within 10 minutes) under one sender line, bodies in Markdown, a day separator when the date changes, a `new` divider before the first message unread at open; then a bottom bar with the back control, the peer and presence, and the fold-all control. The view opens at the `new` divider, or at the end when nothing is unread.
-- **Content priority:** must see — current step, new-mail count, unread per room, the newest and unread messages whole, graph structure. Should see — ages, priorities, blocking reasons, presence. On demand — folded message lines, full titles and notes (node detail), bodies past 6,000 characters (`pager export`).
+- **Content priority:** must see — current step, new-mail count, unread per room, the newest and unread messages whole, graph structure. Should see — ages, priorities, blocking reasons, presence. On demand — folded message lines, a picked node's task, title and needs (one line, cut at the edge), bodies past 6,000 characters (`pager export`).
 
 ## Data & State Model
 
@@ -52,7 +51,7 @@
 | /pm steps | no plan | `No plan is bound to this session.` | — |
 | /pm backlog, graph | before the first read | `loading…` (only until the open pane's first refresh lands) | the open pane's refresh |
 | /pm backlog, graph | the session runs outside any git repository | bold `No pm backlog here.`, then dim `/pm reads the backlog of the git repository this session runs in; this one runs outside any.` | open /pm in a repository |
-| /pm backlog, graph | read failed (or the resolver failed) | `⚠ backlog: <reason>`; a last good listing stays above it | next refresh |
+| /pm backlog, graph | read failed (or the resolver failed) | `⚠ backlog: <reason>` under the tabs; a last good listing (or `The backlog is empty.`) stays below it, and the drawing gives up one row | next refresh |
 | /pm backlog, graph | empty | bold `The backlog is empty.`, then dim `Items show up here once pm adds them (/pm-roadmap); untriaged ones wait in the inbox.`; the graph draws no empty canvas | pm adds an item |
 | /pm backlog, graph | the session's plan is done | the backlog of its repository, as for any session there | — |
 | /pm graph | over the node cap | the drawing plus `+N more` | — |
@@ -62,9 +61,11 @@
 | /pager | no name | `This session has no pager name yet.` | — |
 | /pager chats | no conversation at all | bold `No conversations yet.`, then dim `Messages <name> sends or receives show up here.` (the header keeps the live count) | a message appears on the next refresh |
 | /pager chats | a peer without messages | not listed | its first message lists it |
+| /pager chats | another conversation is far busier | every conversation keeps its row, last message and unread count; none is pushed out | — |
 | /pager chats | unread in a room | an unread chip with the count on its row; the total in the header | opening the room clears it |
+| /pager | open behind another tab, or not yet placed | nothing is read: the band badge and the room's unread count keep growing | the first refresh once the pane is on screen |
 | /pager room | no messages with the peer | `No messages with <peer> yet.` | — |
-| /pager room | more than 60 messages, or more unfolded text than a drawing holds | the newest 60 that fit 80,000 characters of bodies, `<N> earlier messages not shown` above them; the newest message and the bottom bar always stay | fold (`e`) to bring the older back; `pager export` |
+| /pager room | more than 60 messages, or more unfolded text than a drawing holds | the newest 60 that fit 80,000 characters of bodies, `<N> earlier messages not shown` above them, counted over the whole conversation; the newest message and the bottom bar always stay | fold (`e`) to bring the older back; `pager export` |
 | /pager room | unread at open | a `new` divider before the first unread message; the window opens with it at the top; those messages and any arriving while the room is open are whole | leaving the room clears the divider |
 | /pager room | an older message over 8 lines | the first 8 lines cut at a word boundary with `…`, then `▾ <N> more lines` (the newest and the unread at open are never folded by default) | press it: unfolds; `▴ fold` folds again; `e` unfolds or folds them all |
 | /pager room | body over 6,000 characters | the first 6,000 (unfolded), then `… N more characters · full text: pager export (#id)` | run `pager export` |
@@ -74,9 +75,9 @@
 ## Interaction Model
 
 - **`/pm` tabs:** digit hotkeys `1`–`3` or a click; the shown tab persists for the session.
-- **Band controls:** `steps` and `graph` set the tab and open `/pm` with focus; the pager name opens `/pager` and clears the band badge. `/pager` opened anew starts on the chats; opened while it is up, it stays where it is.
+- **Band controls:** `steps` and `graph` set the tab and open `/pm` with focus; the pager name opens `/pager` and clears the band badge once the pane is placed. `/pager` opened anew starts on the chats; opened while it is up, it stays where it is.
 - **Chats:** `j` / `k` move the cursor bar down / up; `o` opens the room under it; a click (or Tab, Enter) on a name opens that room. The cursor holds until moved and follows the room last opened.
-- **Room:** `b` (the bottom bar's `‹ chats`, or a click on the header's) returns to the chats; the arrows and page keys scroll the pane (the engine's); `e` unfolds every folded message at once and, when none is left folded, folds them all again; a message's own fold control (a click) unfolds or folds just that one. Tab starts at the header's `‹ chats`, so the folds have `e` rather than a Tab path. Opening a room brings its first unread message (the `new` divider) to the top, or its end when nothing is unread, and clears its unread count; while it is open, mail into it stays read and whole.
+- **Room:** `b` (the bottom bar's `‹ chats`, or a click on the header's) returns to the chats; the arrows and page keys scroll the pane (the engine's); `e` unfolds every folded message at once and, when none is left folded, folds them all again; a message's own fold control (a click) unfolds or folds just that one. Tab starts at the header's `‹ chats`, so the folds have `e` rather than a Tab path. Opening a room brings its first unread message (the `new` divider) to the top, or its end when nothing is unread, and clears its unread count; while it is on screen, mail into it is read as it lands, and whole.
 - **Picking a graph node:** terminal and desktop — click a node, drag to move it, focus the drawing and use the arrows; a resting pointer underlines the node under it. The pick shows the node's detail line; a task hub's detail names the task.
 - **Moving around the graph:** the graph lives on a canvas larger than the pane when the backlog is big (it grows with the node count). Drag empty space or shift+arrows to pan; `+` / `-` change the spacing (zoom levels 0.25–2; text keeps its size); `0` fits every node. The wheel scrolls the pane, not the canvas: a Client receives no wheel events.
 - **Feedback:** every move, open and fold redraws at once; nothing waits on I/O.
@@ -96,7 +97,7 @@
 - **Type:** terminal — one monospace size; hierarchy by bold, dim, chips and position. Desktop — the surface's system face at its body size; the same hierarchy.
 - **Shape:** round borders (`╭╮╰╯`, the engine's own prompt box) for cards; the engine's `quote` border (`▎`) for the sent runs' bar on the terminal; `─` rules; `━` for the active tab and the gauge fill; `▰▱` meter segments; `●○◌▶✓▌` glyph markers. No emoji.
 - **Spacing:** the pane content is inset one column each side; one blank row between header, body and key bar; runs one blank row apart (a sent run's `quote` border supplies its own), messages of a run one row apart; chat rows one blank row apart.
-- **Motion:** none beyond the terminal graph settling.
+- **Motion:** none beyond the graph settling, on the terminal and the desktop alike.
 - **Signature moment:** the room — it reads like the transcript beside it: the peer's runs as `●` replies in Markdown, your own under the accent bar, a `new` rule where reading resumes, and the way back always in the bottom bar.
 
 ## Component Rules
@@ -106,7 +107,7 @@
 | Tab strip | terminal: plain Buttons with digit hotkeys 3 cells apart, then a rule the content width: `━` in `claude` under the shown tab, `─` in `subtle` elsewhere; desktop and others: native Buttons, the shown one `primary` | shown: full strength + underline; other: dim | /pm |
 | Chip | ` text ` (one space each side) in `inverseText`, bold, on a role background | — | headers, band, unread, priorities |
 | Card | round border, padding 1 across, a dim bold label as its first row | — | `NOW` (border `warning`), right under the steps gauge |
-| Key bar | plain hotkey Buttons (`j: down`) then dim hints after `·`; where a view has no keys of its own (pm steps, backlog) dim text naming the tab digits and the scroll, on the terminal | — | every pane view (off the terminal, pm steps and backlog draw none: the native tab Buttons stand alone) |
+| Key bar | plain hotkey Buttons (`j: down`) then dim hints after `·`; where a view has no keys of its own (pm steps, backlog) dim text naming the tab digits and the scroll, on the terminal | — | every pane view, except the graph while a node is picked (its detail line takes the place); off the terminal, pm steps and backlog draw none: the native tab Buttons stand alone |
 | Chat row | line 1: cursor bar (`▌` in `claude` or a space), presence (`●` `success` / `○` dim), name Button, tool (dim), flexible gap, age (dim); line 2: the bar again, two spaces, the preview after `you: ` / `<peer>: ` (dim when read, full strength when unread; truncated at the edge), the unread chip pinned right; one blank row between rows | cursor: bar; unread: chip + preview at full strength (a Button carries no weight, so the name cannot be bold) | /pager chats |
 | Received run | a sender line `● ` + peer (bold) + two spaces + `HH:MM` (dim) [+ `(human)` in `suggestion`]; each body a `Markdown` in a Box indented two cells; a later message of the run starts with a blank row and its dim time | folded: 8 lines + `▾ N more lines`; unfolded: all + `▴ fold`; capped: the truncation line | /pager room |
 | Sent run | the received run's parts with `you` (bold `claude`) for the sender, inside a left bar in `claude`: terminal a Box `borderStyle="quote"` (the engine's `▎`); desktop and others a row with a one-cell `claude`-filled Box beside the content (the desktop draws any `borderStyle` as a full rounded box) | as received | /pager room |
@@ -130,7 +131,8 @@
 ## Performance & Formatting
 
 - Times: a sender line `HH:MM` local, a day separator `MM-DD`; ages `now`, `<n>m`, `<n>h`, `<n>d` from the refresh's `now`.
-- A room draws its newest 60 messages; folded messages draw at most 8 lines; a body is capped at 6,000 characters; the graph at 120 nodes (`+N more`); backlog titles at 200 characters (the engine refuses a drawing over 100,000 characters of text).
+- While `/pager` is on screen everything in it and in the band is at most 5 seconds old. Otherwise mail received still shows within 5 seconds, and mail sent, ages, the live count and a new name within a minute; opening `/pager` reads everything at once.
+- Rows, unread counts and `earlier messages` are counted over the whole conversation; only bodies are limited. A room keeps and draws its newest 60 messages; folded messages draw at most 8 lines; a body is capped at 6,000 characters; the graph at 120 nodes (`+N more`); backlog titles at 200 characters (the engine refuses a drawing over 100,000 characters of text).
 
 ## Do / Don't
 

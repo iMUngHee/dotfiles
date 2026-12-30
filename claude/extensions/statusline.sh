@@ -1,25 +1,12 @@
 #!/usr/bin/env bash
-# Claude Code status line script
-#
-# Displays: model name / context usage / session cost / plan quota
-# Supports: the Anthropic OAuth account in the Keychain
-#
-# Dependencies: jq, curl
-# Platform:     macOS, Linux, Windows (Git Bash). The OAuth token comes from the
-#               Keychain on macOS and from ~/.claude/.credentials.json elsewhere;
-#               date/stat calls fall back from BSD to GNU flags.
-#
-# Install: chmod +x statusline.sh
-#          Add to ~/.claude/settings.json: "statusCommand": "/path/to/statusline.sh"
-# Refresh: statusline.sh --refresh  (or -r)
+# Show model, context, cost and rate limits from Claude Code JSON on stdin.
+# Requires jq and Bash on macOS, Linux or Windows (Git Bash).
+# Install as an executable and set this in ~/.claude/settings.json
+# "statusLine": {"type":"command","command":"$HOME/.claude/statusline.sh"}
 
-# ============================================================================
-# CONSTANTS
-# ============================================================================
 RESET=$'\033[0m'  BOLD=$'\033[1m'  DIM=$'\033[2m'
 CYAN=$'\033[36m'  GREEN=$'\033[32m'  YELLOW=$'\033[33m'  RED=$'\033[31m'
 _BARS="||||||||||" _DOTS=".........."
-_CACHE_TTL_DEFAULT=300
 
 # ============================================================================
 # UTILITY FUNCTIONS
@@ -31,16 +18,8 @@ color_by_pct() {
     fi
 }
 
-# ISO 8601 → " ↻Xh Ym" or "". Requires _now to be set.
 fmt_countdown() {
-    local epoch
-    # BSD date (macOS) parses an explicit format with -j -f; GNU date (Linux,
-    # Git Bash) has neither flag and uses -d instead. Try BSD first so macOS
-    # keeps its existing single-call path.
-    epoch=$(date -j -u -f "%Y-%m-%dT%H:%M:%S" "${1:0:19}" +%s 2>/dev/null) \
-        || epoch=$(date -u -d "${1:0:19}Z" +%s 2>/dev/null) \
-        || return
-    local s=$(( epoch - _now ))
+    local s=$(( $1 - _now ))
     [ "$s" -le 0 ] && return
     local h=$(( s / 3600 )) m=$(( (s % 3600) / 60 ))
     if [ "$h" -gt 0 ]; then printf ' %s↻%dh%dm%s' "$DIM" "$h" "$m" "$RESET"
@@ -48,161 +27,32 @@ fmt_countdown() {
     fi
 }
 
-# ============================================================================
-# CONFIG FUNCTIONS
-# ============================================================================
-init_oauth_config() {
-    USAGE_CACHE="$HOME/.claude/statusline_usage_cache.json"
-    LOCK_FILE="${USAGE_CACHE}.lock"
-}
-
-# ============================================================================
-# FETCH FUNCTIONS
-# ============================================================================
-resolve_credentials() {
-    # macOS keeps the OAuth blob in the Keychain. Every other platform writes
-    # the same JSON to ~/.claude/.credentials.json — identical shape, so only
-    # the source differs and the jq path below is unchanged. Without this branch
-    # `security` is missing off macOS, the token comes back empty, and the whole
-    # plan/5h/7d widget silently renders nothing.
-    case "$(uname -s)" in
-        Darwin)
-            cred_json=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null)
-            ;;
-        *)
-            cred_json=$(cat "$HOME/.claude/.credentials.json" 2>/dev/null)
-            ;;
-    esac
-    SUB_TYPE=$(echo "$cred_json" | jq -r '.claudeAiOauth.subscriptionType // empty')
-}
-
-fetch_usage() {
-    FETCH_ERROR=""
-    resolve_credentials
-    local token
-    token=$(echo "$cred_json" | jq -r '.claudeAiOauth.accessToken // empty')
-    if [ -z "$token" ]; then FETCH_ERROR="no_token"; rm -f "$LOCK_FILE"; return; fi
-
-    local resp_file="${TMPDIR:-/tmp}/statusline_resp.$$.tmp" http_code
-    http_code=$(curl -s -o "$resp_file" -w "%{http_code}" --max-time 10 \
-        "https://api.anthropic.com/api/oauth/usage" \
-        -H "authorization: Bearer $token" \
-        -H "anthropic-beta: oauth-2025-04-20" \
-        -H "anthropic-version: 2023-06-01" 2>/dev/null)
-
-    if   [ "$http_code" = "200" ]; then
-        jq --argjson ts "$(date +%s)" --arg st "$SUB_TYPE" \
-            '. + {cached_at: $ts, subscription_type: $st}' \
-            "$resp_file" > "${USAGE_CACHE}.$$.tmp" 2>/dev/null \
-            && mv "${USAGE_CACHE}.$$.tmp" "$USAGE_CACHE"
-    elif [ "$http_code" = "429" ];                          then FETCH_ERROR="rate_limited"
-    elif [ -n "$http_code" ] && [ "$http_code" != "000" ];  then FETCH_ERROR="http_${http_code}"
-    else                                                         FETCH_ERROR="network"
-    fi
-    rm -f "$resp_file" "$LOCK_FILE"
-}
-
-handle_refresh() {
-    rm -f "$LOCK_FILE"; fetch_usage
-    if [ -n "$FETCH_ERROR" ]; then
-        case "$FETCH_ERROR" in
-            rate_limited) echo "Rate limited (429). Retry later." ;;
-            no_token)     echo "No OAuth token found in Keychain." ;;
-            network)      echo "Network error (timeout or unreachable)." ;;
-            *)            echo "Fetch failed ($FETCH_ERROR)." ;;
-        esac
-        [ -f "$USAGE_CACHE" ] && echo "(stale cache preserved)"
-    elif [ -f "$USAGE_CACHE" ]; then echo "Usage refreshed."
-    else                              echo "Failed to fetch usage."
-    fi
-}
-
-# ============================================================================
-# PARSE FUNCTIONS
-# ============================================================================
 parse_stdin() {
-    eval "$(cat | jq -r '
-      "model=" + (.model.display_name // "Unknown" | @sh),
-      "model_id=" + (.model.id // "" | @sh),
-      "used_pct=" + (.context_window.used_percentage // "" | tostring | @sh),
-      "ctx_tokens=" + (.context_window.total_input_tokens // 0 | tostring),
-      "session_cost=" + (.cost.total_cost_usd // 0 | tostring | @sh),
-      "cache_read=" + (.context_window.current_usage.cache_read_input_tokens // 0 | tostring),
-      "cache_create=" + (.context_window.current_usage.cache_creation_input_tokens // 0 | tostring),
-      "input_tk=" + (.context_window.current_usage.input_tokens // 0 | tostring)
-    ')"
+    local fields
+    fields=$(jq -er '
+      def pct: if type == "number" then round else "" end;
+      def integer: if type == "number" then floor else 0 end;
+      .context_window.current_usage as $usage |
+      .rate_limits.five_hour as $five |
+      .rate_limits.seven_day as $week |
+      [
+        (.model.display_name // "Unknown" | tostring | gsub("[[:cntrl:]]"; " ")),
+        (.context_window.used_percentage | numbers // ""),
+        (.context_window.total_input_tokens | integer),
+        (.cost.total_cost_usd | numbers // 0),
+        ($usage.cache_read_input_tokens | integer),
+        ($usage.cache_creation_input_tokens | integer),
+        ($usage.input_tokens | integer),
+        ($five.used_percentage | pct), ($five.resets_at | integer),
+        ($week.used_percentage | pct), ($week.resets_at | integer)
+      ] | join("\u001f")
+    ') || return 1
+    # A non-whitespace separator preserves empty fields. Strip CR from Windows jq.
+    IFS=$'\x1f' read -r model used_pct ctx_tokens session_cost cache_read cache_create \
+        input_tk fh_pct fh_reset sd_pct sd_reset <<< "${fields%$'\r'}"
     _now=$(date +%s)
 }
 
-# Single jq: extract cache metadata (for TTL) + all display fields
-parse_cache() {
-    [ -f "$USAGE_CACHE" ] || return 1
-    eval "$(jq -r '
-      "cached_at="  + (.cached_at // 0 | tostring),
-      "_max_pct="   + ([.five_hour.utilization, .seven_day.utilization, .extra_usage.utilization] | map(. // 0) | max | round | tostring),
-      "sub_type="   + (.subscription_type // "" | @sh),
-      "fh_avail="   + (if .five_hour != null then "true" else "false" end),
-      "fh_pct="     + (.five_hour.utilization // 0 | round | tostring),
-      "fh_reset="   + (.five_hour.resets_at // "" | @sh),
-      "sd_avail="   + (if .seven_day != null then "true" else "false" end),
-      "sd_pct="     + (.seven_day.utilization // 0 | round | tostring),
-      "eu_enabled=" + (.extra_usage.is_enabled // false | tostring),
-      "eu_pct="     + (.extra_usage.utilization // 0 | round | tostring),
-      "eu_pct_raw=" + (.extra_usage.utilization // 0 | tostring | @sh),
-      "eu_used="    + (.extra_usage.used_credits // 0 | . / 100 | tostring | @sh),
-      "eu_remain="  + ((.extra_usage.monthly_limit // 0) - (.extra_usage.used_credits // 0) | . / 100 | tostring | @sh)
-    ' "$USAGE_CACHE" 2>/dev/null)"
-}
-
-# Adaptive TTL refresh + cache field extraction
-refresh_and_parse_cache() {
-    sub_type="" fh_avail="false" fh_pct=0 fh_reset="" sd_avail="false" sd_pct=0
-    eu_enabled="false" eu_pct=0 eu_pct_raw="0" eu_used="0" eu_remain="0"
-    local cached_at=0 _max_pct=0
-
-    # Parse existing cache; sync fetch if none exists
-    if ! parse_cache; then
-        fetch_usage
-        parse_cache || return
-    fi
-
-    # Adaptive TTL: shorter interval when any quota is high
-    local ttl=$_CACHE_TTL_DEFAULT age=$(( _now - ${cached_at:-0} ))
-    if   [ "${_max_pct:-0}" -ge 80 ]; then ttl=60
-    elif [ "${_max_pct:-0}" -ge 50 ]; then ttl=120
-    fi
-    [ "$age" -lt "$ttl" ] && return
-
-    # Extremely stale (2×TTL) → sync refresh + re-parse
-    if [ "$age" -ge $(( ttl * 2 )) ]; then
-        fetch_usage; parse_cache; return
-    fi
-
-    # Normal stale → background refresh (current parsed data is acceptable)
-    if [ -f "$LOCK_FILE" ]; then
-        # GNU stat spells mtime -c %Y, BSD stat -f %m, and GNU is tried first on
-        # purpose. BSD has no -c at all, so it refuses and prints nothing; GNU
-        # does have -f, meaning "file system", and answers it with a block of
-        # filesystem statistics on stdout before exiting non-zero. Inside one
-        # command substitution that block is concatenated with whatever the
-        # fallback prints, and lock_mtime becomes six lines of text that the
-        # arithmetic below cannot use. Ordering is the whole fix.
-        #
-        # Falling all the way through to 0 makes the lock look ancient, which
-        # only ever clears a stale lock — the safe direction.
-        local lock_mtime
-        lock_mtime=$(stat -c %Y "$LOCK_FILE" 2>/dev/null \
-            || stat -f %m "$LOCK_FILE" 2>/dev/null \
-            || echo 0)
-        local lock_age=$(( _now - lock_mtime ))
-        [ "$lock_age" -gt 30 ] && rm -f "$LOCK_FILE"
-    fi
-    ( set -o noclobber; echo $$ > "$LOCK_FILE" ) 2>/dev/null && fetch_usage &
-}
-
-# ============================================================================
-# RENDER FUNCTIONS
-# ============================================================================
 render_model() {
     local short
     short=$(echo "$model" \
@@ -252,41 +102,19 @@ render_fresh() {
 }
 
 render_quota() {
-    [ -n "$sub_type" ] || return
-    local plan_label sep=""
-    case "$sub_type" in
-        team) plan_label="Team" ;; enterprise) plan_label="Ent" ;;
-        max)  plan_label="Max"  ;; pro)        plan_label="Pro" ;;
-        *)    plan_label="$sub_type" ;;
-    esac
-    printf ' %s│%s %s%s%s' "$DIM" "$RESET" "$CYAN$BOLD" "$plan_label" "$RESET"
-
-    if [ "$fh_avail" = "true" ]; then
+    [ -n "$fh_pct$sd_pct" ] || return
+    printf ' %s│%s' "$DIM" "$RESET"
+    if [ -n "$fh_pct" ]; then
         printf ' %s5h:%d%%%s' "$(color_by_pct "$fh_pct")" "$fh_pct" "$RESET"
-        [ -n "$fh_reset" ] && fmt_countdown "$fh_reset"
-        sep=" ${DIM}·${RESET}"
+        fmt_countdown "$fh_reset"
     fi
-    if [ "$sd_avail" = "true" ]; then
-        printf '%s %s7d:%d%%%s' "$sep" "$(color_by_pct "$sd_pct")" "$sd_pct" "$RESET"
-        sep=" ${DIM}·${RESET}"
-    fi
-    if [ "$eu_enabled" = "true" ]; then
-        printf '%s %sM.%.1f%%%s' "$sep" "$(color_by_pct "$eu_pct")" "$eu_pct_raw" "$RESET"
-        printf ' %sU.$%.2f R.$%.2f%s' "$DIM" "$eu_used" "$eu_remain" "$RESET"
+    if [ -n "$sd_pct" ]; then
+        [ -z "$fh_pct" ] || printf ' %s·%s' "$DIM" "$RESET"
+        printf ' %s7d:%d%%%s' "$(color_by_pct "$sd_pct")" "$sd_pct" "$RESET"
+        fmt_countdown "$sd_reset"
     fi
 }
 
-# ============================================================================
-# MAIN
-# ============================================================================
-init_oauth_config
-
-if [ "$1" = "--refresh" ] || [ "$1" = "-r" ]; then
-    handle_refresh; exit 0
-fi
-
-parse_stdin
-refresh_and_parse_cache
-
+parse_stdin || exit 1
 render_model; printf '\n'
 render_context; render_cost; render_fresh; render_quota; printf '\n'

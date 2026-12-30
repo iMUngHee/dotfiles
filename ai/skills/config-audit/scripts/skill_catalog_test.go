@@ -47,6 +47,12 @@ func TestAcceptsCurrentClaudeCodeFrontmatterTypes(t *testing.T) {
 		"  PreToolUse: []",
 		"paths: ['ai/skills/**']",
 		"shell: bash",
+		"disallowed-tools: [AskUserQuestion]",
+		"background: false",
+		"metadata:",
+		"  owner: me",
+		"license: MIT",
+		"compatibility: Requires git",
 	}, "\n") + "\n"
 	writeSkill(t, root, "ai/skills/all-fields", metadata("all-fields", "Primary capability", extra), "Instructions")
 	writeSkill(t, root, "ai/skills/string-tools", metadata("string-tools", "String tools", "allowed-tools: Read Grep\n"), "Instructions")
@@ -57,6 +63,9 @@ func TestAcceptsCurrentClaudeCodeFrontmatterTypes(t *testing.T) {
 	}
 	if got := diagnostics(report, "fail"); len(got) != 0 {
 		t.Fatalf("unexpected failures: %#v", got)
+	}
+	if got := diagnosticsByCode(report, "unknown-field"); len(got) != 0 {
+		t.Fatalf("documented fields reported as unknown: %#v", got)
 	}
 	skill := findSkill(t, report, "claude", "all-fields")
 	assertValue(t, skill["listing_chars"], len("Primary capability")+len("Use for a matching request"), "listing_chars")
@@ -73,6 +82,23 @@ func TestReportsInvalidYAMLAndFieldTypesAsFailures(t *testing.T) {
 	}
 	assertDiagnosticCode(t, report, "frontmatter-yaml")
 	assertDiagnosticCode(t, report, "frontmatter-type")
+}
+
+func TestRejectsWrongTypesOfTheAgentSkillsFields(t *testing.T) {
+	root := t.TempDir()
+	for field, value := range map[string]string{
+		"disallowed-tools": "{a: b}", "background": "'no'", "metadata": "[a]", "license": "[MIT]", "compatibility": "3",
+	} {
+		writeSkill(t, root, "ai/skills/"+field, metadata(field, "Wrong type", field+": "+value+"\n"), "Instructions")
+	}
+
+	report, code, _ := runJSON(t, root)
+	if code != 1 {
+		t.Fatalf("run code = %d, want 1", code)
+	}
+	if got := diagnosticsByCode(report, "frontmatter-type"); len(got) != 5 {
+		t.Fatalf("type failures = %d, want 5: %#v", len(got), got)
+	}
 }
 
 func TestModelsOverlayNestedSkillsAndDuplicateNames(t *testing.T) {
@@ -146,6 +172,21 @@ func TestOfficialLimitsAndUnknownFieldsAreWarningsOnly(t *testing.T) {
 	assertDiagnosticCode(t, report, "claude-listing-cap")
 	assertDiagnosticCode(t, report, "skill-body-lines")
 	assertDiagnosticCode(t, report, "unknown-field")
+}
+
+func TestWarnsWhenCompactionWouldCutTheBody(t *testing.T) {
+	root := t.TempDir()
+	writeSkill(t, root, "ai/skills/fits", metadata("fits", "At the limit", ""), strings.Repeat("가", 20000))
+	writeSkill(t, root, "ai/skills/cut", metadata("cut", "Over the limit", ""), strings.Repeat("가", 20001))
+
+	report, code, stderr := runJSON(t, root)
+	if code != 0 {
+		t.Fatalf("run code = %d, stderr = %s", code, stderr)
+	}
+	got := diagnosticsByCode(report, "skill-body-chars")
+	if len(got) != 1 || got[0]["path"] != "ai/skills/cut/SKILL.md" {
+		t.Fatalf("body size warnings = %#v, want only ai/skills/cut", got)
+	}
 }
 
 func TestMissingExplicitMetadataIsAWarning(t *testing.T) {

@@ -6,10 +6,7 @@
     "BASH_DEFAULT_TIMEOUT_MS": "300000",
     "BASH_MAX_TIMEOUT_MS": "900000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "CLAUDE_CODE_ENABLE_AUTO_MODE": "1",
-    "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": "1",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
-    "CLAUDE_CODE_HARBOR_KITE": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/pm-band__PATH_LIST_SEP__~/.claude/mods/pager-view__PATH_LIST_SEP__~/.claude/mods/gaebu",
     "DISABLE_AUTOUPDATER": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
@@ -22,100 +19,70 @@
   "includeGitInstructions": false,
   "permissions": {
     "allow": [
-      "Bash(awk*)",
-      "Bash(basename*)",
-      "Bash(brew info*)",
-      "Bash(brew list*)",
-      "Bash(bun run*)",
-      "Bash(bun test*)",
-      "Bash(cargo build*)",
-      "Bash(cargo check*)",
-      "Bash(cargo clippy*)",
-      "Bash(cargo fmt*)",
-      "Bash(cargo metadata*)",
-      "Bash(cargo mutants*)",
-      "Bash(cargo nextest*)",
-      "Bash(cargo test*)",
-      "Bash(ccusage*)",
-      "Bash(cd*)",
-      "Bash(chmod*)",
-      "Bash(claude*)",
-      "Bash(cp*)",
-      "Bash(curl*)",
-      "Bash(date*)",
-      "Bash(diff*)",
-      "Bash(dirname*)",
-      "Bash(du*)",
-      "Bash(echo*)",
-      "Bash(env*)",
-      "Bash(file*)",
-      "Bash(find*)",
-      "Bash(gaebu*)",
-      "Bash(gh api*)",
-      "Bash(gh repo*)",
-      "Bash(gh search*)",
-      "Bash(git blame*)",
-      "Bash(git branch*)",
-      "Bash(git checkout*)",
-      "Bash(git diff*)",
-      "Bash(git fetch*)",
-      "Bash(git log*)",
-      "Bash(git ls-files*)",
-      "Bash(git push --force-with-lease*)",
-      "Bash(git rebase*)",
-      "Bash(git remote*)",
-      "Bash(git rev-parse*)",
-      "Bash(git show*)",
-      "Bash(git stash list*)",
-      "Bash(git stash show*)",
-      "Bash(git status*)",
-      "Bash(git switch*)",
-      "Bash(git tag*)",
-      "Bash(go build*)",
-      "Bash(go doc*)",
-      "Bash(go list*)",
-      "Bash(go test*)",
-      "Bash(go version*)",
-      "Bash(go vet*)",
-      "Bash(gremlins --version*)",
-      "Bash(gremlins unleash*)",
-      "Bash(jq*)",
-      "Bash(ls*)",
-      "Bash(mkdir*)",
-      "Bash(node --version*)",
-      "Bash(npm audit*)",
-      "Bash(npm info*)",
-      "Bash(npm list*)",
-      "Bash(npm run*)",
-      "Bash(nvim*)",
-      "Bash(open*)",
-      "Bash(pager*)",
-      "Bash(pbcopy*)",
-      "Bash(pbpaste*)",
-      "Bash(pkill -x AgentNotifier*)",
-      "Bash(pnpm build*)",
-      "Bash(pnpm run*)",
-      "Bash(pnpm test*)",
-      "Bash(printf*)",
-      "Bash(pwd*)",
-      "Bash(python3*)",
-      "Bash(readlink*)",
-      "Bash(rustc --version*)",
-      "Bash(sed*)",
-      "Bash(sort*)",
-      "Bash(stat*)",
-      "Bash(staticcheck*)",
-      "Bash(touch*)",
-      "Bash(tree*)",
-      "Bash(uname*)",
-      "Bash(uniq*)",
-      "Bash(wc*)",
-      "Bash(wget*)",
-      "Bash(which*)",
-      "Bash(whoami*)",
-      "Bash(wl-copy*)",
-      "Bash(wl-paste*)",
-      "Bash(xclip*)",
+      "Bash(basename *)",
+      "Bash(brew info *)",
+      "Bash(brew list *)",
+      "Bash(bun run *)",
+      "Bash(bun test *)",
+      "Bash(cargo build *)",
+      "Bash(cargo check *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo fmt *)",
+      "Bash(cargo metadata *)",
+      "Bash(cargo mutants *)",
+      "Bash(cargo nextest *)",
+      "Bash(cargo test *)",
+      "Bash(ccusage *)",
+      "Bash(date *)",
+      "Bash(dirname *)",
+      "Bash(file *)",
+      "Bash(gaebu *)",
+      "Bash(gh search *)",
+      "Bash(git blame *)",
+      "Bash(git diff *)",
+      "Bash(git fetch *)",
+      "Bash(git log *)",
+      "Bash(git ls-files *)",
+      "Bash(git rev-parse *)",
+      "Bash(git show *)",
+      "Bash(git stash list *)",
+      "Bash(git stash show *)",
+      "Bash(git status *)",
+      "Bash(go build *)",
+      "Bash(go doc *)",
+      "Bash(go list *)",
+      "Bash(go test *)",
+      "Bash(go version)",
+      "Bash(go vet *)",
+      "Bash(gremlins --version)",
+      "Bash(gremlins unleash *)",
+      "Bash(jq *)",
+      "Bash(mkdir *)",
+      "Bash(node --version)",
+      "Bash(npm audit *)",
+      "Bash(npm info *)",
+      "Bash(npm list *)",
+      "Bash(npm run *)",
+      "Bash(pager *)",
+      "Bash(pbcopy *)",
+      "Bash(pbpaste *)",
+      "Bash(pkill -x AgentNotifier)",
+      "Bash(pnpm build *)",
+      "Bash(pnpm run *)",
+      "Bash(pnpm test *)",
+      "Bash(printf *)",
+      "Bash(readlink *)",
+      "Bash(rustc --version)",
+      "Bash(sort *)",
+      "Bash(staticcheck *)",
+      "Bash(touch *)",
+      "Bash(tree *)",
+      "Bash(uname *)",
+      "Bash(uniq *)",
+      "Bash(whoami *)",
+      "Bash(wl-copy *)",
+      "Bash(wl-paste *)",
+      "Bash(xclip *)",
       "Edit",
       "Glob",
       "Grep",
@@ -149,17 +116,6 @@
     "disableBypassPermissionsMode": "disable"
   },
   "hooks": {
-    "InstructionsLoaded": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/log-instructions.sh"
-          }
-        ]
-      }
-    ],
     "Notification": [
       {
         "matcher": "",
@@ -186,32 +142,20 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write",
         "hooks": [
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/post-edit-pipeline.sh",
             "timeout": 60,
-            "statusMessage": "Formatting & checking..."
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Bash|Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/log-tool-failure.sh",
-            "statusMessage": "Logging tool failure..."
+            "statusMessage": "Formatting..."
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Bash|Edit|Write",
         "hooks": [
           {
             "type": "command",
@@ -223,15 +167,6 @@
       }
     ],
     "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/compact-restore.sh"
-          }
-        ]
-      },
       {
         "matcher": "",
         "hooks": [
@@ -311,24 +246,8 @@
     "type": "command",
     "command": "$HOME/.claude/statusline.sh"
   },
-  "enabledPlugins": {
-    "clangd-lsp@claude-plugins-official": true,
-    "gopls-lsp@claude-plugins-official": true,
-    "jdtls-lsp@claude-plugins-official": true,
-    "kotlin-lsp@claude-plugins-official": true,
-    "lua-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true,
-    "swift-lsp@claude-plugins-official": true,
-    "typescript-lsp@claude-plugins-official": true
-  },
   "language": "한국어",
-  "sandbox": {
-    "enabled": false,
-    "failIfUnavailable": true,
-    "autoAllowBashIfSandboxed": true
-  },
   "spinnerTipsEnabled": false,
-  "alwaysThinkingEnabled": true,
   "autoMemoryEnabled": false,
   "preferredNotifChannel": "notifications_disabled"
 }

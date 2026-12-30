@@ -41,6 +41,47 @@ register_checks() {
   assert.match(out(r), /-- lint: FAILED \(\d+s\); exit 127: if the output names a missing command or interpreter, install it or fix PATH/);
 });
 
+const FAIL_STATUS = `git() {
+  if [ "$1" = status ]; then echo "fatal: status unavailable" >&2; return 128; fi
+  command git "$@"
+}`;
+
+for (const [action, script, ...args] of [
+  ["pre-push", ".githooks/pre-push"],
+  ["pass lookup", "scripts/check.sh", "--passed"],
+  ["pass recording", "scripts/check.sh"],
+]) {
+  test(`git status failure blocks ${action}`, (t) => {
+    const g = gateRepo(t);
+    const passes = g.at(g.git("rev-parse", "--git-path", "check-passes"));
+    if (action !== "pass recording") assert.equal(g.run().status, 0);
+    const before = fs.existsSync(passes) ? fs.readFileSync(passes, "utf8") : null;
+    g.put("dirty.txt", "untracked\n");
+    // Git Bash can put its own git ahead of a PATH shim on Windows.
+    const r = spawnSync(BASH, ["-c", `
+      ${FAIL_STATUS}
+      export -f git
+      exec "$BASH" "$@"
+    `, "_", script, ...args], { cwd: g.root, env: vars(), encoding: "utf8" });
+    assert.match(r.stderr, /fatal: status unavailable/);
+    assert.notEqual(r.status, 0, out(r));
+    assert.doesNotMatch(out(r), /already passed|: ok in/);
+    assert.equal(fs.existsSync(passes) ? fs.readFileSync(passes, "utf8") : null, before);
+  });
+}
+
+test("git status failure only during the pre-push pass lookup stops the push", (t) => {
+  const g = gateRepo(t, { config: `${PASSING_CONFIG}
+if [ "\${1:-}" = --passed ]; then
+  ${FAIL_STATUS}
+fi
+` });
+  const r = spawnSync(BASH, [".githooks/pre-push"], { cwd: g.root, env: vars(), encoding: "utf8" });
+  assert.match(r.stderr, /fatal: status unavailable/);
+  assert.notEqual(r.status, 0, out(r));
+  assert.equal(fs.existsSync(g.at(g.git("rev-parse", "--git-path", "check-passes"))), false);
+});
+
 test("pass record needs a clean tree and is keyed by commit, base and date", (t) => {
   const g = gateRepo(t);
   g.put("a.txt", "one\n");
@@ -379,6 +420,25 @@ test("base on the default branch", async (t) => {
     assert.equal(g.run(["--passed"], today).status, 0);
   });
 });
+
+for (const mode of ["ratchet", "ban"]) {
+  test(`duplicate pattern id across ratchet and ${mode} preserves the baseline`, (t) => {
+    const g = ratchetRepo(t);
+    const baseline = g.at("scripts/check-data/ratchet/leg.txt");
+    const before = fs.readFileSync(baseline, "utf8");
+    g.put("src/new.txt", "LEGACY(new)\n");
+    g.put("scripts/check-data/banned-patterns.tsv", tsv(
+      ["leg", "LEGACY", "-", "ratchet", "-", "old style", "use the new API"],
+      ["leg", "NOMATCH", "-", mode, "-", "other", "fix it"],
+    ));
+    const scan = g.run();
+    const write = g.run(["--write-baselines"]);
+    assert.notEqual(write.status, 0, out(write));
+    assert.equal(fs.readFileSync(baseline, "utf8"), before);
+    assert.notEqual(scan.status, 0, out(scan));
+    assert.match(out(scan), /banned-patterns\.tsv:3: duplicate id leg/);
+  });
+}
 
 test("banned patterns: scan errors fail instead of matching nothing", async (t) => {
   await t.test("an invalid pattern fails the check and leaves baselines alone", (t) => {

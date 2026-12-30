@@ -3,18 +3,17 @@
 // leave the validator clean. Run: ./node_modules/.bin/tsx lifecycle.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile, readFile, realpath } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./pm-roadmap.ts";
 import * as ops from "./ops.ts";
 import { ensureManagedWorktree, reservationPaths, stagePlan } from "../../lib/worktree.mjs";
+import { initRepo, reservePlan } from "./test-repo.ts";
 import { acquireOwnerLock, releaseOwnerLock } from "../../lib/owner-lock.mjs";
 
-async function writePlan(root: string, rel: string, opts: { status?: string; deferred?: string; pmLoop?: boolean } = {}): Promise<void> {
-  await mkdir(join(root, ".agents", "plans"), { recursive: true });
-  const body = `---\nid: p\nstatus: ${opts.status ?? "draft"}\npm_loop: ${opts.pmLoop ?? true}\n---\n# p\n\n## Implementation Steps\n\n- [ ] 1. Example\n- [ ] 2. Concurrent example\n\n## Post-Implementation Notes\n\n- done\n${opts.deferred ?? ""}`;
-  await writeFile(join(root, rel), body);
+async function writeStandalonePlan(root: string, rel: string): Promise<void> {
+  await writeFile(join(root, rel), "---\nid: p\nstatus: draft\npm_loop: false\n---\n# p\n");
 }
 const read = (root: string, p: string) => readFile(join(root, p), "utf8").catch(() => "");
 
@@ -22,80 +21,67 @@ async function main() {
   const root = await mkdtemp(join(tmpdir(), "lifecycle-test-"));
   const cli = (...a: string[]) => runCli(root, a);
   try {
+    await initRepo(root);
     assert.equal((await cli("task", "create", "TKA", "--title", "Task A")).code, 0);
 
     // ── Path A: /design persist → 승인(approve) → /retro complete(done) + ## Deferred harvest ──
-    const planA = ".agents/plans/2026-06-22-feat-a.md";
-    await writePlan(root, planA, {
-      deferred: "\n## Deferred\n\n- **feat-a-followup** — A follow-up\n  - Priority: P2\n  - Note: harvested by retro\n",
+    const { plan: planA, cwd: cwdA } = await reservePlan(root, "feat-a", {
+      body: "# feat-a\n\n## Implementation Steps\n\n- [ ] 1. Example\n- [ ] 2. Concurrent example\n\n## Deferred\n\n- **feat-a-followup** — A follow-up\n  - Priority: P2\n  - Note: harvested by retro\n",
     });
+    const cliA = (...a: string[]) => runCli(cwdA, a);
     // persist: create+link the item AND point current.txt, one transaction
-    const persistedLegacy = await cli("persist", "TKA", "feat-a", planA, "--title", "Feature A");
-    assert.equal(persistedLegacy.code, 0);
-    assert.match(persistedLegacy.out, /^persisted_legacy /, "uncontended legacy persist keeps its existing outcome");
+    const persistedA = await cliA("persist", "TKA", "feat-a", planA, "--title", "Feature A");
+    assert.equal(persistedA.code, 0);
+    assert.match(persistedA.out, /^persisted_selected /);
     assert.equal((await read(root, ".agents/state/current.txt")).trim(), planA, "persist pointed current.txt");
     assert.ok((await read(root, ".agents/tasks/TKA/backlog.md")).includes("Status: draft"), "persisted item mirrors plan = draft");
     assert.equal((await cli("validate")).code, 0, "validate clean after persist");
 
     // 승인: approve mirrors the backlog item to active
-    assert.equal((await cli("approve", "TKA", "feat-a")).code, 0);
+    assert.equal((await cliA("approve", "TKA", "feat-a")).code, 0);
     assert.ok((await read(root, ".agents/tasks/TKA/backlog.md")).includes("Status: active"), "approved item is active");
     assert.ok((await read(root, planA)).includes("status: active"), "approve atomically mirrors plan status");
     await Promise.all([
-      cli("plan-step", "check", planA, "1"),
-      cli("plan-step", "check", planA, "2"),
+      cliA("plan-step", "check", planA, "1"),
+      cliA("plan-step", "check", planA, "2"),
     ]);
     const stepped = await read(root, planA);
     assert.ok(stepped.includes("- [x] 1. Example") && stepped.includes("- [x] 2. Concurrent example"), "concurrent plan-step writes both survive");
 
     // /retro complete: plan→done + item→closed + ## Deferred harvest + current.txt cleared, all-or-nothing
-    assert.equal((await cli("complete", "TKA", "feat-a", "--plan", planA, "--status", "done")).code, 0);
+    assert.equal((await cliA("complete", "TKA", "feat-a", "--plan", planA, "--status", "done")).code, 0);
     assert.ok((await read(root, planA)).includes("status: done"), "complete set the plan → done");
     assert.ok((await read(root, ".agents/tasks/TKA/closed.md")).includes("feat-a"), "item moved to closed.md");
     assert.ok((await read(root, ".agents/tasks/TKA/backlog.md")).includes("feat-a-followup"), "## Deferred harvested into backlog");
     assert.equal((await read(root, ".agents/state/current.txt")).trim(), "", "complete cleared current.txt");
     assert.equal((await cli("validate")).code, 0, "validate clean after complete");
 
-    // ── Path B: /design persist → 취소(close --status dropped) ──
-    const planB = ".agents/plans/2026-06-22-feat-b.md";
-    await writePlan(root, planB);
-    assert.equal((await cli("persist", "TKA", "feat-b", planB, "--title", "Feature B")).code, 0);
+    // ── Path B: /design persist → 취소(complete --status dropped) ──
+    const { plan: planB, cwd: cwdB } = await reservePlan(root, "feat-b");
+    assert.equal((await runCli(cwdB, ["persist", "TKA", "feat-b", planB, "--title", "Feature B"])).code, 0);
     // 취소 uses the same terminal lifecycle transaction as retro.
-    assert.equal((await cli("complete", "TKA", "feat-b", "--plan", planB, "--status", "dropped", "--reason", "abandoned")).code, 0);
+    assert.equal((await runCli(cwdB, ["complete", "TKA", "feat-b", "--plan", planB, "--status", "dropped", "--reason", "abandoned"])).code, 0);
     const closed = await read(root, ".agents/tasks/TKA/closed.md");
     assert.ok(closed.includes("feat-b") && closed.includes("Status: dropped") && closed.includes("Reason: abandoned"), "feat-b closed dropped with reason");
     assert.ok((await read(root, planB)).includes("status: dropped"), "drop mirrors plan status");
     assert.equal((await cli("validate")).code, 0, "validate clean after 취소/drop");
 
-    // A launcher race after the legacy plan/item transaction parks the result instead
-    // of falsely claiming that it selected the plan.
-    const legacyRacePlan = ".agents/plans/2026-07-24-legacy-race.md";
-    await writePlan(root, legacyRacePlan);
-    const legacyBarrier = await acquireOwnerLock(join(root, ".agents/state/current.lock"), {
-      operation: "test-legacy-persist-current-race",
-      retries: 0,
-    });
-    const legacyRace = ops.createPlanAndBacklogItem(
-      root,
-      "TKA",
-      { id: "legacy-race", title: "Legacy race" },
-      legacyRacePlan,
-      { retries: 0 },
+    // ── persist into a done task: the plan, the item and the reopened task land together ──
+    assert.equal((await cli("task", "create", "TKB")).code, 0);
+    assert.equal((await cli("task", "done", "TKB")).code, 0);
+    const reopening = await reservePlan(root, "reopening");
+    const taskStatus = async () => (await read(root, ".agents/tasks/TKB/task.md")).match(/^status: (.*)$/m)?.[1];
+    await assert.rejects(
+      ops.createPlanAndBacklogItem(reopening.cwd, "TKB", { id: "reopening", title: "Reopening" }, reopening.plan, { retries: 0, transaction: { failAfter: 3 } }),
+      /injected transaction failure after 3/,
     );
-    for (let attempt = 0; attempt < 400 && !(await read(root, ".agents/tasks/TKA/backlog.md")).includes("legacy-race"); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await writeFile(join(root, ".agents/state/current.txt"), "newer-legacy.md\n");
-    await releaseOwnerLock(legacyBarrier);
-    const legacyRaceResult = await legacyRace;
-    assert.equal(legacyRaceResult.outcome, "persisted_parked");
-    assert.equal((await read(root, ".agents/state/current.txt")).trim(), "newer-legacy.md");
-    await writeFile(join(root, ".agents/state/current.txt"), "");
+    assert.equal(await taskStatus(), "done", "a failed persist leaves the task done");
+    assert.equal((await cli("persist", "TKB", "reopening", reopening.plan)).code, 0);
+    assert.equal(await taskStatus(), "active", "a task with an open item is active");
 
     // ── Path C: standalone plans journal only their plan and use the same pointer cleanup ──
     const standalone = ".agents/plans/2026-06-22-standalone.md";
-    await writePlan(root, standalone, { pmLoop: false });
+    await writeStandalonePlan(root, standalone);
     await writeFile(join(root, ".agents/state/current.txt"), `${standalone}\n`);
     assert.equal((await cli("approve", "--standalone", "--plan", standalone)).code, 0);
     assert.ok((await read(root, standalone)).includes("status: active"));
@@ -107,12 +93,7 @@ async function main() {
     const gitRoot = await mkdtemp(join(tmpdir(), "reserved-lifecycle-"));
     try {
       const git = (...args: string[]) => execFileSync("git", args, { cwd: gitRoot, encoding: "utf8" });
-      git("init", "-b", "main");
-      git("config", "user.email", "test@example.com");
-      git("config", "user.name", "Test");
-      await writeFile(join(gitRoot, "README.md"), "x\n");
-      git("add", "README.md");
-      git("commit", "-m", "init");
+      await initRepo(gitRoot);
       const gitCli = (...a: string[]) => runCli(gitRoot, a);
       assert.equal((await gitCli("task", "create", "TKA", "--title", "Task A")).code, 0);
 
@@ -190,7 +171,6 @@ async function main() {
       const stagedA = `---\nid: reserved-a\nstatus: draft\npm_loop: true\nbase_branch: main\nbase_commit: ${ensureA.base_commit}\nbranch: ${ensureA.branch}\nworktree: ${ensureA.worktree}\n---\n# A\n`;
       await stagePlan({ root: gitRoot, id: "reserved-a", content: stagedA });
       const reservationA = await read(gitRoot, ".agents/worktree-reservations/reserved-a.json");
-      await assert.rejects(gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A"), /execution root mismatch/);
       const persistedA = await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A");
       assert.match(persistedA.out, /^persisted_selected /);
       assert.equal(await read(gitRoot, planReservedA), stagedA, "canonical plan created from staged bytes");
@@ -204,7 +184,7 @@ async function main() {
       const retriedA = await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A");
       assert.match(retriedA.out, /^persisted_selected /);
       assert.equal(await read(gitRoot, ".agents/worktree-reservations/reserved-a.json"), "", "retry removes the residual reservation");
-      await assert.rejects(gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A"), /execution root mismatch/, "reservation-free retry still rejects main");
+      assert.match((await gitCli("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A")).out, /^persisted_selected /, "reservation-free retry from main converges");
       assert.match((await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A")).out, /^persisted_selected /, "reservation-free target retry converges");
 
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), "");
@@ -226,12 +206,10 @@ async function main() {
       assert.equal((await read(ensureA.execution_root, ".agents/state/current.txt")).trim(), "newer-mapped-owner.md");
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), `${planReservedA}\n`);
 
-      await assert.rejects(gitCli("approve", "TKA", "reserved-a"), /execution root mismatch/);
       await assert.rejects(gitCli("worktree", "prune", "--plan", planReservedA), /non-terminal plan/, "PM CLI cannot prune an active owner");
       assert.equal((await targetCliA("approve", "TKA", "reserved-a")).code, 0);
       const pointerOther = await ensureManagedWorktree({ root: gitRoot, id: "pointer-other", base: "main" });
       await writeFile(join(pointerOther.execution_root, ".agents/state/current.txt"), "unrelated.md\n");
-      await assert.rejects(gitCli("complete", "TKA", "reserved-a", "--plan", planReservedA, "--status", "done"), /execution root mismatch/);
       assert.equal((await targetCliA("complete", "TKA", "reserved-a", "--plan", planReservedA, "--status", "done")).code, 0);
       assert.equal((await read(gitRoot, ".agents/state/current.txt")).trim(), "", "matching main pointer cleared");
       assert.equal((await read(ensureA.execution_root, ".agents/state/current.txt")).trim(), "", "matching execution pointer cleared");
@@ -381,7 +359,7 @@ async function main() {
       await stagePlan({ root: gitRoot, id: "reserved-standalone", content: stagedStandalone });
       const standalonePersist = await targetStandalone("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone);
       assert.match(standalonePersist.out, /^persisted_selected standalone /);
-      await assert.rejects(gitCli("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone), /execution root mismatch/, "standalone retry rejects main after reservation cleanup");
+      assert.match((await gitCli("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone)).out, /^persisted_selected standalone /, "standalone retry from main converges");
       assert.match((await targetStandalone("persist", "--standalone", "--id", "reserved-standalone", "--plan", planStandalone)).out, /^persisted_selected standalone /);
       assert.equal((await gitCli("get", "reserved-standalone")).code, 1, "standalone persistence creates no task item");
       assert.equal((await targetStandalone("approve", "--standalone", "--plan", planStandalone)).code, 0);

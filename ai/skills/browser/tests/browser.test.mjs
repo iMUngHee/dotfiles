@@ -170,7 +170,7 @@ for (const [path, code, expected, ...options] of [
   ["/orders", 0, "Orders Order 57"],
   ["/chain", 0, "Orders Order 57"],
   ["/blocked", 11, /verification/i],
-  ["/forbidden", 1, /HTTP 403.*public page.*running browser once.*without asking again/i],
+  ["/forbidden", 1, /HTTP 403.*Stop here/i],
   ["/display", 0, "Kept", "div"],
   ["/common/oauth2/authorize", 10, /login|sign in/i],
   ["/items", 0, "One\nTwo", "i"],
@@ -189,6 +189,7 @@ for (const [path, code, expected, ...options] of [
     else {
       assert.equal(result.out, "");
       assert.match(result.err, expected);
+      if (path === "/forbidden") assert.doesNotMatch(result.err, /running browser|switch/i);
     }
   });
 }

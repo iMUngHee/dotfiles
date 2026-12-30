@@ -4,6 +4,9 @@ The request describes what the owner thought to mention. This step works out wha
 owes beyond that, from the app's own objects, so the gaps are found here instead of by the
 owner after the build.
 
+In Audit mode, use the following checks without writing to the contract. Include gaps
+and unresolved questions in the reply.
+
 ## 1. Objects × actions
 
 List every **object** a user can see or act on — the nouns of this app: a book, a bookmark, a
@@ -68,8 +71,8 @@ populated data, permissions, validation, failures, retry, cancel, and back or re
 they apply. For repeated loading, retry, and navigation behaviour, write the shared steps
 once and name where they apply.
 
-Record each distinct path in the contract as numbered steps a person or an agent can replay
-on the running build. Branches can refer to shared steps:
+For build work, record each distinct path in the contract as numbered steps a person
+or an agent can replay on the running build. Branches can refer to shared steps:
 
 ```text
 J1 — Add a folder of images and start reading
@@ -127,6 +130,6 @@ Decided for you
 - No reorder for bookmarks: always newest first.
 ```
 
-This list leads the report. Do not bury these in the contract as settled facts, and do not
+Place the list as specified in Reporting in `../SKILL.md`. Do not treat choices as settled or
 hold the work waiting for answers when the owner is away — decide, list, continue. Ask first
 only when a choice would change what the app is for, lose data, or be expensive to reverse.

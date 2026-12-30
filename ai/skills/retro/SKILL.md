@@ -15,12 +15,12 @@ Range: $ARGUMENTS (if empty, default to HEAD~5..HEAD)
 `retro` is the **memory** owner + loop-closer of the project-management system:
 
 ```
-(pm-context · context | retro · memory | pm-roadmap · backlog)  ──▶  design · plan
-        ▲___________________________________________________________________│
+(retro · memory | pm-roadmap · backlog)  ──▶  design · plan
+        ▲____________________________________________│
         retro: on a landed plan → close the pm-roadmap item, harvest follow-up workable units → backlog, harvest durable decisions → that task's MEMORY
 ```
 
-So retro feeds **memory** and **backlog** back into the loop. The close is **one atomic transaction** — the `pm-roadmap.ts complete` CLI (→ `completePlanFromRetro`): plan → terminal status, the backlog item → `closed.md`, the plan's structured `## Deferred` block harvested into the task backlog, and the matching `current.txt` pointers cleared, all-or-nothing. Memory (durable per-task decisions/learnings) is **retro's domain — retro is its primary writer** — distinct from `pm-context`'s links and from a plan's Post-Impl Notes. Stored per-task at `.agents/tasks/<KEY>/memory.md`, written through the `pm-roadmap.ts memory add` CLI (lock + atomic write via ops) — **never hand-edited**; the `pm-context` manage GUI is the other writer.
+So retro feeds **memory** and **backlog** back into the loop. The close is **one atomic transaction** — `pm complete`: plan → terminal status, the backlog item → `closed.md`, the plan's structured `## Deferred` block harvested into the task backlog, and the matching `current.txt` pointers cleared, all-or-nothing. Memory (durable per-task decisions/learnings) is **retro's domain — retro is its primary writer** — distinct from a plan's Post-Impl Notes. Stored per-task at `.agents/tasks/<KEY>/memory.md`, written through `pm memory <KEY> add` (lock + atomic write via ops) — **never hand-edited**.
 
 ## Current Context
 - Branch: !`git branch --show-current 2>/dev/null || echo "N/A"`
@@ -88,14 +88,12 @@ Wait for the user to approve by number (e.g., "1,2,3" or "all" or "none").
 
 Only apply approved items.
 
-**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `{{PLAN_DIR}}/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. If follow-up workable units emerged, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
+**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. If follow-up workable units emerged, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
 
-CLI setup (one block; `<id>` = the plan's frontmatter `id`):
+CLI setup (`<id>` = the plan's frontmatter `id`). Shell variables do not outlive one Bash call, so set `pm` in every command that uses it:
 ```bash
-repo_root="$(git rev-parse --show-toplevel)" || { echo "not in a git repo"; exit 1; }
-(cd $HOME/.config/ai/skills/pm-roadmap && [[ -d node_modules ]] || npm install)
-pm() { PM_ROOT="$repo_root" $HOME/.config/ai/skills/pm-roadmap/node_modules/.bin/tsx $HOME/.config/ai/skills/pm-roadmap/pm-roadmap.ts "$@"; }
-pm get <id>   # resolves the owning task KEY; `"closed": false` in the output means the item is still open (linked path)
+pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+"$pm" get <id>   # resolves the owning task KEY; `"closed": false` in the output means the item is still open (linked path)
 ```
 
 `## Deferred` block grammar (harvested by `complete`; ids must be fresh kebab-case — a collision aborts the whole close):
@@ -110,35 +108,47 @@ pm get <id>   # resolves the owning task KEY; `"closed": false` in the output me
 **Close the loop** — pick one path:
 - **Linked to a backlog item** (the pm loop — `pm get <id>` finds the item **still open** in a task backlog; `<id>` = the plan's frontmatter `id`, aligned 1:1 with the plan slug):
   ```bash
-  pm complete <KEY> <id> --plan <plan-path> --status done       # done path
-  pm complete <KEY> <id> --plan <plan-path> --status dropped --reason "<why abandoned>"   # dropped path
+  "$pm" complete <KEY> <id> --plan <plan-path> --status done
+  "$pm" complete <KEY> <id> --plan <plan-path> --status dropped --reason "<why abandoned>"
   ```
   `complete` journals plan status, item close, Deferred harvest, and the exact matching
   pointer clears in one transaction. **Do NOT hand-edit plan status or
   current.** Preconditions fail before the journal is prepared.
 - **Standalone (`pm_loop:false`)**:
   ```bash
-  pm complete --standalone --plan <plan-path> --status done
-  pm complete --standalone --plan <plan-path> --status dropped
+  "$pm" complete --standalone --plan <plan-path> --status done
+  "$pm" complete --standalone --plan <plan-path> --status dropped
   ```
   A standalone plan has no backlog item to carry a `Reason`, so `--reason` is ignored
   here — record why it was abandoned in `## Post-Implementation Notes`. This journals the plan-only transition and performs the same exact all-worktree
   pointer cleanup. Never edit status or current directly.
+- **A backlog item that never had a plan**:
+  ```bash
+  "$pm" close <KEY> <id> --status done --reason "<what was done>"
+  ```
 
 **Harvest durable decisions → task memory**: for each decision/gotcha worth recalling next session, write it to the task's memory store via the CLI (a separate write, outside the close transaction):
 ```bash
-pm memory <KEY> add "<note title>" --note "<one-line decision>" --date <YYYY-MM-DD>
+"$pm" memory <KEY> add "<note title>" --note "<one-line decision>" --date <YYYY-MM-DD>
 ```
 This upserts (by title) `.agents/tasks/<KEY>/memory.md` through ops (lock + atomic write) — **never hand-edit it**. Surfaced in `pm next` prompts and item context.
 
 **Harvest review lessons → repo lessons file**: task memory is scoped to one task, but a critique about *how code is written* outlives it. Hand those to the `review-lessons` skill, which owns `.agents/review-lessons.md` in the main checkout:
 
 - **LOCAL entries** — anything the user critiqued about the code this session that would change how future code is written (a naming rule, a missed guard, a util that should have been reused). Record the reasoning they gave, not just the instruction. Skip one-off corrections tied to a line that will never recur.
-- **Collection refresh** — if the file is missing, or its `Collected` date is over 30 days old, run a full collection: PRs from this work have since been reviewed, and the skill re-evaluates existing entries in the same pass.
+- **Collection refresh** — if the file is missing, or its `Collected` line says `never` or a date over 30 days old, run a full collection: PRs from this work have since been reviewed, and the skill re-evaluates existing entries in the same pass.
 
 Skip entirely when the session produced neither code nor critique.
 
-After applying, if either close transaction ran, run the invariant checker once (`pm validate`) and report its output — a read-only self-check of the just-written plan/task state.
+After a close, check the plan/task state and the worktrees once, and report the output:
+```bash
+"$pm" validate
+"$pm" worktree validate --all
+```
+`--all` lists in `warnings` the worktrees that finished plans left behind. Once a plan's branch is merged, or the plan was dropped, offer to remove its worktree from the main checkout; the branch stays, and a worktree with uncommitted changes is refused. Do not offer it for a `done` plan before the merge.
+```bash
+"$pm" worktree prune --plan <plan-path>
+```
 
 ## Rules
 
@@ -146,4 +156,4 @@ After applying, if either close transaction ran, run the invariant checker once 
 - Durable decisions go to **task memory** (`pm memory <KEY> add`) — never hand-edit `tasks/<KEY>/memory.md`
 - The close transaction owns plan `status` and exact current-pointer cleanup for linked and standalone paths — never hand-edit them
 - `## Deferred` block ids must be fresh kebab-case (a collision aborts the whole close)
-- All file content in English
+- Write task memory, `## Deferred` items and frontmatter in English; the rest of a plan stays in the language it is written in

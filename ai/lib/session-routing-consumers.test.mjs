@@ -43,6 +43,7 @@ function runStatusline({ root, home, storeRoot, sessionId }) {
       current_usage: { cache_read_input_tokens: 0, cache_creation_input_tokens: 0, input_tokens: 1 },
     },
     cost: { total_cost_usd: 0 },
+    rate_limits: { five_hour: { used_percentage: 42.6 }, seven_day: { used_percentage: 81 } },
   });
   const result = spawnSync("bash", [statusline], {
     cwd: root,
@@ -53,8 +54,6 @@ function runStatusline({ root, home, storeRoot, sessionId }) {
       HOME: home,
       AI_CONFIG_ROOT: repo,
       PM_SESSION_BINDINGS_ROOT: storeRoot,
-      ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
-      CLAUDE_CONFIG_DIR: "",
     },
   });
   assert.equal(result.status, 0, result.stderr);
@@ -81,6 +80,8 @@ test("the statusline shows no plan; the session-bound plan line is the pm-band m
   for (const sessionId of ["same/a", "same?a"]) {
     const line = runStatusline({ root, home, storeRoot, sessionId });
     assert.match(line, /Test/, "the statusline still renders (model name)");
+    assert.match(line, /5h:43%/, "rate limits come from the input Claude Code passes");
+    assert.match(line, /7d:81%/);
     assert.doesNotMatch(line, /\b(?:draft|active)\b/, `${sessionId}: no plan status in the statusline`);
   }
 });
@@ -89,7 +90,7 @@ test("statusline, pm-band and pre-commit contracts contain no checkout-current r
   const statuslineSource = await readFile(statusline, "utf8");
   const band = await readFile(join(repo, "claude", "mods", "pm-band", "hooks", "register.tsx"), "utf8");
   const verifier = await readFile(join(repo, "claude", "agents", "pre-commit-verifier.md"), "utf8");
-  const invocation = await readFile(join(repo, "claude", "memory", "claude-feedback_pre_commit_scan_invoke.md"), "utf8");
+  const invocation = await readFile(join(repo, "claude", "rules", "claude-subagent-trust.md"), "utf8");
   assert.doesNotMatch(statuslineSource, /resolve-session|\.agents\/state\/current\.txt/);
   assert.match(band, /'resolve-session'/);
   assert.match(band, /PM_SESSION_ID: sessionId/);
@@ -108,17 +109,10 @@ test("every interactive current-plan consumer declares session-aware routing or 
     "ai/skills/plan-review/SKILL.md",
     "ai/skills/verify/SKILL.md",
     "ai/skills/retro/SKILL.md",
-    "ai/skills/pm-context/SKILL.md",
-    "ai/skills/grill/SKILL.md",
   ];
   for (const path of sessionAware) {
     assert.match(await readFile(join(repo, path), "utf8"), /resolve-session/, `${path} must resolve the originating session`);
   }
-
-  const pmContext = await readFile(join(repo, "ai/skills/pm-context/SKILL.md"), "utf8");
-  const listSection = pmContext.match(/### list\n([\s\S]*?)(?=\n### manage)/)?.[1] ?? "";
-  assert.match(listSection, /resolve-session/, "pm-context list must derive its marker from the session plan");
-  assert.doesNotMatch(listSection, /pm current-task/, "pm-context list must not consume launcher state");
 
   const worktree = await readFile(join(repo, "ai/skills/worktree/SKILL.md"), "utf8");
   assert.match(worktree, /bind-session/);
@@ -126,10 +120,10 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(worktree, /unbound main/);
 
   const roadmap = await readFile(join(repo, "ai/skills/pm-roadmap/SKILL.md"), "utf8");
-  assert.match(roadmap, /launcher\/dashboard/);
+  assert.match(roadmap, /launcher callers/);
   assert.match(roadmap, /session-routing block/);
 
-  for (const path of ["claude/DEVGUARD.md", "codex/DEVGUARD.md", "claude/README.md", "codex/README.md"]) {
+  for (const path of ["claude/CLAUDE.md", "codex/DEVGUARD.md", "claude/README.md", "codex/README.md"]) {
     const source = await readFile(join(repo, path), "utf8");
     assert.match(source, /session binding|session-bound|session routing/i, `${path} must document session routing`);
     assert.match(source, /launcher-only/, `${path} must document main launcher semantics`);
@@ -140,10 +134,7 @@ test("every interactive current-plan consumer declares session-aware routing or 
   assert.match(guardrails, /Explicit non-plan task wording/);
   assert.match(guardrails, /plan execution or lifecycle action requires a validated session binding/i);
 
-  const selfReview = await readFile(join(repo, "ai/skills/self-review/SKILL.md"), "utf8");
-  assert.match(selfReview, /Restored Context Authority/, "self-review must mirror the shared guardrail");
-
-  for (const path of ["claude/DEVGUARD.md", "codex/DEVGUARD.md"]) {
+  for (const path of ["claude/CLAUDE.md", "codex/DEVGUARD.md"]) {
     assert.doesNotMatch(
       await readFile(join(repo, path), "utf8"),
       /restored or compacted summaries are context only/,

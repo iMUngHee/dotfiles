@@ -1,16 +1,16 @@
 // Filesystem primitives for the task-first model (.agents/tasks/<KEY>/* + _inbox.md).
-// The ONLY module that touches the filesystem. Provides:
+// Provides:
 //   - lossless block parser/serializer (round-trips unknown sub-bullet keys + order)
 //   - frontmatter parse/serialize (task.md)
 //   - a repo-level token-owned advisory lock (.agents/tasks/.lock owner directory)
 //   - mtime-CAS temp+rename writes
-//   - gitignore-ensure
-// ops.ts builds atomic lifecycle transitions on top of these; nothing else writes files.
+// ops.ts builds atomic lifecycle transitions on top of these, journaled by transaction.ts when
+// they span several files. archive.ts moves plan files under the same lock.
 import { readFile, writeFile, rename, stat, mkdir } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
 import { acquireOwnerLock, OwnerLockError, releaseOwnerLock } from "../../lib/owner-lock.mjs";
 
-// ── block grammar (shared by backlog/closed/links/memory/inbox) ──
+// ── block grammar (shared by backlog/closed/memory/inbox) ──
 // `- **id** — title` (title optional) opens a block; `  - Key: Value` are its
 // ordered fields. Unknown keys and their order are preserved for lossless round-trip.
 export interface Block {
@@ -20,8 +20,8 @@ export interface Block {
 }
 
 // Content this parser drops. serializeBlocks only ever writes back the parsed model, so
-// anything listed here is destroyed by the next write. Callers that merely read may ignore
-// it; every writer must refuse (ops guard) and validate reports it as C17.
+// a write would destroy anything listed here. Callers that merely read may ignore it; every
+// writer must refuse (ops guard) and validate reports it as C17.
 export interface Orphan {
   line: number; // 1-based
   text: string;
@@ -180,10 +180,9 @@ export function getFmField(fields: [string, string][], key: string): string | nu
   return null;
 }
 
-// Collaboration-mode coercion — absence/blank `mode:` → "solo". Single source shared by
-// join.taskMode (read path) and ops.taskModeOf (write-gate) so the absence→solo rule can't drift.
-export function coerceMode(raw: string | null): string {
-  return (raw && raw.trim()) || "solo";
+// A plan belongs to the pm loop, and so needs a backlog item, unless it says `pm_loop: false`.
+export function inPmLoop(planFields: [string, string][]): boolean {
+  return getFmField(planFields, "pm_loop")?.toLowerCase() !== "false";
 }
 
 // ── paths ──
@@ -214,7 +213,7 @@ export class LockError extends Error {}
 export async function acquireLock(
   root: string,
   op: string,
-  opts: { staleMs?: number; nowMs?: number; retries?: number; retryMs?: number } = {},
+  opts: { retries?: number; retryMs?: number } = {},
 ): Promise<LockHandle> {
   await mkdir(tasksDir(root), { recursive: true });
   try {
@@ -237,7 +236,7 @@ export async function withLock<T>(
   root: string,
   op: string,
   fn: () => Promise<T>,
-  opts: { staleMs?: number; nowMs?: number; retries?: number; retryMs?: number } = {},
+  opts: { retries?: number; retryMs?: number } = {},
 ): Promise<T> {
   const owner = await acquireLock(root, op, opts);
   try {
@@ -273,15 +272,4 @@ export async function writeCAS(path: string, content: string, expectMtimeMs: num
   const tmp = `${path}.tmp`;
   await writeFile(tmp, content);
   await rename(tmp, path);
-}
-
-// ── gitignore ──
-export async function ensureGitignore(root: string, entries: string[]): Promise<void> {
-  const path = pathJoin(root, ".agents", ".gitignore");
-  await mkdir(pathJoin(root, ".agents"), { recursive: true });
-  const cur = await readFile(path, "utf-8").catch(() => "");
-  const have = new Set(cur.split("\n").map((l) => l.trim()).filter(Boolean));
-  const add = entries.filter((e) => !have.has(e));
-  if (!add.length) return;
-  await writeFile(path, (cur && !cur.endsWith("\n") ? cur + "\n" : cur) + add.join("\n") + "\n");
 }

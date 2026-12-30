@@ -81,8 +81,14 @@ reference, and redraw. Do not adjust the same three.
 The board puts the viewer beside an A2UI panel and hands the owner's answer back to you as
 data. The owner picks a candidate, tunes the tokens you expose with a live preview, and pins
 places to change. It is served by `../scripts/board.mjs` (relative to this file); its look
-and journeys are in `../design-contract.md`. You compose the panel for each round from the
-board catalog. `node <skill>/scripts/board.mjs catalog` prints that catalog: the basic A2UI
+and journeys are in `../design-contract.md`.
+
+Before the first catalog lookup, run `npm install --prefix <skill>` once in the skill
+directory. If Node is unavailable or installation fails, use the viewer and ask for
+a number in the conversation.
+
+Compose the panel for each round from the board catalog.
+`node <skill>/scripts/board.mjs catalog` prints the basic A2UI
 components plus CandidatePicker, Heading, Hint, SubmitButton, CommentField, ColorToken,
 SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
 
@@ -104,17 +110,16 @@ SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
    - Add a ColorToken, SizeNudge or AlignPicker only for a token the candidates declare and
      this round is deciding. Bind each to `/adjust/<token>` with the candidates' own value as
      `initial`. Use one control per token, at most 20 per surface. A ColorToken warns when the text
-     it colours falls below 4.5:1 on the chosen candidate. Text on a background image or
-     gradient is reported as unmeasured, so keep a token's text on plain or translucent colour
-     when its contrast matters.
+     it colours falls below 4.5:1 on the chosen candidate. On a gradient the
+     worst colour stop counts. Text on a background image is reported as unmeasured, so keep a
+     token's text off images when its contrast matters.
    - Add RegionNotes, bound to `/pins`, when placement matters this round.
    - Questions of your own go in components bound to `/extra/<key>`.
    - Leave out controls nobody is deciding, and never describe or rank the candidates on the
      page.
    - serve refuses a surface that breaks the catalog or the control contract (exit 2), and
      warns about a token no candidate can preview.
-5. Run `npm install --prefix <this skill's directory>` once. Then start
-   `node <skill>/scripts/board.mjs serve <dir>` as a background process, read its line
+5. Start `node <skill>/scripts/board.mjs serve <dir>` as a background process, read its line
    `board: ready <url> round=<round>`, and give the owner the url.
 6. Run `node <skill>/scripts/board.mjs wait <dir> --round <round>` in the foreground.
    - It prints the answer as one JSON line and exits 0.

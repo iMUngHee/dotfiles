@@ -1,12 +1,21 @@
 #!/bin/bash
 # ai/scripts/bootstrap.sh — orchestrator for the 3-tier deploy.
-# Calls each tool's bootstrap if the tool is installed.
+# Calls Claude's bootstrap, and Codex's if the codex CLI is installed.
 # Performs auto-backup of ~/.claude and ~/.codex on first/each run, retaining
 # at most KEEP_BACKUPS copies and dropping anything older than 7 days.
 # Final sanity checks after both tools deploy.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+# A linked checkout shares the main checkout's hook and filter settings.
+if [ -e "$ROOT_DIR/.git" ]; then
+    git_dir=$(git -C "$ROOT_DIR" rev-parse --git-dir)
+    common_dir=$(git -C "$ROOT_DIR" rev-parse --git-common-dir)
+    if [ "$git_dir" != "$common_dir" ]; then
+        echo "ERROR: refusing to deploy from a linked worktree. Use the main checkout or a separate clone." >&2
+        exit 1
+    fi
+fi
 AI_DIR="$ROOT_DIR/ai"
 CLAUDE_DIR="$ROOT_DIR/claude"
 CODEX_DIR="$ROOT_DIR/codex"
@@ -26,9 +35,8 @@ done
 # only caller: githooks/post-merge runs this script directly after a pull, and so
 # does a hand-run from a shell. Those inherit MSYS unset, and copy mode cannot
 # write over a symlink an earlier nativestrict deploy left behind — `ln -sfn` on
-# it fails with ENOTDIR and set -e aborts the whole deploy at the first one
-# (claude/scripts/bootstrap.sh links hooks/ before anything else). It also leaves
-# the half-made copy behind as a random-named directory in ~/.claude.
+# it fails with ENOTDIR and set -e aborts the whole deploy at the first one.
+# It also leaves the half-made copy behind as a random-named directory in ~/.claude.
 # Setting it here instead of in each caller makes every entry point agree.
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) export MSYS=winsymlinks:nativestrict ;;
@@ -65,7 +73,7 @@ backup_dir() {
     # misread, while GNU's -f means "file system" and would answer with
     # statistics rather than refusing. Windows has no mode bits to read, so
     # nothing is found and nothing is set.
-    dir_mode=$(stat -c %a "$src" 2>/dev/null || stat -f %Lp "$src" 2>/dev/null || echo "")
+    dir_mode=$(stat -c %a "$src" 2>/dev/null) || dir_mode=$(stat -f %Lp "$src" 2>/dev/null) || dir_mode=""
     case "$dir_mode" in
         [0-7][0-7][0-7] | [0-7][0-7][0-7][0-7]) chmod "$dir_mode" "$dest" ;;
     esac
@@ -103,8 +111,26 @@ fi
 # real guard; the age sweep only trims what outlives it.
 if [ "$NO_CLEANUP" -eq 0 ]; then
     for prefix in .claude.bak .codex.bak; do
-        find "$HOME" -maxdepth 1 -type d -name "$prefix.*" -mtime +7 -exec rm -rf {} + 2>/dev/null || true
-        ls -dt "$HOME/$prefix".* 2>/dev/null | tail -n +$(( KEEP_BACKUPS + 1 )) | xargs -I{} rm -rf {} || true
+        # Only sort the seconds emitted by date +%s. Never parse a HOME path as text.
+        stamps=$(
+            for path in "$HOME/$prefix".*; do
+                [ -d "$path" ] && [ ! -L "$path" ] || continue
+                case "${path##*.}" in ''|*[!0-9]*) continue ;; esac
+                printf '%s\n' "${path##*.}"
+            done | sort -rn
+        )
+        kept=0
+        while IFS= read -r stamp; do
+            [ -n "$stamp" ] || continue
+            path="$HOME/$prefix.$stamp"
+            [ -d "$path" ] && [ ! -L "$path" ] || continue
+            old=$(find "$path" -prune -mtime +7 -print)
+            if [ -n "$old" ] || [ "$kept" -ge "$KEEP_BACKUPS" ]; then
+                rm -rf "$path"
+            else
+                kept=$((kept + 1))
+            fi
+        done <<< "$stamps"
     done
 fi
 

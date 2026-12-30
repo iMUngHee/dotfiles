@@ -7,8 +7,8 @@ import { join } from "node:path";
 import {
   type Block, parseBlocks, serializeBlocks, getField, setField,
   parseFrontmatter, serializeFrontmatter, getFmField,
-  acquireLock, releaseLock, lockPath, tasksDir,
-  readStamped, writeCAS, ensureGitignore, LockError, inboxPath,
+  acquireLock, releaseLock, lockPath,
+  readStamped, writeCAS, LockError, inboxPath,
 } from "./store.ts";
 import * as ops from "./ops.ts";
 import { ensureManagedWorktree } from "../../lib/worktree.mjs";
@@ -33,17 +33,15 @@ async function main() {
     assert.equal(getField(closed.blocks[0], "reason"), "(migrated)");
     assert.deepEqual(parseBlocks(serializeBlocks(closed.title, closed.blocks)), closed);
 
-    // links.md + memory.md (same grammar) round-trip
-    const links = parseBlocks(`# K — Links\n\n- **Wiki** — \n  - URL: https://x\n  - Triggers: a, b\n  - Summary: s\n`);
-    assert.deepEqual(parseBlocks(serializeBlocks(links.title, links.blocks)), links);
+    // memory.md (same grammar) round-trip
     const mem = parseBlocks(`# K — Memory\n\n- **decision** — \n  - Note: keep it\n  - Date: 2026-06-10\n`);
     assert.deepEqual(parseBlocks(serializeBlocks(mem.title, mem.blocks)), mem);
 
-    // ── orphans: content the parser drops, which the next write would destroy ──
+    // ── orphans: content the parser drops, which a write from the parsed model would destroy ──
     // A well-formed document reports none, so the guard never fires on ordinary data.
     assert.deepEqual(parsed.orphans, []);
     assert.deepEqual(closed.orphans, []);
-    assert.deepEqual(links.orphans, []);
+    assert.deepEqual(mem.orphans, []);
 
     // A multi-line value: only the first line lands in the field, the rest is stranded.
     const stranded = parseBlocks(`# K — Backlog\n\n- **a** — t\n  - Note: one\n\nSTRANDED\n`);
@@ -122,12 +120,12 @@ async function main() {
     assert.equal(fmRound.body.trim(), fm.body.trim());
 
     // ── lock: writers serialize (second acquire blocked while held) ──
-    const firstOwner = await acquireLock(root, "a", { retries: 0, nowMs: NOW });
-    await assert.rejects(() => acquireLock(root, "b", { retries: 0, nowMs: NOW }), LockError);
+    const firstOwner = await acquireLock(root, "a", { retries: 0 });
+    await assert.rejects(() => acquireLock(root, "b", { retries: 0 }), LockError);
     assert.equal(await releaseLock({ ...firstOwner, token: "not-the-owner" }), false);
     assert.equal((await readdir(lockPath(root))).length, 1, "foreign release leaves the owner directory intact");
     await releaseLock(firstOwner);
-    const nextOwner = await acquireLock(root, "c", { retries: 0, nowMs: NOW }); // free again
+    const nextOwner = await acquireLock(root, "c", { retries: 0 }); // free again
     await releaseLock(nextOwner);
 
     // ── lock: a LIVE pid is never broken (even when stale by time) ──
@@ -137,7 +135,7 @@ async function main() {
       pid: process.pid, host: hostname(), token: liveToken, started: new Date(NOW - 9_999_999).toISOString(), operation: "held",
     }));
     await assert.rejects(
-      () => acquireLock(root, "intruder", { retries: 0, nowMs: NOW, staleMs: 1000 }),
+      () => acquireLock(root, "intruder", { retries: 0 }),
       LockError, "live-pid lock must not be broken",
     );
     await rm(lockPath(root), { recursive: true, force: true });
@@ -148,7 +146,7 @@ async function main() {
     await writeFile(join(lockPath(root), `owner-${deadToken}.json`), JSON.stringify({
       pid: 2_147_483_646, host: hostname(), token: deadToken, started: new Date(NOW - 9_999_999).toISOString(), operation: "crashed",
     }));
-    const recoveredOwner = await acquireLock(root, "recover", { retries: 0, nowMs: NOW, staleMs: 1000 });
+    const recoveredOwner = await acquireLock(root, "recover", { retries: 0 });
     assert.equal(recoveredOwner.owner.pid, process.pid);
     assert.deepEqual(await readdir(lockPath(root)), [`owner-${recoveredOwner.token}.json`]);
     await releaseLock(recoveredOwner);
@@ -167,14 +165,6 @@ async function main() {
 
     // inbox is part of the shared tasks store, never a root-level file.
     assert.equal(inboxPath(root), join(root, ".agents", "tasks", "_inbox.md"));
-
-    // ── gitignore ensure (idempotent) ──
-    await ensureGitignore(root, ["tasks/", "plans/", "state/", "inbox.md"]);
-    let gi = await readFile(join(root, ".agents", ".gitignore"), "utf-8");
-    for (const e of ["tasks/", "plans/", "state/", "inbox.md"]) assert.ok(gi.includes(e), `gitignore has ${e}`);
-    await ensureGitignore(root, ["tasks/"]); // no dup
-    gi = await readFile(join(root, ".agents", ".gitignore"), "utf-8");
-    assert.equal(gi.split("\n").filter((l) => l.trim() === "tasks/").length, 1, "tasks/ not duplicated");
 
     // Two managed worktrees serialize inbox writes through the one shared tasks/.lock.
     const gitRoot = await mkdtemp(join(tmpdir(), "store-worktrees-"));

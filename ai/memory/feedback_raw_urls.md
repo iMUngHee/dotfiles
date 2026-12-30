@@ -6,7 +6,7 @@ type: feedback
 
 When referencing any URL in assistant text, write the bare URL (for example `https://example.com/path`) instead of Markdown link syntax `[label](https://example.com/path)`.
 
-**Why:** The CLI Markdown renderer displays only the link label from `[label](url)` and suppresses the URL, so the user cannot click, copy, or verify the target. Providing the raw URL keeps the link actionable on every surface.
+**Why:** A terminal that supports links shows only the label of `[label](url)`, so 대협 cannot see, check or copy the address before opening it.
 
 **How to apply:**
 - In every assistant message — reference lists, citations, inline mentions, error messages.

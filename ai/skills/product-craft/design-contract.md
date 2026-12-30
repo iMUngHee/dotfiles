@@ -6,8 +6,8 @@
   wrapper page, `references/candidate-viewer.html` inside it, the bridge the board adds to
   candidate HTML (`scripts/board-bridge.js`), and the A2UI panel (`scripts/board-panel.jsx`,
   `scripts/board-components.jsx`, catalog `scripts/board-catalog.mjs`).
-- **Parent contract:** none. The viewer's own behaviour is set by `references/interface.md`
-  and is not changed here.
+- **Parent contract:** none. The viewer's own behaviour is set by `references/interface.md`;
+  for the board it also honours `data-chosen` and `data-locked`.
 - **Owner:** 대협. **Depth:** Screen. **Last updated:** 2026-11-25.
 - **Medium:** web, desktop browser, served from 127.0.0.1. **Toolkit:** React 19 +
   `@a2ui/react` 0.16.1, catalog `product-craft/board/v1` (the v1.0 basic catalog plus the
@@ -57,7 +57,7 @@ for each round from the catalog. A round shows only the controls its candidates 
 | Choice | change before sending | yes | pick another card until sent |
 | Token | adjust with live preview | yes | ColorToken / SizeNudge / AlignPicker, enabled once a candidate is chosen; only the chosen candidate previews them, other candidates show as written |
 | Token | reset | yes | each control's 초기화 restores the candidate's own value and drops it from the answer |
-| Token | see that it does not apply here | yes | "이 시안에는 반영되지 않습니다" when the viewed candidate does not declare it on `:root` |
+| Token | see that it does not apply here | yes | "이 시안에는 반영되지 않습니다" when the chosen candidate, while on screen, does not declare it on `:root` |
 | Place | pin with a note | yes | RegionNotes: 위치 지정 → the candidate shows an accent frame, the panel the instruction → click → note |
 | Pin | delete | yes | per pin |
 | Comment | write | yes | optional on choose, required on reject-all |
@@ -89,8 +89,9 @@ Journeys:
    hovered or focused), and a note field appears in the panel → type the note → scroll the candidate, open
    the viewer's compare mode → the marker stays on the heading → delete another pin → send →
    `pins` lists the remaining pins with their candidate, selector and note.
-7. **No preview here.** View a candidate that does not declare a token, or that carries a CSP
-   meta → the affected controls say so; RegionNotes is disabled with the reason.
+7. **No preview here.** Choose a candidate that does not declare a token, or that carries a CSP
+   meta → the affected controls say so. View one with a CSP meta → RegionNotes is disabled with
+   the reason.
 
 ## Data & State Model
 
@@ -103,8 +104,9 @@ Journeys:
   - `/status`.
 - Panel state outside the data model:
   - the viewed candidate number (read from the viewer);
-  - per-candidate bridge state: connected, waiting, or unavailable with its reason
-    (`missing`, `redeclared`, `csp`, `image`, `timeout`);
+  - per-candidate bridge state: connected, waiting or unavailable;
+  - per token and candidate, why it cannot be previewed (`missing`, `redeclared`, `csp`,
+    `image`), read from the files at start;
   - pin mode on/off.
 - States:
   - **open**: SubmitButtons are disabled until their checks pass, and the reason shows under
@@ -177,7 +179,7 @@ of a design-tool inspector.
 - **SubmitButton:**
   - Primary: `#fff` fill, `#16191d` text. Secondary: `1px #767d87` border, `#fff` text.
   - Both are 44px high with 14px 16px padding, and the text never wraps.
-  - Disabled: the shared disabled style, and the first failing check message directly under
+  - Disabled: the grey slab described below, and the first failing check message directly under
     the button. The line under each button keeps the height of the tallest text it can show
     (every check message declared on the surface's buttons, the drop warning and the send
     preview), so the answer area never changes height.
@@ -265,7 +267,7 @@ of a design-tool inspector.
     above the click, so neither disc nor stem crosses its text; on a larger one the dot is the
     click point. Within 40px of the top of the page it hangs below instead (from the bottom
     edge of a line-sized element), and it also hangs below when its disc would cover an earlier
-    pin's disc. The element gets a dashed accent
+    pin's disc. The element gets a dashed amber
     outline only while its note row is hovered or focused.
   - In the panel each pin row shows its number badge and "시안 <c> · <element text>"; the
     summary names it "위치 <L> · 시안 <c> · <element text>". The panel badge is the
@@ -287,8 +289,8 @@ of a design-tool inspector.
 - Contrast measured 2026-11-24: `#fff` on `#16191d` 17.63:1, `#b8bec6` on `#22272e` 8.03:1,
   `#16191d` on `#80c8ff` 9.76:1, `#16191d` on `#fff` (primary) 17.63:1, `#b8bec6` on `#16191d`
   (disabled text) 9.42:1, `#16191d` on `#ffc24d` (pin) 10.98:1, `#fff` focus ring on `#16191d`
-  17.63:1. Inactive controls are exempt from the non-text contrast minimum; the fade and the
-  reason under the button carry the state.
+  17.63:1. Inactive controls are exempt from the non-text contrast minimum; the fade, or an
+  answer button's grey slab with the reason under it, carries the state.
 
 ## Microcopy
 

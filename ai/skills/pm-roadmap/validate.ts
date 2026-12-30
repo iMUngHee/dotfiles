@@ -1,10 +1,10 @@
 // Read-only invariant validator for the task-first model. Full-task scan over
-// tasks/<KEY>/{task,backlog,closed}.md + inbox.md + archive + state pointers.
+// tasks/<KEY>/{task,backlog,closed,memory}.md + _inbox.md + archive + state pointers.
 // Never mutates — fix via ops. CLI: tsx validate.ts [root]  (exit 1 on errors).
-import { lstat, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join as pathJoin, relative, resolve, sep } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, coerceMode, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, inPmLoop, parseIdList, tasksDir, inboxPath, readStamped } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { mainCheckout } from "../../lib/worktree.mjs";
 
@@ -33,8 +33,7 @@ export interface ValidationReport { errors: Violation[]; warns: Violation[]; }
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BACKLOG_STATUS = new Set(["open", "draft", "active"]);
 const CLOSED_STATUS = new Set(["done", "dropped"]);
-const TASK_STATUS = new Set(["active", "done", "archived"]);
-const TASK_MODE = new Set(["solo", "collab"]);
+const TASK_STATUS = new Set(["active", "done"]);
 
 async function canonicalExistingPath(path: string): Promise<string | null> {
   let existing = resolve(path);
@@ -78,10 +77,9 @@ async function canonicalManagedRootIdentity(ownershipRoot: string, mainRoot: str
   return canonical && isStrictDescendant(mainRoot, canonical) ? canonical : null;
 }
 
-async function exists(p: string): Promise<boolean> { return stat(p).then(() => true).catch(() => false); }
 async function blocksOf(path: string): Promise<Block[]> { const s = await readStamped(path); return s ? parseBlocks(s.content).blocks : []; }
-// C17 — content the parser drops. It is invisible in every read view and is destroyed by the
-// next write, so it has to be reported from the parser itself rather than re-matched here.
+// C17 — content the parser drops. It is invisible in every read view and makes every writer refuse
+// the file, so it has to be reported from the parser itself rather than re-matched here.
 async function orphansOf(path: string): Promise<{ line: number; text: string }[]> {
   const s = await readStamped(path);
   return s ? parseBlocks(s.content).orphans : [];
@@ -107,27 +105,18 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
   const noteId = (key: string, sec: string, id: string) => `${key}/${sec}/${id}`;
 
   const scan = async (key: string, dir: string, active: boolean) => {
-    let taskModeVal = "solo";
-    let roster: string[] = [];
     const meta = await readStamped(pathJoin(dir, key, "task.md"));
     if (meta) {
       const fm = parseFrontmatter(meta.content).fields;
       const st = getFmField(fm, "status") ?? "";
-      if (!TASK_STATUS.has(st)) err("C11", key, `task.md status '${st}' invalid (active|done|archived)`);
-      // C12 — mode, if present AND non-blank, must be solo|collab. Absence OR a blank `mode:`
-      // value both read as solo (coerceMode), so a blank value is not an error; only a non-empty
-      // invalid value (e.g. `mode: xyz`) errors.
-      const mode = getFmField(fm, "mode");
-      if (mode !== null && mode.trim() !== "" && !TASK_MODE.has(mode)) err("C12", key, `task.md mode '${mode}' invalid (solo|collab)`);
-      taskModeVal = coerceMode(mode);
-      roster = (getFmField(fm, "collaborators") || "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (!TASK_STATUS.has(st)) err("C11", key, `task.md status '${st}' invalid (active|done)`);
     }
-    // C17 — links.md and memory.md carry no other invariants, but they use the same grammar
-    // and are what the dashboard writes, so the orphan scan covers them too.
-    for (const sec of ["backlog", "closed", "links", "memory"] as const) {
+    // C17 — memory.md carries no other invariant, but it uses the same grammar, so the
+    // orphan scan covers it too.
+    for (const sec of ["backlog", "closed", "memory"] as const) {
       const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
       for (const o of await orphansOf(pathJoin(dir, key, `${sec}.md`))) {
-        err("C17", `${key}/${sec}`, `line ${o.line} is outside any item block and the next write will destroy it: ${JSON.stringify(clip(o.text))}`);
+        err("C17", `${key}/${sec}`, `line ${o.line} is outside any item block, so every write to this file is refused until it is repaired by hand: ${JSON.stringify(clip(o.text))}`);
       }
     }
     for (const sec of ["backlog", "closed"] as const) {
@@ -154,18 +143,19 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
               if (ps !== status) err("C4", b.id, `status '${status}' ≠ plan status '${ps}' (mirror)`);
             }
           }
-          // C13 — collab task: an assigned Owner should be in a non-empty roster (warn; empty roster = opt-out)
-          if (active && taskModeVal === "collab" && roster.length) {
-            const owner = (getField(b, "Owner") ?? "").trim();
-            if (owner && !roster.includes(owner)) warn("C13", b.id, `owner '${owner}' not in ${key} collaborators roster`);
-          }
           // C14/C15 — collect DependsOn edges (active backlog only; closed items carry none)
           if (active) { const deps = parseIdList(getField(b, "DependsOn")); if (deps.length) depEdges.set(b.id, deps); }
           // C10 — duplicate Order within a task (warn)
         } else {
           if (!CLOSED_STATUS.has(status)) err("C5", b.id, `closed status '${status}' invalid (done|dropped)`);
-          if ((!plan || plan === "-") && status === "done") err("C6", b.id, "planless closed entry recorded as done");
-          if (plan && plan !== "-" && !(await exists(pathJoin(root, plan)))) err("C7", b.id, `closed plan path missing: ${plan}`);
+          if (!plan || plan === "-") {
+            if (status === "done" && !getField(b, "Reason")) err("C6", b.id, "closed as done with neither a plan nor a Reason");
+          } else {
+            const pm = await readStamped(pathJoin(root, plan));
+            const ps = pm && getFmField(parseFrontmatter(pm.content).fields, "status");
+            if (!pm) err("C7", b.id, `closed plan path missing: ${plan}`);
+            else if (ps === "draft" || ps === "active") err("C4", b.id, `closed as '${status}', but plan ${plan} is still '${ps}'`);
+          }
         }
       }
       // C10 — duplicate Order within this task's backlog
@@ -184,7 +174,7 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
   {
     const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
     for (const o of await orphansOf(inboxPath(root))) {
-      err("C17", "_INBOX", `line ${o.line} is outside any item block and the next write will destroy it: ${JSON.stringify(clip(o.text))}`);
+      err("C17", "_INBOX", `line ${o.line} is outside any item block, so every write to this file is refused until it is repaired by hand: ${JSON.stringify(clip(o.text))}`);
     }
   }
   // inbox ids count toward uniqueness (no plan/status invariants there)
@@ -213,10 +203,9 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
     else {
       const fm = parseFrontmatter(pm.content).fields;
       const ps = getFmField(fm, "status") ?? "";
-      const pmLoop = (getFmField(fm, "pm_loop") ?? "true").toLowerCase() !== "false";
       if (ps !== "draft" && ps !== "active") err("C9", "-", `current.txt plan status '${ps}' (must be draft|active)`);
       const linked = (planRefs.get(current) ?? []).length;
-      if (pmLoop && linked === 0) err("C3", "-", `in-flight plan ${current} is not linked by any backlog item (orphan; set pm_loop:false if intentional)`);
+      if (inPmLoop(fm) && linked === 0) err("C3", "-", `in-flight plan ${current} is not linked by any backlog item (orphan; set pm_loop:false if intentional)`);
     }
   }
 
@@ -236,7 +225,7 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
     const status = getFmField(fm, "status") ?? "";
     if (status !== "draft" && status !== "active") continue;
     const worktree = getFmField(fm, "worktree");
-    if (!worktree) continue; // legacy unmapped plans remain adoptable
+    if (!worktree) continue;
     const normalized = resolve(ownershipRoot, worktree);
     const canonical = await canonicalExistingPath(normalized);
     if (!canonicalManagedRoot || !canonical) {
@@ -266,7 +255,7 @@ export function formatReport(r: ValidationReport): string {
 }
 
 if (process.argv[1] && (await import("node:url")).fileURLToPath(import.meta.url) === process.argv[1]) {
-  const root = process.argv[2] || process.env.TASK_CONTEXT_ROOT || process.cwd();
+  const root = process.argv[2] || process.cwd();
   const report = await validateRoadmap(root);
   console.log(formatReport(report));
   process.exit(report.errors.length > 0 ? 1 : 0);

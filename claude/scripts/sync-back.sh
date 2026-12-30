@@ -1,8 +1,8 @@
 #!/bin/bash
-# claude/scripts/sync-back.sh — pull repo-tracked keys back from
-# ~/.claude/settings.json, drop the now-defunct memory classify prompt
-# (memory directory location IS the classification under the 3-tier model),
-# add AGENTS.manifest drift detection.
+# claude/scripts/sync-back.sh — copy the keys the repo tracks from
+# ~/.claude/settings.json into claude/settings.json, and warn when
+# AGENTS.manifest does not match the files in ai/.
+# --check: name the keys that differ and write nothing (githooks/pre-commit).
 # --strict: fail on manifest drift instead of WARN.
 set -euo pipefail
 
@@ -11,9 +11,11 @@ ROOT_DIR="$(cd "$REPO_DIR/.." && pwd)"
 AI_DIR="$ROOT_DIR/ai"
 CLAUDE_DIR="$HOME/.claude"
 
+CHECK=0
 STRICT=0
 for arg in "$@"; do
     case "$arg" in
+        --check) CHECK=1 ;;
         --strict) STRICT=1 ;;
     esac
 done
@@ -38,18 +40,14 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
     fi
 
     # The output goes through tr because jq on Windows opens stdout in text mode
-    # and turns every newline into CRLF. This file is tracked and the pre-commit
-    # hook runs this script, so without it a commit made on Windows rewrites
-    # settings.json with line endings .gitattributes then normalises away again,
+    # and turns every newline into CRLF. This file is tracked, so
+    # without it a sync on Windows rewrites settings.json with line endings
+    # .gitattributes then normalises away again,
     # leaving a working copy that permanently differs from the index — which is
     # why git status there reported every tracked file modified while git diff
     # showed nothing. A raw CR cannot appear inside jq JSON output, which
     # escapes control characters, so dropping all of them is safe; on macOS and
     # Linux there are none to drop.
-    # bootstrap.sh rewrites CLAUDE_CODE_PLUGIN_DIRS to `;` on Windows, where Claude
-    # Code splits it there; the repo keeps `:` for macOS and Linux, so it is put
-    # back before env is copied in.
-    #
     # A repo entry missing from the deployed file is either new in the repo (not
     # deployed yet) or was deployed and then removed in the UI. bootstrap.sh's
     # record of what the repo contributed at the last deploy decides: recorded
@@ -65,10 +63,14 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
     # as jq.exe, and permission entries are full of slashes.
     record="$CLAUDE_DIR/.settings-repo-managed.json"
     jq -e 'type == "object"' "$record" >/dev/null 2>&1 || record=/dev/null
+    synced="$REPO_DIR/settings.json.tmp"
+    [ "$CHECK" -eq 0 ] || synced=$(mktemp "${TMPDIR:-/tmp}/sync-back.XXXXXX")
+    trap 'rm -f "$synced"' EXIT
     jq -s '
       .[0] as $repo |
       ((.[2] // {}) | with_entries(.value |= (if type == "array" then . else [] end))) as $was |
       ((.[2] // {}) | .hooks | if type == "object" then . else null end) as $was_hooks |
+      (.[2] // {} | .repo) as $was_repo |
       # kept: deployed entries the repo tracks, in deployed order. added: repo
       # entries neither deployed nor recorded. Sorted only when something was
       # added, which is the order bootstrap deploys in, so nothing reflows.
@@ -76,6 +78,14 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
         [(.permissions[$k] // [])[] | select(IN(($repo.permissions[$k] // [])[]))] as $kept |
         ((($repo.permissions[$k] // []) - (.permissions[$k] // [])) - ($was[$k] // [])) as $added |
         if $added == [] then $kept else ($kept + $added | unique) end;
+      # The same rule for object keys, at every level.
+      def with_added($ref; $was):
+        if type == "object" and ($ref | type) == "object" then
+          reduce ($ref | keys_unsorted[]) as $k (.;
+            if has($k) then .[$k] |= with_added($ref[$k]; $was | if type == "object" then .[$k] else null end)
+            elif ($was | type) == "object" and ($was | has($k)) then .
+            else .[$k] = $ref[$k] end)
+        else . end;
       # A deploy appends a key this machine did not have yet, so the deployed order
       # differs between machines and a commit on each would reorder the file again.
       # Keys the repo does not have come last, in deployed order.
@@ -87,8 +97,9 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
             then .[$k] = ($out[$k] | in_order_of($ref[$k])) else . end)
         else . end;
       .[1] |
-      (.env.CLAUDE_CODE_PLUGIN_DIRS | strings) |= gsub(";"; ":") |
       with_entries(select(.key | IN($repo | keys[]))) |
+      # hooks, env and the two lists follow their own rules below.
+      with_added($repo | del(.hooks, .env, .permissions.allow, .permissions.deny); $was_repo) |
       .permissions.allow = keep("allow") |
       .permissions.deny  = keep("deny") |
       # hooks is copied back as a whole, so a hook added in the repo and not
@@ -131,13 +142,22 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
       # env already has its own sorted order, so only its place comes from the repo.
       in_order_of($repo | .env = null)
     ' "$REPO_DIR/settings.json" "$CLAUDE_DIR/settings.json" "$record" \
-        | tr -d '\r' > "$REPO_DIR/settings.json.tmp"
-    if ! diff -q "$REPO_DIR/settings.json" "$REPO_DIR/settings.json.tmp" &>/dev/null; then
-        mv "$REPO_DIR/settings.json.tmp" "$REPO_DIR/settings.json"
+        | tr -d '\r' > "$synced"
+    if [ "$CHECK" -eq 1 ]; then
+        differing=$(jq -s -r '.[0] as $repo | .[1] as $synced |
+            [$repo, $synced | keys[]] | unique | map(select($repo[.] != $synced[.])) | join(", ")' \
+            "$REPO_DIR/settings.json" "$synced" | tr -d '\r')
+        rm "$synced"
+        if [ -n "$differing" ]; then
+            echo "NOTE: ~/.claude/settings.json differs from claude/settings.json in: $differing"
+            echo "  ai/scripts/sync-back.sh copies the deployed values into the repo"
+        fi
+    elif ! diff -q "$REPO_DIR/settings.json" "$synced" &>/dev/null; then
+        mv "$synced" "$REPO_DIR/settings.json"
         echo "Synced: settings.json"
         changed=true
     else
-        rm "$REPO_DIR/settings.json.tmp"
+        rm "$synced"
     fi
 fi
 
@@ -197,10 +217,6 @@ if [ -f "$MANIFEST" ]; then
     fi
 fi
 
-# Note: MEMORY.md is auto-generated — never sync back.
-# Memory classification prompt removed: directory location (ai/memory vs
-# claude/memory vs ai/memory/private) is the classification under 3-tier.
-
-if [ "$changed" = false ]; then
+if [ "$changed" = false ] && [ "$CHECK" -eq 0 ]; then
     echo "Nothing to sync."
 fi

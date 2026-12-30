@@ -8,7 +8,7 @@ import { boardCatalog } from "../board-catalog.mjs";
 import { prepareSurface } from "../board-core.mjs";
 import { makeBoard, run, serve, template } from "./helpers.mjs";
 
-test("the shipped template is a valid A2UI v1.0 surface once its choices are numbered", async () => {
+test("the shipped template is a valid A2UI v1.0 surface", async () => {
   const messages = prepareSurface(await template());
   new MessageProcessor([boardCatalog]).processMessages(structuredClone(messages));
 });

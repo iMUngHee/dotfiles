@@ -1,6 +1,5 @@
 // Tests for ops.ts. Run: ./node_modules/.bin/tsx ops.test.ts
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,8 +7,9 @@ import * as ops from "./ops.ts";
 import { type Block, taskFile, inboxPath, parseBlocks, serializeBlocks, parseFrontmatter, getField, setField, getFmField, readStamped } from "./store.ts";
 import { listTransactions, makeTarget, regularDescriptor } from "./transaction.ts";
 import { ensureManagedWorktree, reservationPaths, stagePlan } from "../../lib/worktree.mjs";
+import { initRepo } from "./test-repo.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 
 async function ids(path: string): Promise<string[]> {
   const s = await readStamped(path);
@@ -148,48 +148,29 @@ async function main() {
     }
     assert.equal(await field(BL("ALPHA"), "a-one", "Order"), "4", "no rejected value was written");
 
-    // ── close refusals: planless done; dropped without reason ──
-    await assert.rejects(() => ops.itemClose(root, "ALPHA", "untriaged-x", { status: "done", closedDate: "2026-06-22", ...O }), ops.OpError);
+    // ── close refusal: no reason ──
     await assert.rejects(() => ops.dropItem(root, "ALPHA", "untriaged-x", { reason: "", ...O }), ops.OpError);
 
     // ── done close moves backlog → closed; id stays reserved (no reuse) ──
     await mkdir(join(root, ".agents", "state"), { recursive: true });
     await writeFile(join(root, ".agents", "state", "focus.txt"), "stale-selector\n");
-    await ops.itemClose(root, "ALPHA", "a-one", { status: "done", plan: ".agents/plans/2026-06-22-a-one.md", closedDate: "2026-06-22", ...O });
+    await ops.completePlanFromRetro(root, "ALPHA", "a-one", { terminalStatus: "done", planPath: ".agents/plans/2026-06-22-a-one.md", closedDate: "2026-06-22", ...O });
     assert.deepEqual((await ids(BL("ALPHA"))).sort(), ["approve-crash", "untriaged-x"]);
     assert.deepEqual(await ids(CL("ALPHA")), ["a-one"]);
     assert.equal(await field(CL("ALPHA"), "a-one", "Status"), "done");
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-one", title: "reuse" }, O), ops.OpError); // closed id reserved
     assert.equal((await readStamped(join(root, ".agents", "state", "focus.txt")))!.content, "stale-selector\n", "item close ignores stale selector files");
 
-    // ── createPlanAndBacklogItem transaction: item+plan+current together ──
     await makePlan(root, ".agents/plans/2026-06-22-a-two.md");
-    await ops.createPlanAndBacklogItem(root, "ALPHA", { id: "a-two", title: "Two" }, ".agents/plans/2026-06-22-a-two.md", O);
-    assert.equal(await field(BL("ALPHA"), "a-two", "Plan"), ".agents/plans/2026-06-22-a-two.md");
-    assert.equal((await readStamped(join(root, ".agents", "state", "current.txt")))!.content.trim(), ".agents/plans/2026-06-22-a-two.md");
-
-    // Existing Plan:- items remain rejected on the legacy (reservation-free) persist path.
-    const legacyExistingPlan = ".agents/plans/2026-06-22-legacy-existing.md";
-    await ops.itemAdd(root, { task: "ALPHA" }, { id: "legacy-existing", title: "Legacy existing" }, O);
-    await makePlan(root, legacyExistingPlan, "draft", "legacy-existing");
-    const legacyBefore = (await readStamped(BL("ALPHA")))!.content;
-    await assert.rejects(
-      () => ops.createPlanAndBacklogItem(root, "ALPHA", { id: "legacy-existing", title: "Legacy existing" }, legacyExistingPlan, O),
-      /reservation|already used/,
-    );
-    assert.equal((await readStamped(BL("ALPHA")))!.content, legacyBefore, "legacy refusal leaves backlog byte-identical");
+    await ops.itemAdd(root, { task: "ALPHA" }, { id: "a-two", title: "Two" }, O);
+    await ops.itemSetPlan(root, "ALPHA", "a-two", ".agents/plans/2026-06-22-a-two.md", O);
+    await writeFile(join(root, ".agents", "state", "current.txt"), ".agents/plans/2026-06-22-a-two.md\n");
 
     // Reservation-backed persist links one exact open/Plan:- owner, preserves its block,
     // rejects owners in every reserved domain, and rolls back both transaction targets.
     const mappedRoot = await mkdtemp(join(tmpdir(), "ops-mapped-persist-"));
     try {
-      const git = (...args: string[]) => execFileSync("git", args, { cwd: mappedRoot, encoding: "utf8" });
-      git("init", "-b", "main");
-      git("config", "user.email", "test@example.com");
-      git("config", "user.name", "Test");
-      await writeFile(join(mappedRoot, "README.md"), "x\n");
-      git("add", "README.md");
-      git("commit", "-m", "init");
+      await initRepo(mappedRoot);
 
       await ops.taskCreate(mappedRoot, "MAP", "Mapped", O);
       await ops.taskCreate(mappedRoot, "OTHER", "Other", O);
@@ -208,6 +189,17 @@ async function main() {
       setField(mappedItem, "DependsOn", "mapped-dependency");
       setField(mappedItem, "AuditNote", "unknown-field");
       await writeFile(mappedBacklogPath, serializeBlocks(mappedBacklog.title, mappedBacklog.blocks));
+
+      // Without a reservation there is nothing that says which worktree the plan runs in.
+      await makePlan(mappedRoot, ".agents/plans/2026-07-15-unreserved.md", "draft", "unreserved");
+      const unreservedBefore = (await readStamped(mappedBacklogPath))!.content;
+      for (const plan of [".agents/plans/2026-07-15-unreserved.md", ".agents/plans/2026-07-15-absent.md"]) {
+        await assert.rejects(ops.createPlanAndBacklogItem(mappedRoot, "MAP", { id: "unreserved", title: "U" }, plan, O), /no reservation for 'unreserved'/);
+      }
+      assert.equal((await readStamped(mappedBacklogPath))!.content, unreservedBefore, "the refusal writes nothing");
+      await mkdir(dirname(reservationPaths(mappedRoot, "broken").json), { recursive: true });
+      await writeFile(reservationPaths(mappedRoot, "broken").json, "{");
+      await assert.rejects(ops.createPlanAndBacklogItem(mappedRoot, "MAP", { id: "broken", title: "B" }, ".agents/plans/2026-07-15-unreserved.md", O), /broken\.json is not valid JSON/);
 
       const ensured = await ensureManagedWorktree({ root: mappedRoot, id: "mapped-existing", base: "main" });
       const mappedPlan = ".agents/plans/2026-07-15-mapped-existing.md";
@@ -271,18 +263,6 @@ async function main() {
       await rm(mappedRoot, { recursive: true, force: true });
     }
 
-    // ── harvest preflight: one colliding deferred id aborts the WHOLE harvest ──
-    const before = await ids(BL("ALPHA"));
-    await assert.rejects(
-      () => ops.harvest(root, "ALPHA", [{ id: "fresh-1", title: "F1" }, { id: "a-one", title: "collide" }], O),
-      ops.OpError,
-    );
-    assert.deepEqual(await ids(BL("ALPHA")), before, "no deferred item written when one collides");
-
-    // good harvest applies all
-    await ops.harvest(root, "ALPHA", [{ id: "fresh-1", title: "F1" }, { id: "fresh-2", title: "F2" }], O);
-    assert.ok((await ids(BL("ALPHA"))).includes("fresh-1") && (await ids(BL("ALPHA"))).includes("fresh-2"));
-
     // ── add: Order is a positive-int-string (shared assertOrder); malformed rejected; note forwarded ──
     await ops.itemAdd(root, { task: "ALPHA" }, { id: "a-ord", title: "Ord", order: "2", note: "hi" }, O);
     assert.equal(await field(BL("ALPHA"), "a-ord", "Order"), "2");
@@ -290,13 +270,18 @@ async function main() {
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-b1", title: "X", order: "1.5" }, O), ops.OpError); // lossy non-integer
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-b2", title: "X", order: "0" }, O), ops.OpError); // non-positive
 
-    // ── harvest: a malformed deferred Order aborts the WHOLE harvest before any write (all-or-nothing) ──
-    const beforeOrd = await ids(BL("ALPHA"));
-    await assert.rejects(
-      () => ops.harvest(root, "ALPHA", [{ id: "ok-ord", title: "OK" }, { id: "bad-ord", title: "Bad", order: "1.5" }], O),
-      ops.OpError,
-    );
-    assert.deepEqual(await ids(BL("ALPHA")), beforeOrd, "no deferred item written when one has a malformed Order");
+    // ── deferred items: one bad entry aborts the whole completion before any write ──
+    const beforeDeferred = await ids(BL("ALPHA"));
+    for (const bad of [{ id: "a-one", title: "collides with a closed id" }, { id: "bad-ord", title: "Bad", order: "1.5" }]) {
+      await assert.rejects(
+        () => ops.completePlanFromRetro(root, "ALPHA", "a-two", {
+          planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "done", deferred: [{ id: "fresh-1", title: "F1" }, bad], ...O,
+        }),
+        ops.OpError,
+      );
+      assert.deepEqual(await ids(BL("ALPHA")), beforeDeferred, `${bad.id}: no deferred item written and a-two still open`);
+      assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "draft", `${bad.id}: plan status untouched`);
+    }
 
     // ── completePlanFromRetro: all-or-nothing on a bad item id (no plan-status flip, no close) ──
     await assert.rejects(
@@ -305,7 +290,7 @@ async function main() {
     );
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "draft", "plan status untouched on aborted retro");
 
-    // ── completePlanFromRetro #1: dropped without a Reason aborts BEFORE _setPlanStatus (no partial plan flip) ──
+    // ── completePlanFromRetro #1: dropped without a Reason aborts before any write (no partial plan flip) ──
     await assert.rejects(
       () => ops.completePlanFromRetro(root, "ALPHA", "a-two", { planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "dropped", ...O }),
       ops.OpError,
@@ -322,7 +307,7 @@ async function main() {
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-one.md"), aOneStatusBefore, "wrong-plan: the mis-named plan is NOT flipped");
     assert.ok((await ids(BL("ALPHA"))).includes("a-two"), "wrong-plan: item stays open");
 
-    // ── completePlanFromRetro #3: a non-{done,dropped} terminalStatus is refused in preflight (before _setPlanStatus) ──
+    // ── completePlanFromRetro #3: a non-{done,dropped} terminalStatus is refused in preflight ──
     await assert.rejects(
       () => ops.completePlanFromRetro(root, "ALPHA", "a-two", { planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "bogus" as "done", ...O }),
       ops.OpError,
@@ -365,16 +350,14 @@ async function main() {
       await writeFile(CL("ALPHA"), before);
     }
 
-    // ── D9: the dashboard's full-state replacement is refused too ──
-    // updateTaskMemory replaces the document wholesale, so it has no loaded model to inspect;
-    // the guard reads the file itself before writing.
+    // ── D9 outside a transaction: a single-document writer is refused too ──
     {
       const mem = taskFile(root, "ALPHA", "memory.md");
       await writeFile(mem, `# ALPHA — Memory\n\nSTRANDED-IN-MEMORY\n`);
       await assert.rejects(
-        () => ops.updateTaskMemory(root, "ALPHA", [testBlock("m1")], O),
+        () => ops.addTaskMemory(root, "ALPHA", { title: "m1" }, O),
         /refusing to write .*memory\.md/,
-        "D9 covers the dashboard full-state replacement path",
+        "D9 covers a plain document write",
       );
       assert.match((await readStamped(mem))!.content, /STRANDED-IN-MEMORY/, "refusal preserved the orphan text");
       await rm(mem, { force: true });
@@ -383,12 +366,12 @@ async function main() {
     // ── completePlanFromRetro success: plan→done + item closed + deferred harvested + current cleared ──
     await ops.completePlanFromRetro(root, "ALPHA", "a-two", {
       planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "done",
-      deferred: [{ id: "followup-1", title: "Follow" }], closedDate: "2026-06-22", ...O,
+      deferred: [{ id: "followup-1", title: "Follow" }, { id: "followup-2", title: "Follow too" }], closedDate: "2026-06-22", ...O,
     });
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "done");
-    assert.match((await readStamped(join(root, ".agents/plans/2026-06-22-a-two.md")))!.content, /files_affected:\n  - a\.ts\n  - b\.ts/, "complete preserves multi-line frontmatter lists (no _setPlanStatus round-trip loss)");
+    assert.match((await readStamped(join(root, ".agents/plans/2026-06-22-a-two.md")))!.content, /files_affected:\n  - a\.ts\n  - b\.ts/, "complete preserves multi-line frontmatter lists");
     assert.ok((await ids(CL("ALPHA"))).includes("a-two"));
-    assert.ok((await ids(BL("ALPHA"))).includes("followup-1"));
+    assert.ok((await ids(BL("ALPHA"))).includes("followup-1") && (await ids(BL("ALPHA"))).includes("followup-2"));
     assert.equal((await readStamped(join(root, ".agents", "state", "current.txt")))!.content.trim(), "");
 
     // ── reclassifyClosedPlan: terminal-only desired-state correction + exact preservation ──
@@ -418,7 +401,7 @@ async function main() {
       "open-item refusal leaves the plan, backlog, and closed file byte-identical",
     );
     await ops.completePlanFromRetro(root, "RECLASS", "reclass-one", {
-      planPath: reclassPlan, terminalStatus: "done", closedDate: "2026-06-23", closedBy: "alice", ...O,
+      planPath: reclassPlan, terminalStatus: "done", closedDate: "2026-06-23", ...O,
     });
     await ops.itemAdd(root, { task: "RECLASS" }, { id: "reclass-sibling", title: "Sibling" }, O);
     await ops.itemClose(root, "RECLASS", "reclass-sibling", { status: "dropped", reason: "unrelated", closedDate: "2026-06-24", ...O });
@@ -445,7 +428,6 @@ async function main() {
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Reason"), "superseded");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Closed"), "2026-06-23");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "ClosedSource"), "op");
-    assert.equal(await field(CL("RECLASS"), "reclass-one", "ClosedBy"), "alice");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "AuditNote"), "preserve-me");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Plan"), reclassPlan, "reclassify preserves the exact plan mapping");
     assert.deepEqual(await ids(CL("RECLASS")), closedOrderBefore, "reclassify preserves closed block order");
@@ -539,21 +521,6 @@ async function main() {
     await assert.rejects(() => ops.addTaskMemory(root, "ALPHA", { title: "bad*title" }, O), ops.OpError); // '*' breaks block id
     await assert.rejects(() => ops.addTaskMemory(root, "ALPHA", { title: "   " }, O), ops.OpError); // empty after trim
 
-    // ── addTaskLink/removeTaskLink: case-insensitive label upsert + URL uniqueness + guards ──
-    const LK = taskFile(root, "ALPHA", "links.md");
-    await ops.addTaskLink(root, "ALPHA", { label: "Wiki", url: "https://w.example.com/a", triggers: "x,y", summary: "S" }, O);
-    assert.deepEqual(await ids(LK), ["Wiki"]);
-    await ops.addTaskLink(root, "ALPHA", { label: "wiki", url: "https://w.example.com/b" }, O); // case-insensitive → upsert
-    assert.deepEqual(await ids(LK), ["Wiki"], "case-insensitive label upsert keeps a single block (no Wiki/wiki dup)");
-    assert.equal(await field(LK, "Wiki", "URL"), "https://w.example.com/b", "upsert updated URL");
-    await ops.addTaskLink(root, "ALPHA", { label: "Other", url: "https://other.example.com" }, O);
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "Third", url: "https://w.example.com/b" }, O), ops.OpError); // URL dup across labels
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "bad", url: "ftp://nope" }, O), ops.OpError); // non-http
-    await assert.rejects(() => ops.addTaskLink(root, "ALPHA", { label: "a*b", url: "https://x.example.com" }, O), ops.OpError); // '*' in label
-    await assert.rejects(() => ops.removeTaskLink(root, "ALPHA", "nomatch", O), ops.OpError); // nothing matches
-    await ops.removeTaskLink(root, "ALPHA", "wiki", O); // case-insensitive remove
-    assert.deepEqual(await ids(LK), ["Other"], "wiki removed (case-insensitive), Other kept");
-
     // ── close/complete status guard: a non-{done,dropped} status is refused before any write ──
     await assert.rejects(() => ops.itemClose(root, "ALPHA", "followup-1", { status: "bogus" as "done", closedDate: "2026-06-22", ...O }), ops.OpError);
     assert.ok((await ids(BL("ALPHA"))).includes("followup-1"), "bad-status close left the item open (all-or-nothing)");
@@ -563,6 +530,7 @@ async function main() {
     await assert.rejects(() => ops.taskArchive(root, "ALPHA", O), ops.OpError);
 
     // drain ALPHA's remaining open items, then done + archive + restore
+    await ops.completePlanFromRetro(root, "ALPHA", "approve-crash", { planPath: crashPlan, terminalStatus: "dropped", reason: "cleanup", ...O });
     for (const id of await ids(BL("ALPHA"))) await ops.dropItem(root, "ALPHA", id, { reason: "cleanup", ...O });
     await ops.taskDone(root, "ALPHA", O);
     assert.equal(getFmField(parseFrontmatter((await readStamped(taskFile(root, "ALPHA", "task.md")))!.content).fields, "status"), "done");
@@ -583,71 +551,6 @@ async function main() {
     await ops.itemAdd(root, { inbox: true }, { id: "revive-2", title: "R2" }, O);
     await ops.triage(root, "revive-2", "ALPHA", O);
     assert.equal(getFmField(parseFrontmatter((await readStamped(taskFile(root, "ALPHA", "task.md")))!.content).fields, "status"), "active", "triaging an item in reopens a done task");
-
-    // ── collaboration mode ──
-    const FM = async (k: string, f: string) => getFmField(parseFrontmatter((await readStamped(taskFile(root, k, "task.md")))!.content).fields, f);
-    await ops.taskCreate(root, "SOLOT", "Solo", O);
-    assert.equal(await FM("SOLOT", "mode"), "solo", "create defaults mode solo");
-    await ops.taskCreate(root, "COLT", "Collab", { ...O, mode: "collab" });
-    assert.equal(await FM("COLT", "mode"), "collab");
-    await assert.rejects(() => ops.taskCreate(root, "BADM", "x", { ...O, mode: "bogus" }), ops.OpError, "bad mode rejected at create");
-
-    // solo→collab assigns switcher to ALL backlog items (open|draft|active), not just open
-    await ops.taskCreate(root, "SWT", "Switch", O);
-    await ops.itemAdd(root, { task: "SWT" }, { id: "sw-open", title: "O" }, O);
-    await ops.itemAdd(root, { task: "SWT" }, { id: "sw-act", title: "A" }, O);
-    await makePlan(root, ".agents/plans/2026-06-22-sw-act.md");
-    await ops.itemSetPlan(root, "SWT", "sw-act", ".agents/plans/2026-06-22-sw-act.md", O);
-    await ops.itemApprove(root, "SWT", "sw-act", O); // Status → active
-    const swr = await ops.taskSetMode(root, "SWT", "collab", "alice", O);
-    assert.deepEqual({ assigned: swr.assigned, actor: swr.actor }, { assigned: 2, actor: "alice" }, "taskSetMode returns {assigned, actor} on solo→collab");
-    assert.equal(await field(BL("SWT"), "sw-open", "Owner"), "alice");
-    assert.equal(await field(BL("SWT"), "sw-act", "Owner"), "alice", "active item also owned on switch");
-    // empty actor stops the collab switch (all-or-nothing)
-    await ops.taskCreate(root, "SWT2", "S2", O);
-    await ops.itemAdd(root, { task: "SWT2" }, { id: "sw2", title: "x" }, O);
-    await assert.rejects(() => ops.taskSetMode(root, "SWT2", "collab", "", O), ops.OpError, "empty actor stops collab switch");
-    assert.equal(await FM("SWT2", "mode"), "solo", "failed switch left mode solo (no partial write)");
-    // collab→solo keeps Owner (lossless)
-    const dsr = await ops.taskSetMode(root, "SWT", "solo", "alice", O);
-    assert.equal(dsr.assigned, 0, "collab→solo assigns nothing");
-    assert.equal(await field(BL("SWT"), "sw-open", "Owner"), "alice", "downgrade keeps Owner");
-
-    // itemSetOwner: assign+note, double-claim guard, force, unassign, solo gate
-    await ops.itemAdd(root, { task: "COLT" }, { id: "c-itm", title: "C" }, O);
-    await ops.itemSetOwner(root, "COLT", "c-itm", "carol", { note: "ctx", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "carol");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), "ctx");
-    await assert.rejects(() => ops.itemSetOwner(root, "COLT", "c-itm", "dave", O), ops.OpError, "double-claim guard");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "dave", { force: true, ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "dave", "force reassigns");
-    await assert.rejects(
-      () => ops.itemSetOwner(root, "COLT", "c-itm", "-", { expectedOwner: "carol", ...O }),
-      /owner changed.*expected 'carol'.*current 'dave'/,
-      "release refuses a stale expected owner",
-    );
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "dave", "owner survives a stale release");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "erin", { expectedOwner: "dave", note: "handoff", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "erin", "expected-owner handoff reassigns without force");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), "handoff", "handoff note is preserved");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "-", { expectedOwner: "erin", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), null, "expected-owner release drops Owner");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), null, "expected-owner release drops OwnerNote");
-    await ops.itemAdd(root, { task: "SOLOT" }, { id: "s-itm", title: "S" }, O);
-    await assert.rejects(() => ops.itemSetOwner(root, "SOLOT", "s-itm", "x", O), ops.OpError, "owner gate refuses solo task");
-
-    // By on memory/links; ClosedBy on drop
-    await ops.addTaskMemory(root, "COLT", { title: "dec", note: "n", by: "alice" }, O);
-    assert.equal(await field(taskFile(root, "COLT", "memory.md"), "dec", "By"), "alice");
-    await ops.addTaskLink(root, "COLT", { label: "docs", url: "https://x.test", by: "bob" }, O);
-    assert.equal(await field(taskFile(root, "COLT", "links.md"), "docs", "By"), "bob");
-    await ops.itemAdd(root, { task: "COLT" }, { id: "cl-itm", title: "X" }, O);
-    await ops.dropItem(root, "COLT", "cl-itm", { reason: "no", closedBy: "carol", ...O });
-    assert.equal(await field(CL("COLT"), "cl-itm", "ClosedBy"), "carol");
-
-    // roster
-    await ops.taskSetCollaborators(root, "COLT", "carol, erin", O);
-    assert.equal(await FM("COLT", "collaborators"), "carol, erin");
 
     // ── dependency edges (itemSetDeps): set/dedup, cross-task, self, dangling, cycle, clear, close-drops ──
     await ops.taskCreate(root, "DEP", "Deps", O);
@@ -691,7 +594,7 @@ async function main() {
     // guard (a) — the item must exist
     await assert.rejects(() => ops.itemExpunge(root, "EXP", "exp-nonexistent", O), ops.OpError, "unknown id refused");
 
-    // guard (b) — a Plan naming a file that exists means real work; use close/complete
+    // guard (b) — a Plan naming a file that exists means real work; use complete
     await makePlan(root, ".agents/plans/2026-06-22-exp-planned.md", "done", "exp-planned");
     await ops.itemAdd(root, { task: "EXP" }, { id: "exp-planned", title: "Planned" }, O);
     await ops.itemSetPlan(root, "EXP", "exp-planned", ".agents/plans/2026-06-22-exp-planned.md", O);
@@ -721,7 +624,7 @@ async function main() {
     await ops.itemAdd(root, { task: "EXP" }, { id: "exp-stale", title: "Stale" }, O);
     await makePlan(root, ".agents/plans/2026-06-22-exp-stale.md", "done", "exp-stale");
     await ops.itemSetPlan(root, "EXP", "exp-stale", ".agents/plans/2026-06-22-exp-stale.md", O);
-    await ops.itemClose(root, "EXP", "exp-stale", { status: "done", plan: ".agents/plans/2026-06-22-exp-stale.md", ...O });
+    await ops.completePlanFromRetro(root, "EXP", "exp-stale", { terminalStatus: "done", planPath: ".agents/plans/2026-06-22-exp-stale.md", ...O });
     await mkdir(join(root, ".agents", "plans", "archive"), { recursive: true });
     await writeFile(join(root, ".agents/plans/archive/2026-06-22-exp-stale.md"), "---\nid: exp-stale\nstatus: done\n---\n");
     await rm(join(root, ".agents/plans/2026-06-22-exp-stale.md"), { force: true }); // the crash window
