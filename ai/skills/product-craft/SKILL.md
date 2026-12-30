@@ -113,11 +113,12 @@ toolkit facts.
 
 ### 6. Review — `references/review.md`
 
-Run the review on the running build: native-resolution tiles, geometry measurement, a style
-census of the source, journey replay, exploratory tasks across the full in-scope UI, the
-result beside its reference, and a reviewer in a separate context who has not seen the code.
-Fix what is found and run it again. Stop when nothing above polish remains, or after three
-rounds — then report exactly what is left.
+Review the running build with native-resolution tiles, geometry measurements, a style
+census, journey replay, exploratory tasks across the in-scope UI and reference comparisons.
+Use an independent reviewer when authorized and available. Otherwise finish the checks
+you can run and report that independent review is outstanding.
+For build work, fix in-scope findings and repeat the affected checks. Stop after three
+rounds or when nothing above polish remains. Report what is left.
 
 Do not report the surface as done on the strength of having built it. The review output is
 the evidence.
@@ -150,10 +151,11 @@ written. An audit writes nothing.
 
 ## Audit mode
 
-Read-only. Run step 3 against the existing surface (which cells are empty, which journeys
-break, which baselines are missing) and step 6 against its render. Report findings ranked by
-what they cost the user, each with evidence and one fix. Change nothing; a later request
-turns accepted findings into work.
+Run steps 3 and 6 on the existing surface in read-only mode. Use the matrix, journeys
+and baselines as checks. Leave the project and contract unchanged. Keep any necessary
+captures and tiles in a temporary directory outside the project and discard them after
+review. Return findings only in the reply, ranked by impact on the user, with evidence
+and a proposed fix for each. Wait for a separate request before applying fixes.
 
 ## Working with other skills
 
