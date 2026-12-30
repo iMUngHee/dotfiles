@@ -199,6 +199,28 @@ test("Codex deploy removes retired network config while preserving local MCP ser
   }
 });
 
+test("Claude first install tolerates Windows path conversion in jq string arguments", async () => {
+  const f = await fixture("claude");
+  f.run(`
+    jq() {
+      local args=()
+      while [ "$#" -gt 0 ]; do
+        if [ "$1" = --arg ] && [ "$3" = /dev/null ]; then
+          args+=("$1" "$2" nul)
+          shift 3
+        else
+          args+=("$1")
+          shift
+        fi
+      done
+      command jq "\${args[@]}"
+    }
+    export -f jq
+  `);
+  const settings = JSON.parse(await readFile(join(f.home, ".claude/settings.json"), "utf8"));
+  assert.deepEqual(settings.permissions, { allow: [], deny: [] });
+});
+
 for (const recorded of [true, false]) {
   test(`Claude replaces changed hook matchers ${recorded ? "with" : "without"} a legacy hook record`, async () => {
     const f = await fixture("claude");

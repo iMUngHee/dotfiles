@@ -231,18 +231,19 @@ case "$(uname -s)" in
     *) PATH_LIST_SEP=':' ;;
 esac
 stage=$(mktemp -d "$CLAUDE_DIR/.settings.XXXXXX")
-trap 'rm -f "$stage/repo" "$stage/settings" "$stage/record"; rmdir "$stage"' EXIT
+trap 'rm -f "$stage/repo" "$stage/settings" "$stage/record" "$stage/empty"; rmdir "$stage"' EXIT
 sed "s|__PATH_LIST_SEP__|$PATH_LIST_SEP|g" "$REPO_DIR/settings.json" > "$stage/repo"
+# Pass JSON files directly. Git Bash may translate a path passed as a jq string.
+echo '{}' > "$stage/empty"
 prior="$MANAGED"
-jq -es 'length == 1 and (.[0] | type == "object")' "$prior" >/dev/null 2>&1 || prior=/dev/null
+jq -es 'length == 1 and (.[0] | type == "object")' "$prior" >/dev/null 2>&1 || prior="$stage/empty"
 local_file="$SETTINGS"
-[ -f "$local_file" ] || local_file=/dev/null
+[ -f "$local_file" ] || local_file="$stage/empty"
 
 # The first upgrade from the permissions-only record knows only the defaults
 # retired in that upgrade. Match their values too, so local edits survive.
 # jq emits CRLF on Windows. Keep the published JSON identical across hosts.
-jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfile record "$prior" \
-    --arg local_file "$local_file" '
+jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfile record "$prior" '
   # The old merge replaced these event arrays wholesale. Other recorded
   # events came from the local file and must never be claimed by the repo.
   def legacy($was):
@@ -278,9 +279,9 @@ jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfi
   def settings:
     if length == 1 and (.[0] | type == "object") then .[0]
     else error("expected one settings.json object") end;
-  (if $local_file == "/dev/null" then {} else $live | settings end) as $local |
+  ($live | settings) as $local |
   ($source | settings) as $repo |
-  ($record[0] // {}) as $was |
+  $record[0] as $was |
   ($was.repo // legacy($was)) as $old |
   def resolve($k):
     (($local.permissions[$k] // []) - ($was[$k] // []))
