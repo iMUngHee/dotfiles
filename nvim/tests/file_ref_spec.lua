@@ -3,38 +3,10 @@
 -- Run from the repository root. Prints ALL PASS and exits 0, or lists failures.
 
 local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+local T = dofile(here .. "/harness.lua")
+local case, eq, tmpdir, write = T.case, T.eq, T.tmpdir, T.write
 -- Absolute, so tests that :cd elsewhere still resolve the modules.
 vim.opt.rtp:prepend(vim.fs.normalize(vim.fn.fnamemodify(here .. "/..", ":p")))
-
-local results = { pass = 0, fail = {} }
-
-local function case(name, fn)
-  local ok, err = xpcall(fn, debug.traceback)
-  if ok then
-    results.pass = results.pass + 1
-    print("ok " .. name)
-  else
-    table.insert(results.fail, name .. "\n" .. tostring(err))
-  end
-end
-
-local function eq(got, want, what)
-  if not vim.deep_equal(got, want) then
-    error(string.format("%s\n  want: %s\n  got:  %s", what or "mismatch", vim.inspect(want), vim.inspect(got)), 2)
-  end
-end
-
-local function tmpdir()
-  local d = vim.fn.tempname()
-  vim.fn.mkdir(d, "p")
-  return vim.fs.normalize(vim.fn.resolve(d))
-end
-
-local function write(path, data)
-  local f = assert(io.open(path, "wb"))
-  f:write(data)
-  f:close()
-end
 
 -- In-memory clipboard so tests never touch the real one.
 local clip = {}
@@ -115,12 +87,4 @@ case("file_ref: relative() refuses paths outside the root, including sibling pre
   end
 end)
 
-if #results.fail == 0 then
-  print(string.format("ALL PASS (%d)", results.pass))
-  os.exit(0)
-end
-for _, f in ipairs(results.fail) do
-  print("FAIL " .. f)
-end
-print(string.format("%d passed, %d failed", results.pass, #results.fail))
-os.exit(1)
+T.report()

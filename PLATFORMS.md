@@ -247,6 +247,9 @@ Everything here passed on Linux on 2026-12-30.
       equals the rows unfolding adds. No kit test reaches either.
 - [ ] With git in another language, a session outside git hides pm-band's band and shows no
       error.
+- [ ] **macOS / Windows** — `nvim --headless -u NONE --cmd "set rtp^=nvim" -l nvim/tests/no_trace_spec.lua`
+      passes: a token file leaves nothing in undo, swap, backup, ShaDa or the clipboard.
+      Passed on Linux 2026-12-31.
 - [ ] **Linux / Windows** — with elan installed, `lean.nvim` attaches `leanls` in a Lake
       project and reports an error for `theorem t : 1 = 2 := rfl`; where `.mise.toml` pins
       `http:tla2tools`, `:TLC` finishes a model check.
