@@ -2,11 +2,11 @@
 name: design
 description: "Plan the implementation of multi-file changes, architecture decisions, or ambiguously scoped work before code is written; the plan node of the pm loop. Skip single-file fixes, renames, and small refactors with clear scope."
 argument-hint: "[task description | handoff | continue]"
-allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
+allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent, Skill
 disable-model-invocation: false
 ---
 
-Design and plan implementation for the given task.
+Plan the given task, save the plan as a draft, have it reviewed, and ask 대협 to approve it once.
 
 Task: $ARGUMENTS (if empty, ask the user)
 
@@ -14,18 +14,34 @@ When the argument is exactly `handoff` or `continue`, read `references/resume.md
 instead of the steps below. Any other argument, also one that contains these words, is a task
 description.
 
-## System — role in the pm-* loop
+## Rules
 
-`design` is a **general-purpose** planning skill (any multi-file change). It is also the **plan** node of the project-management loop:
+- **One approval, after the review.** The draft, its worktree, its review notes and an optional
+  mockup are part of planning: write them without asking. Write nothing else before the approval.
+- **Approval is 대협's answer to the plan you presented in step 7**: `승인`, `approve`, or a go-ahead
+  such as "구현해", "최대한 작업해" or "ㄱㄱ". A reviewer's `APPROVED`, silence, and work that looks finished
+  are not, nor is the request that started the design unless it says to go on without asking.
+- **Implement only an `active` plan**, in its execution root.
+- **Change a plan's status only with the commands in step 7**, and say so: "✅ status: draft → active".
+  Only `/retro` sets `done`; no reply such as `완료` does.
+- **Check off each step with `"$pm" plan-step check <plan> <N>` as soon as its PASS output is there**,
+  one at a time. `"$pm" plan-step uncheck <plan> <N>` takes a wrong check back.
+- Edit the body of a saved plan in place. Never hand-edit its `id`, `status`, `pm_loop`, `base_branch`,
+  `base_commit`, `branch` or `worktree`, nor tasks, reservations or `current.txt`.
+- Replies act on the plan bound to this session. In an unbound session treat them as conversation
+  unless 대협 names a plan; never take one from main's `current.txt`.
+- Frontmatter is English, without `#` comments. The body may be Korean.
+- `pm` is `$HOME/.config/ai/skills/pm-roadmap/pm`. Shell variables do not outlive one Bash call, so
+  set it in every command that uses it.
+
+## Role in the pm loop
 
 ```
 (retro · memory | pm-roadmap · backlog)  ──▶  design · plan
 ```
-When invoked on a `pm-roadmap` item, read its memory, reserve and enter its
-dedicated worktree, stage the approved plan under that reservation, then call
-`pm persist`. Persist journal-creates the canonical plan and backlog linkage,
-seeds the worktree execution pointer, and selects or safely parks it in main. Standalone
-plans use the same worktree and plan transaction without a backlog item.
+
+A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. `/verify`
+checks it against its success criteria, and `/retro` closes it.
 
 ## Product-Surface Integration
 
@@ -37,9 +53,9 @@ confirmation with `verify`.
 This skill then plans the technical change whenever its own trigger applies — including every
 expected three-or-more-file change:
 
-1. Name the contract's repo-relative path in the plan. The contract stays the authority on
-   what the surface is and how it looks; the plan records how the change is built and
-   verified, and never restates or amends the contract.
+1. Name the contract's repo-relative path in the plan's Decisions. The contract stays the
+   authority on what the surface is and how it looks; the plan records how the change is built
+   and verified, and never restates or amends the contract.
 2. Turn every journey in the contract, and every object × action cell marked `yes` that this
    change must deliver, into a goal-level Verifiable Success Criterion with a concrete
    observable. Add one criterion that the `product-craft` review of the built surface ends
@@ -49,11 +65,13 @@ expected three-or-more-file change:
 4. A routine change with no UX or visual decision needs no contract and still uses this
    skill when the normal trigger applies.
 
-## Execution Bootstrap (before Context Discovery)
+## Steps
 
-Determine a stable kebab-case id and base ref before reading project code. A backlog item
-already supplies its id. For an ad-hoc design, reserve a collision-free id. Explicit base
-intent is authoritative; otherwise use the current branch only when unambiguous.
+### 1. Open the execution root
+
+Settle a kebab-case id and the base ref before reading project code. A backlog item brings its id;
+otherwise choose one that is not taken. An explicit base decides; otherwise use the current branch
+when that is unambiguous.
 
 ```bash
 repo_root="$(git rev-parse --show-toplevel)" || exit 1
@@ -65,109 +83,78 @@ A plain `<base-ref>` names the local branch, which the fetch does not move. Pass
 base that exists only locally or whose local commits the remote does not have yet. When both
 sides have commits of their own, ask which one to start from.
 
-Announce the returned base ref/OID, branch, and execution root. Then enumerate and read
-the target root's tool-native project instruction chain. All discovery, Git, file, build,
-and test operations after this point are rooted at `execution_root`. Ambiguous
-base intent, non-empty store conflicts, an `unsupported legacy store` or an occupied
-branch/path stop the flow; never guess or fall back to main execution.
+Announce the returned base ref and commit, branch and execution root. Then read the project
+instructions (`CLAUDE.md` or `AGENTS.md`) of that root, and run all later file, Git, build and test
+work there. Stop on an unclear base, a store conflict, an `unsupported legacy store`, or an occupied
+branch or path; never guess or fall back to main.
 
-## Context Discovery (inside the execution root)
+### 2. Read what exists
 
-Before starting, search for existing plan artifacts that may be relevant:
+- Related plans, for earlier decisions: search the `description:` lines in `.agents/plans/*.md`.
+- The backlog: `"$pm" list`, or `"$pm" get <id>` for the item's note, task and memory.
+- The code: every place that has the pattern being changed. A fix in one place while others keep the
+  old form is not done.
 
-```bash
-ls .agents/plans/ 2>/dev/null && grep -l "<relevant keywords>" .agents/plans/*.md 2>/dev/null
-```
+### 3. Settle the direction
 
-Match against the `description:` frontmatter field for highest signal-to-noise. Read related plans for context (prior decisions, lessons learned).
+- Say how many files change, and whether the change is mechanical (rename, signature) or needs
+  judgment (new abstraction, contract).
+- For two or more independent subsystems, list them and ask which to start with.
+- When the change is hard to undo or could go in several directions, ask up to three questions before
+  planning, one at a time: each follows from the last answer and starts with the answer you
+  recommend. Ask only what step 2 did not answer.
+- Compare two or three approaches by how they work and what they cost, and plan the one you
+  recommend. The others go into the plan, so that 대협 can still choose one of them.
 
-**Also consult the backlog** — `"$pm" list` (eligible items) or `"$pm" get <id>` — to see whether this work is already a backlog item (pull its Priority/Note/owning task and any sibling decisions). If so, this design links back to that item at persist time. Here and below, `pm` is `$HOME/.config/ai/skills/pm-roadmap/pm`; shell variables do not outlive one Bash call, so set it in every command that uses it.
+### 4. Write the plan
 
-## Steps
+Put what 대협 is most likely to overturn first (data model, interfaces, anything a user sees) and
+mechanical work last. Use these sections in this order:
 
-### 1. Decompose
+- **Goal**
+- **Approach**: the chosen approach, the others with the reason against each, and the files to
+  create, modify and test with what each is for. Show a before/after sketch of every non-trivial
+  change; an edit described in prose cannot be reviewed.
+- **Decisions**
+- **Verifiable Success Criteria**: conditions of the goal, which `/verify` runs or observes later.
 
-If 2+ independent subsystems exist, list them and ask which to start with.
+  | Condition | Proof command or observable | PASS condition |
+  | --- | --- | --- |
 
-Size the work before proposing anything, and say the number out loud: how many files change, and is the change mechanical (rename, signature update) or judgment-heavy (new abstraction, contract change)? Sweep for every existing occurrence of the pattern being changed — a fix applied to one call site while legacy ones survive elsewhere is not done, and finding those later reopens a closed plan.
+  A command that can pass before the change exists proves nothing. Then list up to five inputs or
+  states the request implies that no row covers, and add a row for each or say why it is left out.
+- **Risks**: what could break or be misread, and what limits it.
+- **Implementation Steps**: each one as `- [ ] N. <step> — PASS: <output>`, numbered from 1; saving
+  refuses any other form.
+- **Post-Implementation Notes**: empty; `/retro` fills it.
 
-When the change is hard to undo or could go in several directions, ask up to three questions before planning, one at a time: each follows from the last answer and starts with the answer you recommend. Ask only what the code, the backlog item and the task's memory do not answer.
+When prose cannot show a layout, a state machine or a data shape, put one self-contained HTML mockup
+beside the plan and link it from the plan.
 
-### 2. Propose approaches
+### 5. Save the draft
 
-Propose 2-3 approaches with:
-
-- **How**: concrete implementation description
-- **Trade-off**: pros and cons
-
-Mark one as recommended.
-
-### 3. Present the design once
-
-Present the design and the implementation plan (Step 4) together in one message and ask for one confirmation. Ask a separate question first only for a decision that would change the rest of the design if 대협 overturned it.
-
-### 4. Implementation plan (presentation only — no execution yet)
-
-Present the implementation plan as response text in the same message as the design. **Do NOT begin executing edits in this step.**
-
-Order the plan by revisability: lead with what 대협 is most likely to overturn — data model, type interfaces, anything user-facing — and put mechanical refactoring last. Reading top-down should hit the riskiest decision first, not the safest.
-
-When a decision is visual or structural enough that prose under-specifies it — a layout, a state machine, a data shape with many relations — attach one self-contained HTML artifact beside the plan and link it from the row it belongs to. A mockup gets reacted to faster and more precisely than a paragraph describing the same thing. The plan artifact itself stays markdown; the pm loop parses it.
-
-1. **File Structure**: Map Create/Modify/Test files with responsibilities. For each non-trivial modification, show a before/after sketch of the shape that changes — the current code and what it becomes. Prose describing an edit is not reviewable; the sketch is what the user approves, and it lands in the plan artifact so the reviewer sees the same thing at approval time
-2. **Verifiable Success Criteria**: List the goal-level conditions that must hold for the work to count as done. Use a checkable table with these fields:
-
-   | Condition | Proof command or observable | PASS condition |
-   | --- | --- | --- |
-
-   Each row must be specific enough for `/verify` to run or observe directly; generic prose or a command that can pass before the implementation exists is not sufficient. These seed `/verify`'s truth conditions — without them verify must re-derive the goal from scratch.
-
-   Then list up to five inputs or states the request implies that no row covers, and add a row for each or say why it is left out.
-3. **Risks**: List what could break, what contract might be misread, and how each risk is bounded or mitigated.
-4. **Tasks**: Write each step as `- [ ] N. <step> — PASS: <output>`, numbered from 1; persist refuses any other form. During implementation, check each step off with `"$pm" plan-step check <plan> <N>` the moment it meets its PASS output, one step at a time.
-5. If planned output differs from actual during implementation, investigate
-
-### 5. Persist plan artifact (BEFORE implementation)
-
-After the user approves the design (Step 3 approval = signal to persist) and **before any file writes that implement the plan**:
-
-1. **Reuse the bootstrap id and mapping.** Do not generate a second id after discovery.
-   Re-run read-only validation if the reservation or target instructions changed.
-
-2. **Resolve the existing current automatically.** A draft/active current stays active in
-   its own worktree and becomes parked when the new plan is selected; do not close it or
-   ask merely because another design starts. A terminal current is stale and is eligible
-   for exact cleanup. A different live plan already occupying the new target worktree is
-   a hard conflict. `current.txt` is a selector, not a status field.
-
-3. **Render and stage; do not write the canonical plan directly.** The canonical path is
-   `.agents/plans/YYYY-MM-DD-<id>.md`, but the approved bytes first enter the
-   reservation-bound stage through the engine. Include this English frontmatter:
+Start the plan with this frontmatter. The base, branch and worktree are what step 1 returned.
+`pm_loop: true` links the plan to a backlog item of an existing task. Use `false` for work that
+belongs to no task; such a plan is standalone.
 
 ```yaml
 ---
-id: <english-kebab-slug>
+id: <the id of step 1>
 title: <English title, ~80 chars>
-description: <English 1-2 sentence summary, ~150 chars — used for grep/search>
+description: <English summary in 1-2 sentences, ~150 chars, for searching>
 date: YYYY-MM-DD
 status: draft
 pm_loop: true
-base_branch: <resolved human-readable base ref>
-base_commit: <resolved 40-character OID>
-branch: <dedicated branch from ensure>
-worktree: <repo-relative dedicated worktree path>
+base_branch: <base_branch>
+base_commit: <base_commit>
+branch: <branch>
+worktree: <worktree>
 files_affected:
-  - <file paths from implementation plan>
+  - <file path>
 ---
 ```
 
-`pm_loop: true` tracks a backlog item. `pm_loop: false` is standalone; both still require
-the execution mapping and dedicated worktree.
-
-Follow with Goal, Approach, Decisions, Verifiable Success Criteria, Risks, Implementation
-Steps, and the empty Post-Implementation Notes section. For product-surface work, name the
-contract path under Decisions. Pipe the complete bytes to the stage without a second persistent
-input file:
+Hand the text to the engine; it writes `.agents/plans/YYYY-MM-DD-<id>.md`, not you:
 
 ```bash
 repo_root="$(git rev-parse --show-toplevel)" || exit 1
@@ -176,106 +163,52 @@ node "$HOME/.config/ai/lib/worktree.mjs" stage-plan --root "$repo_root" --id <id
 PLAN
 ```
 
-4. **Persist through the CLI.** The id doubles as the backlog item id. A real task key is
-   required for `pm_loop:true`; create/triage it first when needed.
-
-   ```bash
-   pm="$HOME/.config/ai/skills/pm-roadmap/pm"
-   "$pm" task create <KEY> --title "<task title>"   # only when the task does not exist
-   PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist <KEY> <id> ".agents/plans/YYYY-MM-DD-<id>.md" --title "<plan title>"
-   ```
-
-   A standalone plan creates no backlog item:
-
-   ```bash
-   pm="$HOME/.config/ai/skills/pm-roadmap/pm"
-   PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist --standalone --id <id> --plan ".agents/plans/YYYY-MM-DD-<id>.md"
-   ```
-
-   Copy the tool and exact, unsanitized session id from the current prompt's session-routing
-   block. Never substitute a default, PPID, normalized id, or main `current.txt`. The CLI
-   commits the persist transaction first and then binds that exact session to the persisted
-   plan. Its final output line is `session_binding: bound` on success. If it reports
-   `session_binding: unbound (<typed reason>); do not retry persist`, the persist already
-   committed: report the explicit unbound recovery and stop without replaying the command.
-
-   Persist acquires reservation lock then task-store lock, journal-creates the canonical
-   plan from the staged bytes, creates/links the draft item, seeds the target execution
-   pointer, and attempts the main launcher CAS. Report its exact outcome:
-
-   - `persisted_selected`: main and target point to the new plan.
-   - `persisted_parked`: a newer main selection survived; the target still owns the plan.
-
-   Never retry a parked result by adopting a fresh main expectation. A later explicit
-   `"$pm" select --plan <plan>` selects it. Never hand-edit tasks, canonical plan content,
-   reservations, or current pointers.
-
-5. **The staged content already includes the empty Post-Implementation section:**
-
-```markdown
-## Post-Implementation Notes
-
-<!-- Filled by /retro if run after implementation -->
-```
-
-6. **Confirm to the user:** "saved as `<path>` — review and reply with **승인** (active 전환), **취소** (dropped), or further edits. Run `/retro` after implementation to mark the plan `done`." For high-risk, multi-file, architecture, irreversible, or unclear-scope plans, recommend `/plan-review` before `승인`; if review is intentionally skipped for cost, latency, auth, or low-risk reasons, record an explicit `SKIP` in the plan review loop instead of treating the skip as approval.
-
-**Status values & lifecycle**: `draft` (just saved) → `active` (in progress) → `done` | `dropped` (terminal).
-
-### 6. Backlog linkage invariants
-
-Step 5.4 already wrote the linkage; these are the rules it satisfies. Ops enforce the 1:1 link, id reuse and inbox rules (a violation throws, it is never silently written); the status mirror is kept by the lifecycle commands and checked by `pm validate` (C4); `id == plan slug` is the persist convention and nothing checks it, so the lower-level `plan` command can break it:
-
-- **id == plan slug**, and **one item per plan path** (`Plan:` 1:1 across every task's backlog + closed). `persist`/`plan` reject a duplicate plan link or a reused id.
-- The backlog item **Status mirrors the plan** (`draft` at persist; `active` after `승인`).
-- A **real task `<KEY>` is required** — an inbox item is untriaged and cannot carry a plan or be made in-flight. Triage it first (`pm triage <id> <KEY>`); `persist`/`plan` reject inbox items.
-
-Skip for a standalone (`pm_loop: false`) plan — it has no backlog item.
-
-### 7. Archive aged plans
-
-**After** linkage (the new plan is current + linked and won't be touched), run the deterministic archiver to keep `.agents/plans/` small. It moves **terminal** (`done`/`dropped`) plans **≥ 30 days old** that are **unreferenced** (not named by `current.txt`, not any backlog item's `Plan:`) into `.agents/plans/archive/`, and rewrites each task's `closed.md` `Plan:` pointer so closed-join / GUI still resolve. Reference-protected and idempotent (safe to re-run; recovers a crash between move and pointer rewrite). The just-saved `draft` plan is never archived (it is current + non-terminal). A repo with no task store still gets its aged terminal plans moved; only the pointer rewrite has nothing to do.
+Then save it, with the session tool and exact session id from the current prompt's session-routing
+block. Never replace either value with a default or a cleaned-up form.
 
 ```bash
-"$HOME/.config/ai/skills/pm-roadmap/pm" archive-plans
+pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist <KEY> <id> ".agents/plans/YYYY-MM-DD-<id>.md" --title "<plan title>" &&
+  "$pm" archive-plans
 ```
 
-Report the archiver's output (moved / skipped). Add `--dry-run` to preview without moving, or `--today YYYY-MM-DD` to pin the age cutoff.
+A standalone plan takes this form of `persist`:
 
-## Rules
+```bash
+pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist --standalone --id <id> --plan ".agents/plans/YYYY-MM-DD-<id>.md" &&
+  "$pm" archive-plans
+```
 
-- **Implement only against an `active` plan.** An explicit build instruction (`승인`/"구현해"/"최대한 작업해"/"ㄱㄱ") IS the `승인` trigger: promote `status: draft → active` (+ `pm approve <KEY> <id>`) first, then implement.
-- **Write no implementation files before the plan is persisted (Step 5).** Steps 1-4 write nothing except Step 4's optional mockup artifact. Persist only after 대협 confirms the design (Step 3). verify and retro read the session-bound plan and the plan id carries the backlog linkage, so a plan saved after implementation loses the pre-drift intent. If 대협 declines to save, skip Step 5 and the plan stays conversation-only.
-- **Check off each implementation step with `"$pm" plan-step check <plan> <N>` the instant it meets its PASS output.** The command serializes checkbox writes; batching at the end or hand-editing the lines bypasses it. `"$pm" plan-step uncheck <plan> <N>` reverses a wrong check.
-- The plan MUST carry a `## Verifiable Success Criteria` section (goal-level PASS/FAIL conditions). It is the seed `/verify` checks against — a plan whose goal isn't expressed as checkable conditions weakens the design→verify contract.
-- The plan MUST carry a `## Risks` section before `## Implementation Steps`, so known breakage modes and mitigations are visible before implementation starts.
-- Frontmatter MUST be English. Body content can be Korean.
-- `base_branch`, `base_commit`, `branch`, and `worktree` are required execution fields
-  on every new draft/active plan. Surgical lifecycle updates must preserve them.
-- Inline `#` comments in frontmatter are NOT used (natural-language triggers replace them).
+- An item from the inbox needs a task first: `"$pm" triage <id> <KEY>`.
+- `persisted_parked` means that main meanwhile selected another plan. This one is saved all the same;
+  `"$pm" select --plan <plan>` selects it later.
+- `session_binding: unbound (<reason>); do not retry persist` means that the plan is saved but this
+  session is not bound to it. Report that and stop; do not run `persist` again.
+- Leave another draft or active plan alone. It stays in its own worktree.
+- `archive-plans` moves plans that ended 30 days ago or more to `.agents/plans/archive/`. Report what
+  it moved.
 
-## Status Update Triggers (post-creation)
+### 6. Have it reviewed
 
-After this session is bound to a `draft` plan, watch for explicit user replies that promote or conclude it:
+When the plan is high-risk, multi-file, architectural or costly to undo, run the `plan-review` skill
+on it (`run <plan>`) without asking, and follow it to its end. A change to one file that is costly
+to undo counts. For any other plan, or when 대협 does not want a review, have it record the `SKIP`.
 
-| User trigger       | Action                                         |
-| ------------------ | ---------------------------------------------- |
-| `승인` / `approve` | `"$pm" approve <KEY> <id>`; the journal changes plan + item together. |
-| `취소` / `cancel`  | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`; the journal terminals plan + item before exact pointer cleanup. Then, from the main checkout, `"$pm" worktree prune --plan <plan>` removes the worktree if it is clean. |
+### 7. Ask once
 
-**Atomic mirror:** never edit plan status directly. PM-loop plans use the commands above.
-Standalone plans use `"$pm" approve --standalone --plan <plan>` and
-`"$pm" complete --standalone --plan <plan> --status dropped`. Both use the shared journal.
+Present in one message:
 
-> The `done` transition is **delegated to `/retro`**. `/retro` step 4 (Apply) closes the plan + item via the `complete` transaction together with `## Post-Implementation Notes`. Do NOT add a `완료` / `done` natural-language trigger here.
+- the design and the plan, in the order of step 4, with the path of the saved plan
+- the outcome of the review: its rounds, what it changed, and every `high` finding that is still open
+  or was answered without another review. If no reviewer could run, say so and why.
+- the question: **승인**, **취소**, or what to change
 
-> A parked plan becomes eligible through explicit `"$pm" select --plan <plan>` after its
-> mapped target current is validated. Never hand-edit the launcher pointer.
+| Reply | What you do |
+| --- | --- |
+| Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
+| `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
+| A change | Edit the plan and ask again. Review it again first when the change alters the approach. |
 
-**Hard rules:**
-
-- Trigger fires ONLY when `resolve-session` returns this session's validated plan with status `draft` or `active`. If the session is unbound, treat the reply as normal conversation unless the user supplies an explicit plan — do NOT consume main launcher state.
-- NEVER infer status changes from context (e.g., "looks done", "I think we finished"). Status changes ONLY on the explicit trigger words above (or `/retro` for the `done` path).
-- NEVER change status silently. Always confirm in the response: "✅ status: draft → active".
-- Terminal commands clear only pointers whose exact content equals the terminal plan;
-  unrelated main/worktree selections survive.
+While implementing, find out why whenever the output differs from the plan's. At the end, point to
+`/verify`, then `/retro`.

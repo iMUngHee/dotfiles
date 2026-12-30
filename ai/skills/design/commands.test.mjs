@@ -88,7 +88,7 @@ async function save(f, { id, key, steps = ["first", "second"] }) {
   }).join("\n");
   const plan = `.agents/plans/2027-01-02-${id}.md`;
   const values = {
-    "<id>": id, "<KEY>": key ?? "", "<plan>": plan, "YYYY-MM-DD": "2027-01-02", "<plan title>": `Plan ${id}`, "<task title>": "App",
+    "<id>": id, "<KEY>": key ?? "", "<plan>": plan, "YYYY-MM-DD": "2027-01-02", "<plan title>": `Plan ${id}`,
     "<injected session tool>": "claude", "<exact injected session id>": `session/${id}`,
     "<why>": "not needed", "<complete plan>": `${frontmatter}\n# Plan ${id}\n\n## Implementation Steps\n\n${steps
       .map((name, i) => step[1].replace("N", i + 1).replace("<step>", name).replace("<output>", "ok")).join("\n")}\n\n## Post-Implementation Notes\n`,
@@ -106,8 +106,9 @@ test("the worktree starts from what the remote has, not from the local branch", 
 
 test("a plan of a backlog item is saved, bound, approved and closed", async (t) => {
   const f = await setup(t);
+  f.ok('"$pm" task create APP --title App');
   const { plan, values, worktree, saved, read } = await save(f, { id: "linked", key: "APP" });
-  assert.match(saved, /^persisted_selected /m);
+  assert.match(saved, /^persisted_selected /);
   assert.match(saved, /^session_binding: bound$/m);
   assert.match(await read(), /^status: draft$/m);
 
