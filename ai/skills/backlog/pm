@@ -5,10 +5,9 @@ set -euo pipefail
 # src/cli.ts runs only under its real path, and the skill folder is deployed as a link.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
-# node runs tsx's own entry: on Windows node_modules/.bin/tsx is a shell script and a .cmd file.
-tsx="$here/node_modules/tsx/dist/cli.mjs"
-if [[ ! -f "$tsx" ]]; then
-  echo "pm: installing packages in $here" >&2
-  (cd "$here" && npm ci --no-audit --no-fund) >&2
+# A read-only Codex sandbox can run git here but can deny Node's child process.
+if [[ -z "${PM_ROOT:-}" ]]; then
+  PM_ROOT="$(git rev-parse --show-toplevel)" || exit 1
+  export PM_ROOT
 fi
-exec node "$tsx" "$here/src/cli.ts" "$@"
+exec node "$here/src/cli.ts" "$@"

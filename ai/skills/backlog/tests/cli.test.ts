@@ -1,4 +1,4 @@
-// Tests for cli.ts CLI. Run: ./node_modules/.bin/tsx tests/cli.test.ts
+// Tests for cli.ts CLI. Run: node tests/cli.test.ts
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

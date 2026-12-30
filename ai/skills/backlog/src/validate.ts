@@ -1,6 +1,6 @@
 // Read-only invariant validator for the task-first model. Full-task scan over
 // tasks/<KEY>/{task,backlog,closed,memory}.md + _inbox.md + archive + state pointers.
-// Never mutates — fix via ops. CLI: tsx validate.ts [root]  (exit 1 on errors).
+// Never mutates — fix via ops. CLI: node src/validate.ts [root]  (exit 1 on errors).
 import { lstat, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join as pathJoin, relative, resolve, sep } from "node:path";

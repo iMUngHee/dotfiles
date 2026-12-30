@@ -1,4 +1,4 @@
-// Tests for validate.ts. Run: ./node_modules/.bin/tsx tests/validate.test.ts
+// Tests for validate.ts. Run: node tests/validate.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, mkdir, symlink, writeFile } from "node:fs/promises";

@@ -1,6 +1,6 @@
-// Tests for package script binary resolution. Run: node ./node_modules/tsx/dist/cli.mjs tests/package-scripts.test.ts
+// Tests for package script binary resolution. Run: node tests/package-scripts.test.ts
 //
-// npm prepends only node_modules/.bin to PATH, so a bare `tsc` or `tsx` in a script silently
+// npm prepends only node_modules/.bin to PATH, so a bare `tsc` in a script silently
 // falls back to a global install when the local one is absent — running the suite under an
 // unpinned toolchain and, worse, reporting the missing dependency as a type error. Every
 // invocation must name a local entry point explicitly so a missing dependency fails with a
@@ -11,19 +11,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const AI_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const GUARDED = ["tsc", "tsx"] as const;
 const LOCAL_ENTRY = "node ./node_modules/<package>/…";
 
 // A bare invocation is the binary name at a command position — start of the script, or after a
 // shell separator (; & | && || newline) or a `do`/`then`. Arguments are never inspected, so
 // ordinary script edits do not trip this.
 function bareInvocations(script: string): string[] {
-  const found: string[] = [];
-  for (const bin of GUARDED) {
-    const re = new RegExp(String.raw`(^|[;&|\n]|\bdo\b|\bthen\b)\s*(${bin})(\s|$)`, "g");
-    for (const m of script.matchAll(re)) found.push(m[2]!);
-  }
-  return found;
+  const re = /(^|[;&|\n]|\bdo\b|\bthen\b)\s*(tsc)(?=\s|$)/g;
+  return Array.from(script.matchAll(re), (match) => match[2]!);
 }
 
 async function packageJsonPaths(): Promise<string[]> {
@@ -74,10 +69,10 @@ async function main() {
 
   // The matcher must actually catch what it claims, or a green result means nothing.
   assert.deepEqual(bareInvocations("tsc -p tsconfig.json"), ["tsc"], "start-of-script");
-  assert.deepEqual(bareInvocations("for t in *.test.ts; do tsx \"$t\" || exit 1; done"), ["tsx"], "after do");
+  assert.deepEqual(bareInvocations("for t in *.test.ts; do tsc \"$t\" || exit 1; done"), ["tsc"], "after do");
   assert.deepEqual(bareInvocations("npm run typecheck && tsc --noEmit"), ["tsc"], "after &&");
   assert.deepEqual(bareInvocations("./node_modules/.bin/tsc -p tsconfig.json"), [], "local path accepted");
-  assert.deepEqual(bareInvocations("./node_modules/.bin/tsx server.ts"), [], "local path accepted");
+  assert.deepEqual(bareInvocations("node ./node_modules/typescript/bin/tsc"), [], "local entry accepted");
   assert.deepEqual(bareInvocations("echo tsconfig.json && node --test"), [], "substring is not an invocation");
 
   console.log(`package-scripts.test.ts OK (${paths.length} package.json, ${scriptsChecked} scripts)`);

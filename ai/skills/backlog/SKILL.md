@@ -14,7 +14,6 @@ $ARGUMENTS
 ## Running pm
 
 Run this from the project. Set `pm` in each shell call. `PM_ROOT` overrides the repository.
-The launcher installs its packages on first use.
 
 ```bash
 pm="$HOME/.config/ai/skills/backlog/pm"

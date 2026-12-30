@@ -1,8 +1,9 @@
 // lifecycle.test.ts — exercises the two /design + /retro lifecycle paths through the
 // REAL CLI (runCli → ops), proving the documented hooks produce coherent end-states and
-// leave the validator clean. Run: ./node_modules/.bin/tsx tests/lifecycle.test.ts
+// leave the validator clean. Run: node tests/lifecycle.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { watch, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,37 @@ async function writeStandalonePlan(root: string, rel: string): Promise<void> {
   await writeFile(join(root, rel), "---\nid: p\nstatus: draft\npm_loop: false\n---\n# p\n");
 }
 const read = (root: string, p: string) => readFile(join(root, p), "utf8").catch(() => "");
+
+// The first attempt to acquire current.lock comes after the initial pointer read.
+// Hold it until the competing write lands, even when Git is slow under load.
+async function racePointer(root: string, newer: string, persist: () => Promise<unknown>) {
+  const state = join(root, ".agents/state");
+  const barrier = await acquireOwnerLock(join(state, "current.lock"), { operation: "test-current-race", retries: 0 });
+  // macOS starts watching late and can first report changes from before the watch, the barrier's
+  // own among them. They have all arrived once a file written after them is reported.
+  const probe = "watch-probe";
+  const watching = Promise.withResolvers<void>();
+  const attempt = Promise.withResolvers<void>();
+  let started = false;
+  const watcher = watch(state, (_, name) => {
+    if (name === probe) watching.resolve();
+    else if (started && name?.startsWith(".current.lock.tmp-")) attempt.resolve();
+  });
+  watcher.on("error", (error) => { watching.reject(error); attempt.reject(error); });
+  const knock = setInterval(() => writeFileSync(join(state, probe), ""), 20);
+  await watching.promise.finally(() => clearInterval(knock));
+  await rm(join(state, probe));
+  started = true;
+  const pending = persist();
+  try {
+    await Promise.race([attempt.promise, pending]);
+    await writeFile(join(state, "current.txt"), newer + "\n");
+  } finally {
+    watcher.close();
+    await releaseOwnerLock(barrier);
+  }
+  await assert.rejects(pending, (error: Error) => error.message === "target pointer reconciliation failed: " + newer);
+}
 
 async function main() {
   const root = await mkdtemp(join(tmpdir(), "lifecycle-test-"));
@@ -188,21 +220,9 @@ async function main() {
       assert.match((await targetCliA("persist", "TKA", "reserved-a", planReservedA, "--title", "Reserved A")).out, /^persisted_selected /, "reservation-free target retry converges");
 
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), "");
-      const mappedRetryBarrier = await acquireOwnerLock(join(ensureA.execution_root, ".agents/state/current.lock"), {
-        operation: "test-mapped-owner-current-race",
-        retries: 0,
-      });
-      const racedMappedRetry = ops.createPlanAndBacklogItem(
-        ensureA.execution_root,
-        "TKA",
-        { id: "reserved-a", title: "Reserved A" },
-        planReservedA,
-        { retries: 0 },
+      await racePointer(ensureA.execution_root, "newer-mapped-owner.md", () =>
+        ops.createPlanAndBacklogItem(ensureA.execution_root, "TKA", { id: "reserved-a", title: "Reserved A" }, planReservedA, { retries: 0 }),
       );
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), "newer-mapped-owner.md\n");
-      await releaseOwnerLock(mappedRetryBarrier);
-      await assert.rejects(racedMappedRetry, /target pointer reconciliation failed: newer-mapped-owner\.md/);
       assert.equal((await read(ensureA.execution_root, ".agents/state/current.txt")).trim(), "newer-mapped-owner.md");
       await writeFile(join(ensureA.execution_root, ".agents/state/current.txt"), `${planReservedA}\n`);
 
@@ -312,23 +332,9 @@ async function main() {
       const planStandaloneRace = ".agents/plans/2026-07-24-reserved-standalone-race.md";
       const stagedStandaloneRace = `---\nid: reserved-standalone-race\nstatus: draft\npm_loop: false\nbase_branch: main\nbase_commit: ${ensureStandaloneRace.base_commit}\nbranch: ${ensureStandaloneRace.branch}\nworktree: ${ensureStandaloneRace.worktree}\n---\n# Standalone race\n`;
       await stagePlan({ root: gitRoot, id: "reserved-standalone-race", content: stagedStandaloneRace });
-      const standaloneBarrier = await acquireOwnerLock(join(ensureStandaloneRace.execution_root, ".agents/state/current.lock"), {
-        operation: "test-standalone-current-race",
-        retries: 0,
-      });
-      const racedStandalone = ops.createStandalonePlan(
-        ensureStandaloneRace.execution_root,
-        "reserved-standalone-race",
-        planStandaloneRace,
-        { retries: 0 },
+      await racePointer(ensureStandaloneRace.execution_root, "newer-standalone.md", () =>
+        ops.createStandalonePlan(ensureStandaloneRace.execution_root, "reserved-standalone-race", planStandaloneRace, { retries: 0 }),
       );
-      for (let attempt = 0; attempt < 400 && !(await read(gitRoot, planStandaloneRace)); attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      await writeFile(join(ensureStandaloneRace.execution_root, ".agents/state/current.txt"), "newer-standalone.md\n");
-      await releaseOwnerLock(standaloneBarrier);
-      await assert.rejects(racedStandalone, /target pointer reconciliation failed: newer-standalone\.md/);
       assert.equal((await read(gitRoot, ".agents/state/current.txt")).trim(), planReservedB, "standalone target conflict does not select main");
       assert.notEqual(await read(gitRoot, ".agents/worktree-reservations/reserved-standalone-race.json"), "", "standalone target conflict retains reservation");
       assert.notEqual(await read(gitRoot, ".agents/worktree-reservations/reserved-standalone-race.plan.md"), "", "standalone target conflict retains staged bytes");

@@ -4,13 +4,13 @@
   "type": "module",
   "scripts": {
     "typecheck": "node ./node_modules/typescript/bin/tsc -p tsconfig.json",
-    "test": "npm run typecheck && node ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 tests/*.test.ts"
-  },
-  "dependencies": {
-    "tsx": "^4.0.0"
+    "test": "npm run typecheck && node --test --test-concurrency=1 tests/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.3.0"
   }
 }

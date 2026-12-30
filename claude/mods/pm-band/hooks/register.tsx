@@ -44,20 +44,16 @@ const backlog = atom({ plugin: 'pm-band', key: 'backlog' } as const, {
 const tab = atom({ plugin: 'pm-band', key: 'tab' } as const, 'steps')
 const selected = atom({ plugin: 'pm-band', key: 'selected' } as const, null)
 
-type Paths = { resolver: string; tsx: string; pm: string }
+type Paths = { resolver: string; pm: string }
 
 async function pathsOf($: Engine): Promise<Paths> {
   // $.process.run takes argv, no shell: `~` would reach the child unexpanded.
   // Windows: HOME is only set by a shell profile, so a session started without one
   // (the desktop app) has USERPROFILE alone.
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
-  const pm = `${home}/.config/ai/skills/backlog`
   return {
     resolver: `${home}/.config/ai/lib/worktree.mjs`,
-    // tsx's own entry run by node, not node_modules/.bin/tsx: on Windows that is a
-    // shell script and its .cmd twin, and neither starts without a shell.
-    tsx: `${pm}/node_modules/tsx/dist/cli.mjs`,
-    pm: `${pm}/src/cli.ts`,
+    pm: `${home}/.config/ai/skills/backlog/src/cli.ts`,
   }
 }
 
@@ -126,7 +122,7 @@ async function refreshOnce($: Engine): Promise<void> {
   if (isPaneOpen && !mainRoot) listing = resolved.kind === 'error' ? { error: resolved.reason } : 'outside'
   if (isPaneOpen && mainRoot) {
     listing = listingOf(
-      await run($, ['node', paths.tsx, paths.pm, 'list', '--json', '--all'], {
+      await run($, ['node', paths.pm, 'list', '--json', '--all'], {
         cwd: mainRoot,
         env: { PM_ROOT: mainRoot },
         timeoutMs: 15_000,

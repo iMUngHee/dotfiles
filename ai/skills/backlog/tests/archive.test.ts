@@ -1,4 +1,4 @@
-// Tests for archive.ts. Run: ./node_modules/.bin/tsx tests/archive.test.ts
+// Tests for archive.ts. Run: node tests/archive.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile, rename, stat } from "node:fs/promises";

@@ -368,12 +368,7 @@ describe('register', () => {
 
     expect(w.opened.map(o => o.id)).toEqual([PANE])
     const list = w.runs.find(r => r.argv.includes('list') && r.argv.includes('--json'))
-    // node runs tsx's entry: Windows cannot start node_modules/.bin/tsx without a shell.
-    expect(list?.argv.slice(0, 3)).toEqual([
-      'node',
-      `${HOME}/.config/ai/skills/backlog/node_modules/tsx/dist/cli.mjs`,
-      `${HOME}/.config/ai/skills/backlog/src/cli.ts`,
-    ])
+    expect(list?.argv).toEqual(['node', `${HOME}/.config/ai/skills/backlog/src/cli.ts`, 'list', '--json', '--all'])
     const text = textOf(await ui.drawn())
     // The tab strip: the shown tab's segment of the rule is the heavy line (`1: steps` is 8 wide).
     expect(text).toContain(`stepsbackloggraph

@@ -5,6 +5,8 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "strictNullChecks": true,
     "skipLibCheck": true,
     "types": ["node"]

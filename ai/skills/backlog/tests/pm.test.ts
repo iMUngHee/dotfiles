@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, normalize } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { initRepo } from "./test-repo.ts";
@@ -50,27 +50,24 @@ test("pm works through the link that deploys the skill", async (t) => {
   assert.ok(JSON.parse(result.out));
 });
 
-test("pm installs missing packages in its own folder and nowhere else", async (t) => {
+test("pm passes the Git root and arguments to Node without installing packages", async (t) => {
   const dir = await tempDir(t);
-  const [skill, bin, cwd] = [join(dir, "skill"), join(dir, "bin"), join(dir, "cwd")];
-  for (const path of [skill, bin, cwd]) await mkdir(path);
+  const [skill, bin, repo] = [join(dir, "skill"), join(dir, "bin"), join(dir, "repo")];
+  await mkdir(join(skill, "src"), { recursive: true });
+  await mkdir(bin);
+  await mkdir(repo);
+  await initRepo(repo);
   await copyFile(join(here, "pm"), join(skill, "pm"));
-  const npm = (script: string) => writeFile(join(bin, "npm"), `#!/usr/bin/env bash\necho "npm $*"\n${script}\n`, { mode: 0o755 });
-  const env = { PATH: `${bin}${delimiter}${process.env.PATH}` };
+  await writeFile(join(bin, "npm"), "#!/usr/bin/env bash\nexit 3\n", { mode: 0o755 });
+  await writeFile(join(skill, "src", "cli.ts"), `
+    const args: string[] = process.argv.slice(2);
+    console.log(JSON.stringify([process.env.PM_ROOT, ...args]));
+  `);
 
-  await npm("exit 3");
-  const failed = run(join(skill, "pm"), ["list"], cwd, env);
-  assert.notEqual(failed.code, 0);
-  assert.equal(failed.out, "");
-
-  await npm(`mkdir -p node_modules/tsx/dist && echo 'console.log(JSON.stringify(process.argv.slice(2)))' > node_modules/tsx/dist/cli.mjs`);
-  const installed = run(join(skill, "pm"), ["list", "a b"], cwd, env);
-  assert.equal(installed.code, 0, installed.err);
-  const [script, ...rest] = JSON.parse(installed.out);
-  assert.deepEqual([normalize(script), ...rest], [join(skill, "src", "cli.ts"), "list", "a b"], "stdout holds only the CLI's output");
-  assert.match(installed.err, /npm ci/);
-  assert.deepEqual(await readdir(cwd), []);
-
-  await npm("exit 3");
-  assert.equal(run(join(skill, "pm"), ["list"], cwd, env).code, 0, "installed packages are not installed again");
+  const result = run(join(skill, "pm"), ["list", "a b"], repo, { PATH: `${bin}${delimiter}${process.env.PATH}` });
+  assert.equal(result.code, 0, result.err);
+  const [root, ...args] = JSON.parse(result.out);
+  assert.equal(await realpath(root), await realpath(repo));
+  assert.deepEqual(args, ["list", "a b"]);
+  assert.deepEqual((await readdir(skill)).sort(), ["pm", "src"]);
 });

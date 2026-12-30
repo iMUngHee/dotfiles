@@ -1,5 +1,5 @@
 // A repository that still holds the store format before tasks/ is refused by every entry
-// point, before anything is written. Run: node ./node_modules/tsx/dist/cli.mjs tests/legacy-store.test.ts
+// point, before anything is written. Run: node tests/legacy-store.test.ts
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -15,7 +15,7 @@ const ENGINE = join(HERE, "..", "..", "lib", "worktree.mjs");
 const node = (script: string[], root: string) =>
   spawnSync(process.execPath, script, { cwd: root, encoding: "utf8", env: { ...process.env, PM_ROOT: root } });
 const pm = (root: string, ...args: string[]) =>
-  node([join(HERE, "node_modules", "tsx", "dist", "cli.mjs"), join(HERE, "src", "cli.ts"), ...args], root);
+  node([join(HERE, "src", "cli.ts"), ...args], root);
 
 const ROADMAP = "---\nproject: t\n---\n# t — Backlog\n\n## Open\n\n- **old-item** — Old item\n  - Status: open\n";
 const INBOX = "# _INBOX — Inbox\n\n- **old-inbox** — Old inbox item\n  - Status: open\n";

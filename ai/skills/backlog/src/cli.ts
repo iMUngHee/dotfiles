@@ -3,10 +3,7 @@
 // write subcmds routed to ops.ts. root = $PM_ROOT or `git rev-parse --show-toplevel`.
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import * as ops from "./ops.ts";
 import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, type Candidate } from "./join.ts";
-import { validateRoadmap, formatReport } from "./validate.ts";
-import { archivePlans, formatArchive } from "./archive.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
 import { join } from "node:path";
 import {
@@ -174,10 +171,20 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       const rows = await recentClosed(root, Number(str(opts.limit) ?? 20));
       return { out: rows.map((r) => `${r.closed}  [${r.status}] ${r.key}/${r.id} — ${r.title}${r.plan ? "" : ` (${r.reason})`}`).join("\n") || "(none)", code: 0 };
     }
+    case "archive-plans": {
+      const { archivePlans, formatArchive } = await import("./archive.ts");
+      return { out: formatArchive(await archivePlans(root, { today: str(opts.today), dryRun: Boolean(opts["dry-run"]) })), code: 0 };
+    }
     case "validate": {
+      const { validateRoadmap, formatReport } = await import("./validate.ts");
       const r = await validateRoadmap(root);
       return { out: formatReport(r), code: r.errors.length ? 1 : 0 };
     }
+  }
+
+  // Read-only views, including the /pm panel, need no transaction engine.
+  const ops = await import("./ops.ts");
+  switch (cmd) {
     case "task": {
       const sub = req(pos[0], "create|done|archive|restore"), key = req(pos[1], "KEY");
       if (sub === "create") await ops.taskCreate(root, key, str(opts.title) ?? key);
@@ -343,8 +350,6 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       else return { out: "worktree needs resolve|ensure|validate|prune", code: 1 };
       return { out: JSON.stringify(result, null, 2), code: 0 };
     }
-    case "archive-plans":
-      return { out: formatArchive(await archivePlans(root, { today: str(opts.today), dryRun: Boolean(opts["dry-run"]) })), code: 0 };
     // retro durable-decision sink: upsert one note in tasks/<KEY>/memory.md via ops.
     case "memory": {
       const [key, sub] = pos;

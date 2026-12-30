@@ -1,4 +1,4 @@
-// Tests for store.ts. Run: ./node_modules/.bin/tsx tests/store.test.ts
+// Tests for store.ts. Run: node tests/store.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile, readFile, mkdir, readdir, stat, utimes } from "node:fs/promises";

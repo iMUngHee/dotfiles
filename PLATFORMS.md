@@ -10,11 +10,13 @@ showed is in the commit that recorded it.
 
 The post-merge hook (post-rewrite after a rebase pull) deploys, syncs the vendored
 entries `vendor.sh check` reports as `update` or `missing`, and prints whether each
-of the two worked (`INCOMPLETE` when an upstream did not answer). It does not install backlog's
-packages and builds neither pager nor gaebu:
+of the two worked (`INCOMPLETE` when an upstream did not answer). It builds
+neither pager nor gaebu.
 
-- On a new machine, or after a pull that changes `ai/skills/backlog/package-lock.json`,
-  run `npm ci` there first.
+- `pm` and the Claude `/pm` panel run TypeScript directly with Node.js. Use Node.js
+  22.18+ on the 22.x line or 24.3+ (CI uses 26). If Node reports an unknown `.ts`
+  extension, check `node --version` and upgrade. Only development and tests need
+  `npm ci` in `ai/skills/backlog`.
 - pager and gaebu, which the hooks call bare, come from the package layer
   (`~/.config/bootstrap.sh`, `windows/bootstrap.ps1`). On a machine that predates that
   step, build them once and deploy again so their MCP servers are registered:
@@ -130,8 +132,8 @@ an earlier include named is then unused and can be deleted. Check with
   - Tool payloads give paths with backslashes and in any letter case; the
     protect hooks normalize both.
   - `jq` writes CRLF; `git config` reads a backslash as an escape.
-  - npm runs package scripts in `cmd.exe`: no `sh` loops, call node entry
-    points (`node ./node_modules/tsx/dist/cli.mjs`).
+  - npm runs package scripts in `cmd.exe`. Use `node --test tests/*.test.ts`
+    to run the test files without a shell loop.
   - A native Node cannot spawn `/usr/bin/bash`: convert an executable Git Bash found
     with `cygpath -m`. The shell's `$$` and `$!` are not Windows process ids, so signal
     them with MSYS `kill`.

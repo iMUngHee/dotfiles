@@ -1,4 +1,4 @@
-// Tests for join.ts. Run: ./node_modules/.bin/tsx tests/join.test.ts
+// Tests for join.ts. Run: node tests/join.test.ts
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
