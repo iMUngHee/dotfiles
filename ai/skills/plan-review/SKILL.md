@@ -148,10 +148,11 @@ Append compact summaries only:
 
 ## After A Round
 
-Check each finding against the plan and the code before acting on it. The findings decide, not the
-word: without an open `high` finding the round is `APPROVED`, with one it is `NEEDS_REVISION`.
+Check each finding against the plan and the code before acting on it. Unless the
+verdict is `BLOCKED`, the findings decide, not the word: without an open `high` finding the round is
+`APPROVED`, with one it is `NEEDS_REVISION`.
 
 - `APPROVED`: put the suggestions that hold into the plan, record the rest, and stop. Suggestions start no new round.
 - `NEEDS_REVISION`: revise the plan, then run the next round. A `high` finding you reject goes to that round with your evidence and stays open until a reviewer drops it.
-- `NEEDS_REVISION` in the third round: revise the plan for what it found and stop. Tell the user each `high` finding of that round, whether the plan now answers it (no reviewer has checked that), and whether the approach itself should change. Inside `/design` this goes into its approval question. More rounds run only when the user asks for them (`continue`).
+- `NEEDS_REVISION` in the third round: revise the plan for what it found and stop. Tell the user each `high` finding of that round, whether the plan now answers it (no reviewer has checked that), and whether the approach itself should change. Inside `/design` this goes into its approval question. More rounds run only when the user asks for them (`continue`) or changes the approach, which starts a new count of three.
 - `BLOCKED`: stop and ask the user for the exact missing input, decision, or correction.

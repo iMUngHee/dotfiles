@@ -145,7 +145,7 @@ After a close, check the plan/task state and the worktrees once, and report the 
 "$pm" validate
 "$pm" worktree validate --all
 ```
-`--all` lists in `warnings` the worktrees that finished plans left behind. Once a plan's branch is merged, offer to remove its worktree from the main checkout; the branch stays, and a worktree with uncommitted changes is refused. Do not offer it before the merge.
+`--all` lists in `warnings` the worktrees that finished plans left behind. Once a plan's branch is merged, or the plan was dropped, offer to remove its worktree from the main checkout; the branch stays, and a worktree with uncommitted changes is refused. Do not offer it for a `done` plan before the merge.
 ```bash
 "$pm" worktree prune --plan <plan-path>
 ```

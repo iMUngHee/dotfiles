@@ -16,8 +16,9 @@ description.
 
 ## Rules
 
-- **One approval, after the review.** The draft, its worktree, its review notes and an optional
-  mockup are part of planning: write them without asking. Write nothing else before the approval.
+- **One approval, after the review.** The draft, its worktree, its review notes, an optional mockup
+  and what the commands of step 5 change under `.agents/` are part of planning: write them without
+  asking. Write nothing else before the approval.
 - **Approval is 대협's answer to the plan you presented in step 7**: `승인`, `approve`, or a go-ahead
   such as "구현해", "최대한 작업해" or "ㄱㄱ". A reviewer's `APPROVED`, silence, and work that looks finished
   are not, nor is the request that started the design unless it says to go on without asking.
@@ -124,8 +125,8 @@ mechanical work last. Use these sections in this order:
   A command that can pass before the change exists proves nothing. Then list up to five inputs or
   states the request implies that no row covers, and add a row for each or say why it is left out.
 - **Risks**: what could break or be misread, and what limits it.
-- **Implementation Steps**: each one as `- [ ] N. <step> — PASS: <output>`, numbered from 1; saving
-  refuses any other form.
+- **Implementation Steps**: each one as `- [ ] N. <step> — PASS: <output>`, numbered from 1. Saving
+  refuses a step without its number.
 - **Post-Implementation Notes**: empty; `/retro` fills it.
 
 When prose cannot show a layout, a state machine or a data shape, put one self-contained HTML mockup
@@ -186,8 +187,8 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 - `session_binding: unbound (<reason>); do not retry persist` means that the plan is saved but this
   session is not bound to it. Report that and stop; do not run `persist` again.
 - Leave another draft or active plan alone. It stays in its own worktree.
-- `archive-plans` moves plans that ended 30 days ago or more to `.agents/plans/archive/`. Report what
-  it moved.
+- `archive-plans` moves done and dropped plans whose file name is 30 or more days old to
+  `.agents/plans/archive/`. Report what it moved.
 
 ### 6. Have it reviewed
 
@@ -208,7 +209,7 @@ Present in one message:
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
 | `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
-| A change | Edit the plan and ask again. Review it again first when the change alters the approach. |
+| A change | Edit the plan and ask again. When the change alters the approach, review it again first; the three rounds of `plan-review` start over. |
 
 While implementing, find out why whenever the output differs from the plan's. At the end, point to
 `/verify`, then `/retro`.

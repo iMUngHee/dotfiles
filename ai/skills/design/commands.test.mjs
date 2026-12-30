@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const ai = dirname(dirname(here));
 const design = await readFile(join(here, "SKILL.md"), "utf8");
+const resume = await readFile(join(here, "references/resume.md"), "utf8");
 const retro = await readFile(join(here, "../retro/SKILL.md"), "utf8");
 
 const fenced = (markdown, language) =>
@@ -48,7 +49,7 @@ async function setup(t) {
     { mode: 0o755 },
   );
 
-  const env = { ...processEnv, HOME: home, PM_SESSION_BINDINGS_ROOT: join(root, "bindings") };
+  const env = { ...processEnv, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), PM_SESSION_BINDINGS_ROOT: join(root, "bindings") };
   for (const key of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n")) delete env[key];
   for (const key of ["PM_ROOT", "PM_SESSION_TOOL", "PM_SESSION_ID"]) delete env[key];
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
@@ -114,6 +115,7 @@ test("a plan of a backlog item is saved, bound, approved and closed", async (t) 
 
   f.ok(fill(command(design, " approve ", "<KEY>"), values));
   assert.match(await read(), /^status: active$/m);
+  assert.equal(JSON.parse(f.ok(fill(command(resume, " resolve-session "), values))).execution_root, worktree.execution_root);
   f.ok(fill(command(design, " plan-step check "), { ...values, "<N>": "2" }), worktree.execution_root);
   assert.match(await read(), /^- \[ \] 1\. .*\n- \[x\] 2\. /m);
 
