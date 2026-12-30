@@ -18,25 +18,35 @@ Input: $ARGUMENTS — a PR URL/number to update in place (primary), or a base br
 
 ### 1. Resolve input
 
-- **PR URL/number given** (primary) → parse `host` / `owner` / `repo` / `pullNumber` from the URL (e.g. `https://<host>/<owner>/<repo>/pull/<n>`). This is the update target.
+- **PR URL/number given** (primary) → parse `host` / `owner` / `repo` / `pullNumber` from the URL (e.g. `https://<host>/<owner>/<repo>/pull/<n>`). This is the update target. Its base comes from the PR (Step 2), not from the branch name.
   - A bare `#<n>` has no URL: resolve it with `gh pr view <n> --json url --jq .url`, which picks the repository the way every `gh pr` command does here (in a fork that can be the upstream, not `origin`), and say which PR it resolved to before editing.
 - **No PR reference** (fallback) → infer the base branch from `$ARGUMENTS` or branch naming:
   - `feature/<parent>/...` or `fix/<parent>/...` → use `<parent>` as base
   - If unclear, ask the user
-- The GitHub MCP write tool is deferred — load it first (Claude: `ToolSearch("select:mcp__mcp-github__update_pull_request")`).
+- The GitHub MCP tools are deferred — load them first (Claude: `ToolSearch("select:mcp__mcp-github__update_pull_request,mcp__mcp-github__pull_request_read")`).
 
-### 2. Read the existing PR body (when a PR is given)
+### 2. Read the PR (when one is given)
 
 Read the raw body through `gh api` and keep it verbatim. This is the base you edit; you never regenerate sections you did not author.
 
 ```bash
 d=$(mktemp -d) &&
   gh api --hostname <host> repos/<owner>/<repo>/pulls/<pullNumber> > "$d/pr.json" &&
-  node -e 'const pr = JSON.parse(require("fs").readFileSync(0, "utf8")); if (pr.number !== Number(process.argv[1])) process.exit(1); process.stdout.write(pr.body ?? "")' <pullNumber> < "$d/pr.json" > "$d/body.md" &&
-  echo "$d/body.md"
+  node ~/.config/ai/skills/pr-body/read-pr.mjs <PR URL> "$(git rev-parse HEAD)" "$d/body.md" < "$d/pr.json"
 ```
 
-The printed path holds the body only when the whole chain succeeded. A failed `gh api` still writes its error JSON, and a body read that way is not the PR body — so if any step fails (`gh` missing, not logged in to `<host>`, an HTTP error, a response for another PR), do not edit in place: take the clipboard fallback in Step 6.
+It prints the path of the saved body, the PR's base branch and the repository that owns it. It fails when the response is for another PR, or when this checkout is not at the PR's head: the commits in Step 3 come from the local HEAD and would describe other code. If any step fails (also `gh` missing, not logged in to `<host>`, or an HTTP error, whose JSON is not the PR), do not edit in place. Take the fallback in Step 6 and say what failed.
+
+- **Different head**: the body and base are still printed. Draft the preview from them and say that it describes this checkout, not the PR.
+- **Nothing printed**: infer the base as in Step 1 for no PR reference, and copy only the marked block, because the owner's sections are not known.
+
+Fetch the base and use the commit this prints as `<base>` in Step 3:
+
+```bash
+git fetch -q <remote> <base branch> && git rev-parse FETCH_HEAD
+```
+
+`<remote>` is the remote whose URL is the repository printed above (`git remote -v`). In a fork that is often `upstream`, not `origin`. Without such a remote, use the repository's URL.
 
 Do not use GitHub MCP `pull_request_read` for this: it returns the body with every HTML comment removed (observed on a GitHub Enterprise host, 2026-10-22), so the markers below would be invisible and writing that body back would delete them and the PR template's comment blocks. `jq -r .body` is not a substitute either — it appends a newline the PR body does not have.
 
@@ -51,7 +61,7 @@ git show --remerge-diff <merge>
 
 - Base the summary on each ordinary commit in the list, whether it was made here or arrived with a merged feature branch.
 - For a merge, consider only its `--remerge-diff`: a conflict resolution, a side it dropped, or an edit made during the merge. No diff means the merge wrote nothing itself. The merged code is not part of it: a feature branch's commits are listed on their own, and base's commits belong to base.
-- `origin/<base>` is excluded because a sync merge can bring base commits that the local `<base>` does not have yet. Use the remote this branch syncs from when it is not `origin`.
+- `origin/<base>` is excluded because a sync merge can bring base commits that the local `<base>` does not have yet. Use the remote this branch syncs from when it is not `origin`. The commit from Step 2 is already the remote's base, and `origin/<base>` then adds nothing.
 - `git log --first-parent --oneline <base>..HEAD` is an overview of how the branch grew. It hides the commits of merged feature branches, so it is not the list.
 
 ### 4. Review per-commit changes
@@ -89,8 +99,23 @@ For Korean, apply the korean-wording skill's "Write and review" steps only to th
 
 Compute the full new body and diff it against the body from Step 2 before writing.
 
-- **Bounded change** (only the marked block / empty placeholder changed; no unrelated section touched) → update in place: `update_pull_request` (`owner`, `repo`, `pullNumber`, `body`).
-- **Ambiguous or out-of-bounds** (would touch owner sections, no clear target section, no raw body from Step 2, MCP write unavailable, or no PR reference) → fall back: show the body as a preview and copy to clipboard instead.
+**Update in place** when only the marked block or an empty placeholder changed, no other section did, and both checks pass right before the write:
+
+1. The PR is still the one from Step 2. `<directory>` is where Step 2 saved the body:
+
+   ```bash
+   gh api --hostname <host> repos/<owner>/<repo>/pulls/<pullNumber> > <directory>/now.json &&
+     node ~/.config/ai/skills/pr-body/read-pr.mjs <PR URL> "$(git rev-parse HEAD)" <directory>/now.md < <directory>/now.json &&
+     cmp <directory>/body.md <directory>/now.md
+   ```
+
+   It must also print the same base as in Step 2.
+
+2. The MCP server talks to the PR's host: `pull_request_read` (`method: get`) for the same `owner`, `repo` and `pullNumber` returns an `html_url` on `<host>`. A server set up for another host can have a PR with the same name and number. Use only `html_url` from it.
+
+Then call `update_pull_request` (`owner`, `repo`, `pullNumber`, `body`).
+
+**Fall back** in every other case: a check failed, the change would touch owner sections, there is no clear target section, no raw body from Step 2, no MCP write, or no PR reference. Show the body as a preview in the reply and copy it to the clipboard.
 
 Clipboard fallback: Claude uses `dangerouslyDisableSandbox: true`; Codex uses its available command tool under the session's current permissions.
 
@@ -109,7 +134,7 @@ copy_clip << 'EOF'
 EOF
 ```
 
-Confirm to the user what happened (PR updated, or copied to clipboard).
+Tell the user what happened: the PR was updated, or it was not, why, and whether the copy worked. When it did not, the preview is the result.
 
 ## Style
 
@@ -140,4 +165,4 @@ Write every explanatory part of the body the way the `eli5` skill explains to a 
 - Never overwrite the whole body blindly — diff first (Step 6)
 - Never write back a body read through MCP `pull_request_read` — it has lost every HTML comment (Step 2)
 - Keep bullet points concise; match the project's existing PR style and language
-- NEVER render the markdown inline — always via `update_pull_request` or the clipboard command
+- Print the body in the reply only as a preview: when Step 5 asks the user, or in the fallback of Step 6
