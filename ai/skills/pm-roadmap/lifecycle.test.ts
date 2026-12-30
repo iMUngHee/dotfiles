@@ -66,6 +66,19 @@ async function main() {
     assert.ok((await read(root, planB)).includes("status: dropped"), "drop mirrors plan status");
     assert.equal((await cli("validate")).code, 0, "validate clean after 취소/drop");
 
+    // ── persist into a done task: the plan, the item and the reopened task land together ──
+    assert.equal((await cli("task", "create", "TKB")).code, 0);
+    assert.equal((await cli("task", "done", "TKB")).code, 0);
+    const reopening = await reservePlan(root, "reopening");
+    const taskStatus = async () => (await read(root, ".agents/tasks/TKB/task.md")).match(/^status: (.*)$/m)?.[1];
+    await assert.rejects(
+      ops.createPlanAndBacklogItem(reopening.cwd, "TKB", { id: "reopening", title: "Reopening" }, reopening.plan, { retries: 0, transaction: { failAfter: 3 } }),
+      /injected transaction failure after 3/,
+    );
+    assert.equal(await taskStatus(), "done", "a failed persist leaves the task done");
+    assert.equal((await cli("persist", "TKB", "reopening", reopening.plan)).code, 0);
+    assert.equal(await taskStatus(), "active", "a task with an open item is active");
+
     // ── Path C: standalone plans journal only their plan and use the same pointer cleanup ──
     const standalone = ".agents/plans/2026-06-22-standalone.md";
     await writeStandalonePlan(root, standalone);

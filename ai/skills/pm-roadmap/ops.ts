@@ -271,12 +271,17 @@ async function writeTaskMeta(root: string, key: string, fields: [string, string]
   setFm(fields, "updated", nowDate);
   await writeCAS(taskFile(root, key, "task.md"), serializeFrontmatter(fields, body), null);
 }
-async function reopenIfDone(root: string, key: string, nowDate: string): Promise<void> {
+// The task.md of a done task made active again, or null when the task is not done.
+async function reopenedTaskMeta(root: string, key: string, nowDate: string): Promise<string | null> {
   const meta = await loadTaskMeta(root, key);
-  if (meta && getFmField(meta.fields, "status") === "done") {
-    setFm(meta.fields, "status", "active");
-    await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-  }
+  if (!meta || getFmField(meta.fields, "status") !== "done") return null;
+  setFm(meta.fields, "status", "active");
+  setFm(meta.fields, "updated", nowDate);
+  return serializeFrontmatter(meta.fields, meta.body);
+}
+async function reopenIfDone(root: string, key: string, nowDate: string): Promise<void> {
+  const reopened = await reopenedTaskMeta(root, key, nowDate);
+  if (reopened !== null) await writeCAS(taskFile(root, key, "task.md"), reopened, null);
 }
 async function assertActiveTask(root: string, key: string): Promise<void> {
   if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
@@ -784,6 +789,8 @@ async function _createPlanAndBacklogItem(
       setField(existing, "Status", "draft");
       targets.push(await makeTarget(root, backlogPath, regularDescriptor(serializeBlocks(backlog.title || `${key} — Backlog`, backlog.blocks))));
     }
+    const reopened = await reopenedTaskMeta(root, key, today());
+    if (reopened !== null) targets.push(await makeTarget(root, taskFile(root, key, "task.md"), regularDescriptor(reopened)));
     if (targets.length) await runTransaction(root, "persist-plan", targets, transaction);
 
     const targetSeed = await writeCurrentCAS(targetRoot, targetObserved, planPath);
