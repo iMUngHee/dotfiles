@@ -398,7 +398,7 @@ for (const binary of ["pager", "gaebu"]) {
   });
 }
 
-test("Codex refreshes the system skill marker before pruning and stops on failure", async () => {
+test("Codex skips pruning and continues when the system skill marker refresh fails", async () => {
   const f = await fixture("codex");
   const system = join(f.home, ".codex/skills/.system");
   const marker = join(system, ".codex-system-skills.marker");
@@ -406,9 +406,11 @@ test("Codex refreshes the system skill marker before pruning and stops on failur
   await mkdir(skill, { recursive: true });
   await writeFile(marker, "stale");
   const optOut = { CODEX_DISABLE_SYSTEM_SKILLS: "1" };
-  const failure = f.invoke("codex() { return 2; }; export -f codex", optOut);
-  assert.notEqual(failure.status, 0);
+  const failure = f.run("codex() { return 2; }; export -f codex", optOut);
+  assert.match(failure.stderr, /warn:.*marker/);
   assert.doesNotMatch(failure.stdout, /skills disabled/);
+  assert.match(failure.stdout, /codex bootstrap done/);
+  assert.equal(await readFile(marker, "utf8"), "stale");
   assert.ok((await lstat(skill)).isDirectory());
   f.run(`
     codex() {
