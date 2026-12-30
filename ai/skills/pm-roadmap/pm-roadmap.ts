@@ -4,13 +4,11 @@
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as ops from "./ops.ts";
-import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, taskMode, myItems, boardByOwner, type Candidate } from "./join.ts";
+import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, type Candidate } from "./join.ts";
 import { validateRoadmap, formatReport } from "./validate.ts";
-import { requireActor, resolveActor, resolveActorSource } from "./actor.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
 import { migrate } from "./migrate.ts";
 import { stat } from "node:fs/promises";
-import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   adoptPlan,
@@ -80,21 +78,10 @@ async function assertPersistRoot(root: string, id: string, plan: string): Promis
   await assertLifecycleRoot(root, plan);
 }
 
-// collab badge: @owner when assigned, (unassigned) otherwise; nothing on solo items.
-function ownerBadge(c: Candidate): string {
-  if (c.mode !== "collab") return "";
-  return c.owner ? `  @${c.owner}` : "  (unassigned)";
-}
 function fmtCandidates(cs: Candidate[]): string {
   if (!cs.length) return "  (none)";
-  return cs.map((c) => `  [${c.priority}] ${c.key}/${c.id} — ${c.title}${c.plan ? " *" : ""}${ownerBadge(c)}`).join("\n");
+  return cs.map((c) => `  [${c.priority}] ${c.key}/${c.id} — ${c.title}${c.plan ? " *" : ""}`).join("\n");
 }
-// Pure CLI-side collab filter (identity never enters join). Solo items always pass; collab items
-// pass when unassigned or owned by `actor`. Used by list/next default (me+unassigned) view.
-function filterForActor(cs: Candidate[], actor: string): Candidate[] {
-  return cs.filter((c) => c.mode !== "collab" || !c.owner || c.owner === actor);
-}
-
 // legacy repo = old ROADMAP.md present but no tasks/ — read paths nudge to migrate.
 async function isLegacy(root: string): Promise<boolean> {
   const has = (p: string) => stat(p).then(() => true).catch(() => false);
@@ -137,13 +124,6 @@ async function lifecycleResult(out: string, root: string, plan: string, operatio
   return { out: `${out}\n${binding.line}`, code: binding.code };
 }
 
-// By/ClosedBy attribution is stamped ONLY on collab tasks. solo → undefined (no field, no error).
-// collab + unresolvable identity → requireActor throws (stop, don't write an anonymous note).
-async function collabBy(root: string, key: string, opts: Record<string, string | true>): Promise<string | undefined> {
-  if ((await taskMode(root, key)) !== "collab") return undefined;
-  return requireActor(root, opts, "collab attribution");
-}
-
 export async function runCli(root: string, argv: string[]): Promise<{ out: string; code: number }> {
   const [cmd, ...rest] = argv;
   const { pos, opts } = parseArgs(rest);
@@ -156,19 +136,15 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
   switch (cmd) {
     case "list": {
       const nc = await nextCandidates(root);
-      // collab default filter: me + unassigned; --all shows everything; --owner X overrides "me".
-      const ownerArg = str(opts.owner);
-      const actor = ownerArg ?? resolveActor(root, opts);
-      const flt = (cs: Candidate[]) => (opts.all || !actor) ? cs : filterForActor(cs, actor);
-      const elig = flt(nc.eligible), blk = flt(nc.blocked);
-      // --json: the same filtered partition as the text below, for machine readers (the
-      // claude/mods/pm-band backlog tab and graph). Additive: the text output does not move.
-      if (opts.json) return { out: JSON.stringify({ eligible: elig, blocked: blk, inbox: nc.inbox }, null, 2), code: 0 };
-      const out = ["## Eligible (next candidates)", fmtCandidates(elig),
+      // --json: the same partition as the text below, for machine readers. The backlog tab and
+      // graph of claude/mods/pm-band run `list --json --all`; `--all` changes nothing here.
+      if (opts.json) return { out: JSON.stringify(nc, null, 2), code: 0 };
+      const blk = nc.blocked;
+      const out = ["## Eligible (next candidates)", fmtCandidates(nc.eligible),
         blk.length ? "\n## Blocked (dependency or earlier-Order sibling)" : "",
         // Name the cause: an Order chain and a DependsOn otherwise look identical here, which is
         // why clearing deps while a chain remains reads as having done nothing.
-        blk.length ? blk.map((c) => `  [${c.priority}] ${c.key}/${c.id} — blocked by ${c.blockedBy}${c.blockedByReason === "order" ? " (earlier Order — clear it with `reorder " + c.key + " " + c.id + " -`)" : " (dependency)"}${ownerBadge(c)}`).join("\n") : "",
+        blk.length ? blk.map((c) => `  [${c.priority}] ${c.key}/${c.id} — blocked by ${c.blockedBy}${c.blockedByReason === "order" ? " (earlier Order — clear it with `reorder " + c.key + " " + c.id + " -`)" : " (dependency)"}`).join("\n") : "",
         nc.inbox ? `\n> inbox: ${nc.inbox} awaiting triage` : ""].filter(Boolean).join("\n");
       return { out, code: 0 };
     }
@@ -177,12 +153,8 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       for (const key of await listActiveTasks(root)) {
         const s = await readStamped(taskFile(root, key, "backlog.md"));
         const bl = s ? parseBlocks(s.content).blocks : [];
-        const collab = (await taskMode(root, key)) === "collab";
-        lines.push(`${key} (${bl.length} open)${collab ? "  [collab]" : ""}`);
-        for (const b of bl) {
-          const badge = collab ? ((getField(b, "Owner") ?? "") ? `  @${getField(b, "Owner")}` : "  (unassigned)") : "";
-          lines.push(`  - ${b.id} [${getField(b, "Status")}] ${b.title}${badge}`);
-        }
+        lines.push(`${key} (${bl.length} open)`);
+        for (const b of bl) lines.push(`  - ${b.id} [${getField(b, "Status")}] ${b.title}`);
       }
       return { out: lines.join("\n") || "(no tasks)", code: 0 };
     }
@@ -196,13 +168,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
     case "next": {
       const nc = await nextCandidates(root);
       const id = pos[0];
-      if (!id) {
-        // An explicit id bypasses the filter; only the candidate-list path is filtered.
-        const ownerArg = str(opts.owner);
-        const actor = ownerArg ?? resolveActor(root, opts);
-        const elig = (opts.all || !actor) ? nc.eligible : filterForActor(nc.eligible, actor);
-        return { out: "## Choose a candidate (nothing is selected automatically):\n" + fmtCandidates(elig), code: 0 };
-      }
+      if (!id) return { out: "## Choose a candidate (nothing is selected automatically):\n" + fmtCandidates(nc.eligible), code: 0 };
       const key = str(opts.task) ?? (await findTask(root, id));
       if (!key) return { out: `item '${id}' not found`, code: 1 };
       const v = await resolveItem(root, key, id);
@@ -218,23 +184,11 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: formatReport(r), code: r.errors.length ? 1 : 0 };
     }
     case "task": {
-      const sub = req(pos[0], "create|done|archive|restore|set-mode|collaborators"), key = req(pos[1], "KEY");
-      if (sub === "create") await ops.taskCreate(root, key, str(opts.title) ?? key, { mode: str(opts.mode) });
+      const sub = req(pos[0], "create|done|archive|restore"), key = req(pos[1], "KEY");
+      if (sub === "create") await ops.taskCreate(root, key, str(opts.title) ?? key);
       else if (sub === "done") await ops.taskDone(root, key);
       else if (sub === "archive") await ops.taskArchive(root, key);
       else if (sub === "restore") await ops.taskRestore(root, key);
-      else if (sub === "set-mode") { // ops enforces the actor precondition on solo→collab
-        const { actor, source } = resolveActorSource(root, opts);
-        const r = await ops.taskSetMode(root, key, req(pos[2], "solo|collab"), actor);
-        let out = `task ${key}: mode → ${r.mode}`;
-        if (r.assigned > 0) out += ` — assigned ${r.assigned} unowned item${r.assigned === 1 ? "" : "s"} to ${r.actor}`;
-        if (r.assigned > 0 && source === "git user.email") out += `\n⚠ owner '${r.actor}' resolved from git user.email — if that's a personal address, undo with 'pm task set-mode ${key} solo' or reassign owners; set identity via --actor / PM_ACTOR / 'pm whoami <name>'`;
-        return { out, code: 0 };
-      }
-      else if (sub === "collaborators") { // set the roster (comma list); empty clears it
-        await ops.taskSetCollaborators(root, key, pos.slice(2).join(" "));
-        return { out: `task ${key}: collaborators → ${pos.slice(2).join(" ") || "(cleared)"}`, code: 0 };
-      }
       else return { out: `unknown task subcmd '${sub}'`, code: 1 };
       return { out: `task ${key}: ${sub} ok`, code: 0 };
     }
@@ -289,10 +243,10 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       const status = str(opts.status) ?? "done";
       if (status !== "done" && status !== "dropped") return { out: `close --status must be done|dropped (got '${status}')`, code: 1 };
       const [cKey, cId] = [req(pos[0], "KEY"), req(pos[1], "id")];
-      await ops.itemClose(root, cKey, cId, { status, reason: str(opts.reason), plan: str(opts.plan), closedBy: await collabBy(root, cKey, opts) });
+      await ops.itemClose(root, cKey, cId, { status, reason: str(opts.reason), plan: str(opts.plan) });
       return { out: `closed ${pos[1]}`, code: 0 };
     }
-    case "drop": { const [k, i] = [req(pos[0], "KEY"), req(pos[1], "id")]; await ops.dropItem(root, k, i, { reason: str(opts.reason) ?? "", closedBy: await collabBy(root, k, opts) }); return { out: `dropped ${i}`, code: 0 }; }
+    case "drop": { const [k, i] = [req(pos[0], "KEY"), req(pos[1], "id")]; await ops.dropItem(root, k, i, { reason: str(opts.reason) ?? "" }); return { out: `dropped ${i}`, code: 0 }; }
     // Escape hatch, not a lifecycle verb: erases the block and frees the id. See SKILL.md.
     case "expunge": {
       const [key, id] = pos;
@@ -345,7 +299,6 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       await ops.completePlanFromRetro(root, key, id, {
         planPath: plan, terminalStatus: status,
         reason: str(opts.reason), deferred,
-        closedBy: await collabBy(root, key, opts),
       });
       return { out: `completed ${id} (${status})${deferred.length ? `, harvested ${deferred.length} deferred` : ""}`, code: 0 };
     }
@@ -395,50 +348,11 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       if (sub !== "add") return { out: "memory subcmd must be 'add'", code: 1 };
       const title = str(opts.title) ?? pos.slice(2).join(" ");
       if (!key || !title) return { out: "memory add needs <KEY> <title> [--note <text>] [--date YYYY-MM-DD]", code: 1 };
-      await ops.addTaskMemory(root, key, { title, note: str(opts.note), date: str(opts.date), by: await collabBy(root, key, opts) });
+      await ops.addTaskMemory(root, key, { title, note: str(opts.note), date: str(opts.date) });
       return { out: `memory ${key}: + ${title}`, code: 0 };
     }
-    // collab ownership: assign sets an explicit owner ('-' unassigns); claim self-assigns the resolved actor.
-    case "assign": {
-      const [key, id, owner] = pos;
-      if (!key || !id || !owner) return { out: "assign needs <KEY> <id> <owner|->  [--note <text>] [--force]", code: 1 };
-      await ops.itemSetOwner(root, key, id, owner, { note: str(opts.note), force: !!opts.force });
-      return { out: owner === "-" ? `unassigned ${key}/${id}` : `assign ${key}/${id} → ${owner}`, code: 0 };
-    }
-    case "claim": {
-      const [key, id] = pos;
-      if (!key || !id) return { out: "claim needs <KEY> <id> [--note <text>] [--force]", code: 1 };
-      const actor = requireActor(root, opts, "claim");
-      await ops.itemSetOwner(root, key, id, actor, { note: str(opts.note), force: !!opts.force });
-      return { out: `claim ${key}/${id} → ${actor}`, code: 0 };
-    }
-    // collab cross-task views: `mine` = my open owned items; `who` = per-owner board.
-    case "mine": {
-      const actor = requireActor(root, opts, "mine");
-      const items = await myItems(root, actor);
-      return { out: items.length ? items.map((c) => `  [${c.priority}] ${c.key}/${c.id} — ${c.title}`).join("\n") : `(no open items owned by ${actor})`, code: 0 };
-    }
-    case "who": {
-      const board = await boardByOwner(root);
-      if (!board.length) return { out: "(no collab tasks)", code: 0 };
-      const lines: string[] = [];
-      for (const e of board) { lines.push(`${e.owner} (${e.items.length})`); for (const c of e.items) lines.push(`  [${c.priority}] ${c.key}/${c.id} — ${c.title}`); }
-      return { out: lines.join("\n"), code: 0 };
-    }
-    // collab identity: `whoami` prints resolved actor + source; `whoami <name>` writes state/actor.txt (worktree-local).
-    case "whoami": {
-      const name = pos[0];
-      if (name) {
-        const dir = join(root, ".agents", "state");
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, "actor.txt"), `${name.trim()}\n`);
-        return { out: `actor.txt → ${name.trim()}`, code: 0 };
-      }
-      const { actor, source } = resolveActorSource(root, opts);
-      return { out: actor ? `${actor}  (source: ${source})` : "(no actor — set PM_ACTOR, run 'pm whoami <name>', or set git user.email)", code: 0 };
-    }
     default:
-      return { out: `pm-roadmap <list|tree|get|next|recent|validate|migrate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree|whoami|assign|claim|mine|who>`, code: cmd ? 1 : 0 };
+      return { out: `pm-roadmap <list|tree|get|next|recent|validate|migrate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree>`, code: cmd ? 1 : 0 };
   }
 }
 

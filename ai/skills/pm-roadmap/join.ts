@@ -5,7 +5,7 @@
 import { readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join as pathJoin } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, coerceMode, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
 
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 const DEFAULT_INHERIT_CAP = 5;
@@ -23,18 +23,6 @@ async function blocksOf(path: string): Promise<Block[]> {
 export async function listActiveTasks(root: string): Promise<string[]> {
   const ents: Dirent[] = await readdir(tasksDir(root), { withFileTypes: true }).catch(() => []);
   return ents.filter((e) => e.isDirectory() && TASK_KEY.test(e.name)).map((e) => e.name).sort();
-}
-
-// Collaboration mode from task.md `mode:`. Absence → solo (legacy task.md keeps working).
-export async function taskMode(root: string, key: string): Promise<string> {
-  const md = await read(taskFile(root, key, "task.md"));
-  return coerceMode(md ? frontmatterField(md, "mode") : null);
-}
-// collaborators roster from task.md `collaborators:` (comma list; empty when unset).
-export async function taskCollaborators(root: string, key: string): Promise<string[]> {
-  const md = await read(taskFile(root, key, "task.md"));
-  const raw = md ? frontmatterField(md, "collaborators") : "";
-  return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : [];
 }
 
 // ── plan-file parsing (plans/*.md keep the design/Goal/Steps/Post-Impl format) ──
@@ -87,10 +75,9 @@ export function postImplNotes(md: string): string {
 }
 
 // ── next candidates ──
-// owner/ownerNote/mode are additive (collab attribution); solo items carry empty owner + mode "solo".
-export interface Candidate { key: string; id: string; title: string; priority: string; order: number; plan: string | null; note: string; status: string; owner: string; ownerNote: string; mode: string; dependsOn: string[]; blockedBy?: string; blockedByReason?: "dependency" | "order"; }
+export interface Candidate { key: string; id: string; title: string; priority: string; order: number; plan: string | null; note: string; status: string; dependsOn: string[]; blockedBy?: string; blockedByReason?: "dependency" | "order"; }
 
-function toCandidate(key: string, b: Block, mode: string): Candidate {
+function toCandidate(key: string, b: Block): Candidate {
   const plan = getField(b, "Plan");
   const orderRaw = getField(b, "Order");
   return {
@@ -100,9 +87,6 @@ function toCandidate(key: string, b: Block, mode: string): Candidate {
     plan: plan && plan !== "-" ? plan : null,
     note: getField(b, "Note") ?? "",
     status: getField(b, "Status") ?? "open",
-    owner: getField(b, "Owner") ?? "",
-    ownerNote: getField(b, "OwnerNote") ?? "",
-    mode,
     dependsOn: parseIdList(getField(b, "DependsOn")),
   };
 }
@@ -123,8 +107,7 @@ function candidateSort(a: Candidate, b: Candidate): number {
 export async function nextCandidates(root: string): Promise<{ eligible: Candidate[]; blocked: Candidate[]; inbox: number }> {
   const all: Candidate[] = [];
   for (const key of await listActiveTasks(root)) {
-    const mode = await taskMode(root, key); // one read per task; attached to its candidates
-    for (const b of await blocksOf(taskFile(root, key, "backlog.md"))) all.push(toCandidate(key, b, mode));
+    for (const b of await blocksOf(taskFile(root, key, "backlog.md"))) all.push(toCandidate(key, b));
   }
   const backlogIds = new Set(all.map((c) => c.id)); // every item still in an active backlog.md (any status)
   const eligible: Candidate[] = [], blocked: Candidate[] = [];
@@ -147,7 +130,7 @@ export async function nextCandidates(root: string): Promise<{ eligible: Candidat
 export interface SiblingNote { id: string; notes: string; }
 export interface ItemView {
   key: string; id: string; title: string; priority: string; note: string; status: string; closed: boolean;
-  owner: string; ownerNote: string; mode: string; dependsOn: string[];
+  dependsOn: string[];
   plan: PlanInfo | null; memory: Block[]; siblings: SiblingNote[]; siblingsTotal: number;
 }
 
@@ -182,9 +165,6 @@ export async function resolveItem(root: string, key: string, id: string, cap = D
     note: getField(b, "Note") ?? "",
     status: getField(b, "Status") ?? (closed ? "done" : "open"),
     closed,
-    owner: getField(b, "Owner") ?? "",
-    ownerNote: getField(b, "OwnerNote") ?? "",
-    mode: await taskMode(root, key),
     dependsOn: parseIdList(getField(b, "DependsOn")),
     plan,
     memory: await blocksOf(taskFile(root, key, "memory.md")),
@@ -210,27 +190,11 @@ export async function recentClosed(root: string, limit = 20): Promise<ClosedRow[
   return rows.slice(0, limit);
 }
 
-// ── collab cross-task views (collab tasks only) ──
-// `mine`: open items owned by `actor`. `who`: per-owner board (unassigned grouped under "(unassigned)").
-export async function myItems(root: string, actor: string): Promise<Candidate[]> {
-  const nc = await nextCandidates(root);
-  return [...nc.eligible, ...nc.blocked].filter((c) => c.mode === "collab" && c.owner === actor).sort(candidateSort);
-}
-export interface BoardEntry { owner: string; items: Candidate[]; }
-export async function boardByOwner(root: string): Promise<BoardEntry[]> {
-  const nc = await nextCandidates(root);
-  const all = [...nc.eligible, ...nc.blocked].filter((c) => c.mode === "collab");
-  const map = new Map<string, Candidate[]>();
-  for (const c of all) { const k = c.owner || "(unassigned)"; map.set(k, [...(map.get(k) ?? []), c]); }
-  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([owner, items]) => ({ owner, items: items.sort(candidateSort) }));
-}
-
 // ── kickoff prompt ──
 export function buildNextPrompt(v: ItemView, inbox = 0): string {
   const L: string[] = [];
   L.push(`# Next: ${v.id} — ${v.title}  (${v.priority})`, "");
-  const ownerLine = v.mode === "collab" ? ` · owner: ${v.owner || "(unassigned)"}${v.ownerNote ? ` — ${v.ownerNote}` : ""}` : "";
-  L.push("## What", v.note || v.title, "", `> task: ${v.key}${ownerLine}`, "");
+  L.push("## What", v.note || v.title, "", `> task: ${v.key}`, "");
   if (v.dependsOn.length) {
     L.push("## Depends on");
     for (const d of v.dependsOn) L.push(`- ${d}`);
@@ -238,7 +202,7 @@ export function buildNextPrompt(v: ItemView, inbox = 0): string {
   }
   if (v.memory.length) {
     L.push("## Task memory (decisions / things to remember)");
-    for (const m of v.memory) { const note = getField(m, "Note"); const by = getField(m, "By"); L.push(`- ${m.title || m.id}${note ? `: ${note}` : ""}${by ? ` _(by ${by})_` : ""}`); }
+    for (const m of v.memory) { const note = getField(m, "Note"); L.push(`- ${m.title || m.id}${note ? `: ${note}` : ""}`); }
     L.push("");
   }
   if (v.siblings.length) {

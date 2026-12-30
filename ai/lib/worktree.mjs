@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   chmod,
-  cp,
   lstat,
   mkdir,
   readFile,
@@ -337,9 +336,6 @@ export async function wireManagedStore(main, executionRoot) {
   if (stateInfo?.isSymbolicLink()) throw new Error(`state conflict: ${statePath} must be a real directory`);
   if (stateInfo && !stateInfo.isDirectory()) throw new Error(`state conflict: ${statePath} is not a directory`);
   await mkdir(statePath, { recursive: true });
-  const sourceActor = join(mainAgents, "state", "actor.txt");
-  const targetActor = join(statePath, "actor.txt");
-  if (await exists(sourceActor) && !await exists(targetActor)) await cp(sourceActor, targetActor);
   await ensureCommonExcludes(main);
 }
 

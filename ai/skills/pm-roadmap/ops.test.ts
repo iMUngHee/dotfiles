@@ -416,7 +416,7 @@ async function main() {
       "open-item refusal leaves the plan, backlog, and closed file byte-identical",
     );
     await ops.completePlanFromRetro(root, "RECLASS", "reclass-one", {
-      planPath: reclassPlan, terminalStatus: "done", closedDate: "2026-06-23", closedBy: "alice", ...O,
+      planPath: reclassPlan, terminalStatus: "done", closedDate: "2026-06-23", ...O,
     });
     await ops.itemAdd(root, { task: "RECLASS" }, { id: "reclass-sibling", title: "Sibling" }, O);
     await ops.itemClose(root, "RECLASS", "reclass-sibling", { status: "dropped", reason: "unrelated", closedDate: "2026-06-24", ...O });
@@ -443,7 +443,6 @@ async function main() {
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Reason"), "superseded");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Closed"), "2026-06-23");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "ClosedSource"), "op");
-    assert.equal(await field(CL("RECLASS"), "reclass-one", "ClosedBy"), "alice");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "AuditNote"), "preserve-me");
     assert.equal(await field(CL("RECLASS"), "reclass-one", "Plan"), reclassPlan, "reclassify preserves the exact plan mapping");
     assert.deepEqual(await ids(CL("RECLASS")), closedOrderBefore, "reclassify preserves closed block order");
@@ -566,69 +565,6 @@ async function main() {
     await ops.itemAdd(root, { inbox: true }, { id: "revive-2", title: "R2" }, O);
     await ops.triage(root, "revive-2", "ALPHA", O);
     assert.equal(getFmField(parseFrontmatter((await readStamped(taskFile(root, "ALPHA", "task.md")))!.content).fields, "status"), "active", "triaging an item in reopens a done task");
-
-    // ── collaboration mode ──
-    const FM = async (k: string, f: string) => getFmField(parseFrontmatter((await readStamped(taskFile(root, k, "task.md")))!.content).fields, f);
-    await ops.taskCreate(root, "SOLOT", "Solo", O);
-    assert.equal(await FM("SOLOT", "mode"), "solo", "create defaults mode solo");
-    await ops.taskCreate(root, "COLT", "Collab", { ...O, mode: "collab" });
-    assert.equal(await FM("COLT", "mode"), "collab");
-    await assert.rejects(() => ops.taskCreate(root, "BADM", "x", { ...O, mode: "bogus" }), ops.OpError, "bad mode rejected at create");
-
-    // solo→collab assigns switcher to ALL backlog items (open|draft|active), not just open
-    await ops.taskCreate(root, "SWT", "Switch", O);
-    await ops.itemAdd(root, { task: "SWT" }, { id: "sw-open", title: "O" }, O);
-    await ops.itemAdd(root, { task: "SWT" }, { id: "sw-act", title: "A" }, O);
-    await makePlan(root, ".agents/plans/2026-06-22-sw-act.md");
-    await ops.itemSetPlan(root, "SWT", "sw-act", ".agents/plans/2026-06-22-sw-act.md", O);
-    await ops.itemApprove(root, "SWT", "sw-act", O); // Status → active
-    const swr = await ops.taskSetMode(root, "SWT", "collab", "alice", O);
-    assert.deepEqual({ assigned: swr.assigned, actor: swr.actor }, { assigned: 2, actor: "alice" }, "taskSetMode returns {assigned, actor} on solo→collab");
-    assert.equal(await field(BL("SWT"), "sw-open", "Owner"), "alice");
-    assert.equal(await field(BL("SWT"), "sw-act", "Owner"), "alice", "active item also owned on switch");
-    // empty actor stops the collab switch (all-or-nothing)
-    await ops.taskCreate(root, "SWT2", "S2", O);
-    await ops.itemAdd(root, { task: "SWT2" }, { id: "sw2", title: "x" }, O);
-    await assert.rejects(() => ops.taskSetMode(root, "SWT2", "collab", "", O), ops.OpError, "empty actor stops collab switch");
-    assert.equal(await FM("SWT2", "mode"), "solo", "failed switch left mode solo (no partial write)");
-    // collab→solo keeps Owner (lossless)
-    const dsr = await ops.taskSetMode(root, "SWT", "solo", "alice", O);
-    assert.equal(dsr.assigned, 0, "collab→solo assigns nothing");
-    assert.equal(await field(BL("SWT"), "sw-open", "Owner"), "alice", "downgrade keeps Owner");
-
-    // itemSetOwner: assign+note, double-claim guard, force, unassign, solo gate
-    await ops.itemAdd(root, { task: "COLT" }, { id: "c-itm", title: "C" }, O);
-    await ops.itemSetOwner(root, "COLT", "c-itm", "carol", { note: "ctx", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "carol");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), "ctx");
-    await assert.rejects(() => ops.itemSetOwner(root, "COLT", "c-itm", "dave", O), ops.OpError, "double-claim guard");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "dave", { force: true, ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "dave", "force reassigns");
-    await assert.rejects(
-      () => ops.itemSetOwner(root, "COLT", "c-itm", "-", { expectedOwner: "carol", ...O }),
-      /owner changed.*expected 'carol'.*current 'dave'/,
-      "release refuses a stale expected owner",
-    );
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "dave", "owner survives a stale release");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "erin", { expectedOwner: "dave", note: "handoff", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), "erin", "expected-owner handoff reassigns without force");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), "handoff", "handoff note is preserved");
-    await ops.itemSetOwner(root, "COLT", "c-itm", "-", { expectedOwner: "erin", ...O });
-    assert.equal(await field(BL("COLT"), "c-itm", "Owner"), null, "expected-owner release drops Owner");
-    assert.equal(await field(BL("COLT"), "c-itm", "OwnerNote"), null, "expected-owner release drops OwnerNote");
-    await ops.itemAdd(root, { task: "SOLOT" }, { id: "s-itm", title: "S" }, O);
-    await assert.rejects(() => ops.itemSetOwner(root, "SOLOT", "s-itm", "x", O), ops.OpError, "owner gate refuses solo task");
-
-    // By on memory; ClosedBy on drop
-    await ops.addTaskMemory(root, "COLT", { title: "dec", note: "n", by: "alice" }, O);
-    assert.equal(await field(taskFile(root, "COLT", "memory.md"), "dec", "By"), "alice");
-    await ops.itemAdd(root, { task: "COLT" }, { id: "cl-itm", title: "X" }, O);
-    await ops.dropItem(root, "COLT", "cl-itm", { reason: "no", closedBy: "carol", ...O });
-    assert.equal(await field(CL("COLT"), "cl-itm", "ClosedBy"), "carol");
-
-    // roster
-    await ops.taskSetCollaborators(root, "COLT", "carol, erin", O);
-    assert.equal(await FM("COLT", "collaborators"), "carol, erin");
 
     // ── dependency edges (itemSetDeps): set/dedup, cross-task, self, dangling, cycle, clear, close-drops ──
     await ops.taskCreate(root, "DEP", "Deps", O);

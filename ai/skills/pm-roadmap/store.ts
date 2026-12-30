@@ -180,12 +180,6 @@ export function getFmField(fields: [string, string][], key: string): string | nu
   return null;
 }
 
-// Collaboration-mode coercion — absence/blank `mode:` → "solo". Single source shared by
-// join.taskMode (read path) and ops.taskModeOf (write-gate) so the absence→solo rule can't drift.
-export function coerceMode(raw: string | null): string {
-  return (raw && raw.trim()) || "solo";
-}
-
 // ── paths ──
 const TASK_KEY_RE = /^[A-Z0-9_-]+$/;
 export const tasksDir = (root: string) => pathJoin(root, ".agents", "tasks");

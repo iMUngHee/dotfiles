@@ -4,7 +4,7 @@
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join as pathJoin, relative, resolve, sep } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, coerceMode, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { mainCheckout } from "../../lib/worktree.mjs";
 
@@ -34,7 +34,6 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BACKLOG_STATUS = new Set(["open", "draft", "active"]);
 const CLOSED_STATUS = new Set(["done", "dropped"]);
 const TASK_STATUS = new Set(["active", "done", "archived"]);
-const TASK_MODE = new Set(["solo", "collab"]);
 
 async function canonicalExistingPath(path: string): Promise<string | null> {
   let existing = resolve(path);
@@ -107,20 +106,11 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
   const noteId = (key: string, sec: string, id: string) => `${key}/${sec}/${id}`;
 
   const scan = async (key: string, dir: string, active: boolean) => {
-    let taskModeVal = "solo";
-    let roster: string[] = [];
     const meta = await readStamped(pathJoin(dir, key, "task.md"));
     if (meta) {
       const fm = parseFrontmatter(meta.content).fields;
       const st = getFmField(fm, "status") ?? "";
       if (!TASK_STATUS.has(st)) err("C11", key, `task.md status '${st}' invalid (active|done|archived)`);
-      // C12 — mode, if present AND non-blank, must be solo|collab. Absence OR a blank `mode:`
-      // value both read as solo (coerceMode), so a blank value is not an error; only a non-empty
-      // invalid value (e.g. `mode: xyz`) errors.
-      const mode = getFmField(fm, "mode");
-      if (mode !== null && mode.trim() !== "" && !TASK_MODE.has(mode)) err("C12", key, `task.md mode '${mode}' invalid (solo|collab)`);
-      taskModeVal = coerceMode(mode);
-      roster = (getFmField(fm, "collaborators") || "").split(",").map((s) => s.trim()).filter(Boolean);
     }
     // C17 — memory.md carries no other invariant, but it uses the same grammar, so the
     // orphan scan covers it too.
@@ -153,11 +143,6 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
               const ps = getFmField(parseFrontmatter(pm.content).fields, "status") ?? "";
               if (ps !== status) err("C4", b.id, `status '${status}' ≠ plan status '${ps}' (mirror)`);
             }
-          }
-          // C13 — collab task: an assigned Owner should be in a non-empty roster (warn; empty roster = opt-out)
-          if (active && taskModeVal === "collab" && roster.length) {
-            const owner = (getField(b, "Owner") ?? "").trim();
-            if (owner && !roster.includes(owner)) warn("C13", b.id, `owner '${owner}' not in ${key} collaborators roster`);
           }
           // C14/C15 — collect DependsOn edges (active backlog only; closed items carry none)
           if (active) { const deps = parseIdList(getField(b, "DependsOn")); if (deps.length) depEdges.set(b.id, deps); }

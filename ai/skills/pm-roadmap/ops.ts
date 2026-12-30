@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { join as pathJoin, basename as pathBasename } from "node:path";
 import {
   type Block, type Orphan, parseBlocks, serializeBlocks, getField, setField,
-  parseFrontmatter, serializeFrontmatter, getFmField, coerceMode, parseIdList,
+  parseFrontmatter, serializeFrontmatter, getFmField, parseIdList,
   taskDir, taskFile, tasksDir, inboxPath, withLock, readStamped, writeCAS,
 } from "./store.ts";
 import { makeTarget, regularDescriptor, runTransaction as runTransactionRaw, type TransactionOptions, type TransactionTarget } from "./transaction.ts";
@@ -28,7 +28,6 @@ export class OpError extends Error {}
 const PRIORITIES = new Set(["P0", "P1", "P2", "P3"]);
 const TASK_KEY = /^[A-Z0-9_-]+$/;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const MODES = new Set(["solo", "collab"]);
 
 // RegExp.prototype.test coerces its argument with String(), so KEBAB.test(undefined) tests the
 // string "undefined" and passes — as do null, true, and 12. That is how `- **undefined**` was
@@ -40,7 +39,7 @@ function assertItemId(id: unknown, label: string): asserts id is string {
 
 export interface ItemInput { id: string; title: string; priority?: string; order?: string; note?: string; plan?: string; }
 export interface Deferred { id: string; title: string; priority?: string; order?: string; note?: string; }
-export interface MemoryInput { title: string; note?: string; date?: string; by?: string; }
+export interface MemoryInput { title: string; note?: string; date?: string; }
 
 const today = () => new Date().toISOString().slice(0, 10);
 const archiveDir = (root: string) => pathJoin(tasksDir(root), "archive");
@@ -283,53 +282,16 @@ async function assertActiveTask(root: string, key: string): Promise<void> {
   if (!(await exists(taskFile(root, key, "task.md")))) throw new OpError(`task '${key}' does not exist`);
 }
 
-// Collaboration mode (task.md `mode:`). Absence → solo (legacy task.md keeps working).
-async function taskModeOf(root: string, key: string): Promise<string> {
-  const meta = await loadTaskMeta(root, key);
-  return coerceMode(meta ? getFmField(meta.fields, "mode") : null);
-}
-async function assertCollab(root: string, key: string): Promise<void> {
-  await assertActiveTask(root, key);
-  if ((await taskModeOf(root, key)) !== "collab") throw new OpError(`task '${key}' is solo; switch to collab first (pm task set-mode ${key} collab)`);
-}
-
 // ── transitions (impl: lock already held) ──
-async function _taskCreate(root: string, key: string, title: string, nowDate: string, mode: string): Promise<void> {
+async function _taskCreate(root: string, key: string, title: string, nowDate: string): Promise<void> {
   if (!TASK_KEY.test(key)) throw new OpError(`task key '${key}' violates ^[A-Z0-9_-]+$`);
-  if (!MODES.has(mode)) throw new OpError(`mode must be solo|collab (got '${mode}')`);
   if (await exists(taskFile(root, key, "task.md"))) throw new OpError(`task '${key}' already exists`);
   if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' exists in archive; restore it`);
   await mkdir(taskDir(root, key), { recursive: true });
-  // mode is always written going forward (absence stays solo only for pre-existing task.md).
-  const fm: [string, string][] = [["key", key], ["title", title], ["status", "active"], ["mode", mode], ["created", nowDate], ["updated", nowDate]];
+  const fm: [string, string][] = [["key", key], ["title", title], ["status", "active"], ["created", nowDate], ["updated", nowDate]];
   await writeCAS(taskFile(root, key, "task.md"), serializeFrontmatter(fm, `# ${key} — ${title}\n`), null);
   await writeBlocks(taskFile(root, key, "backlog.md"), `${key} — Backlog`, []);
   await writeBlocks(taskFile(root, key, "closed.md"), `${key} — Closed`, []);
-}
-
-// solo↔collab switch. solo→collab assigns the switcher (actor) as Owner to every backlog.md
-// item lacking one — across all statuses (open|draft|active), since the solo worker owned all
-// in-flight work. closed.md untouched; collab→solo keeps attribution fields (lossless).
-// All-or-nothing: the actor precondition is checked BEFORE any write.
-async function _taskSetMode(root: string, key: string, mode: string, actor: string, nowDate: string): Promise<{ mode: string; assigned: number; actor: string }> {
-  if (!MODES.has(mode)) throw new OpError(`mode must be solo|collab (got '${mode}')`);
-  const meta = await loadTaskMeta(root, key);
-  if (!meta) throw new OpError(`task '${key}' does not exist`);
-  if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
-  const cur = getFmField(meta.fields, "mode") || "solo";
-  if (mode === "collab" && cur !== "collab") {
-    if (!actor) throw new OpError(`collab switch requires an actor — set PM_ACTOR, pass --actor, run 'pm whoami <name>', or set git user.email`);
-    const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-    let assigned = 0;
-    for (const b of f.blocks) if (!(getField(b, "Owner") ?? "").trim()) { setField(b, "Owner", actor); assigned++; }
-    setFm(meta.fields, "mode", mode);
-    await writeBlocks(taskFile(root, key, "backlog.md"), f.title || `${key} — Backlog`, f.blocks);
-    await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-    return { mode, assigned, actor };
-  }
-  setFm(meta.fields, "mode", mode);
-  await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-  return { mode, assigned: 0, actor: "" };
 }
 
 async function _itemAdd(root: string, target: { task: string } | { inbox: true }, it: ItemInput, nowDate: string): Promise<void> {
@@ -437,30 +399,6 @@ async function _itemSetDeps(root: string, key: string, id: string, deps: string[
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-// Owner attribution (collab only). owner === "-" unassigns (drops Owner + OwnerNote).
-// expectedOwner provides a compare-and-set path for GUI release/handoff; force remains CLI-only.
-async function _itemSetOwner(root: string, key: string, id: string, owner: string, opts: { note?: string; force?: boolean; expectedOwner?: string }): Promise<void> {
-  await assertCollab(root, key);
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  const it = findItem(f.blocks, id);
-  if (!it) throw new OpError(`item '${id}' not in ${key} backlog`);
-  const cur = (getField(it, "Owner") ?? "").trim();
-  if (opts.expectedOwner !== undefined && cur !== opts.expectedOwner.trim()) {
-    throw new OpError(`owner changed for '${id}': expected '${opts.expectedOwner.trim() || "(unassigned)"}', current '${cur || "(unassigned)"}'`);
-  }
-  if (owner === "-") { // unassign — drop attribution fields
-    it.fields = it.fields.filter(([k]) => k.toLowerCase() !== "owner" && k.toLowerCase() !== "ownernote");
-    await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-    return;
-  }
-  const next = owner.trim();
-  if (!next) throw new OpError("owner must be non-empty (or '-' to unassign)");
-  if (cur && cur !== next && !opts.force && opts.expectedOwner === undefined) throw new OpError(`item '${id}' already owned by '${cur}'; pass --force to reassign`);
-  setField(it, "Owner", next);
-  if (opts.note !== undefined) setField(it, "OwnerNote", opts.note);
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-}
-
 async function _itemSetStatus(root: string, key: string, id: string, status: string): Promise<void> {
   const f = await loadBlocks(taskFile(root, key, "backlog.md"));
   const it = findItem(f.blocks, id);
@@ -469,7 +407,7 @@ async function _itemSetStatus(root: string, key: string, id: string, status: str
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string; plan?: string; closedBy?: string; planlessOnly?: boolean }): Promise<void> {
+async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string; plan?: string; planlessOnly?: boolean }): Promise<void> {
   if (o.status !== "done" && o.status !== "dropped") throw new OpError(`close status must be 'done' or 'dropped' (got '${o.status}')`);
   if (o.status === "dropped" && !o.reason) throw new OpError("drop requires a Reason");
   const bl = await loadBlocks(taskFile(root, key, "backlog.md"));
@@ -488,7 +426,6 @@ async function _itemClose(root: string, key: string, id: string, o: { status: "d
   if (o.reason) setField(cb, "Reason", o.reason);
   setField(cb, "Closed", o.closedDate);
   setField(cb, "ClosedSource", "op");
-  if (o.closedBy) setField(cb, "ClosedBy", o.closedBy); // collab attribution (CLI passes only on collab tasks)
   cl.blocks.unshift(cb); // newest first
   // Both documents render and check before either is written: a rejection here must not
   // leave the item removed from the backlog and absent from closed (D7).
@@ -693,22 +630,8 @@ export const selectPlan = (root: string, planPath: string, o: LockOpts = {}) => 
   }, o);
 };
 
-export const taskCreate = (root: string, key: string, title: string, o: { nowDate?: string; mode?: string } & LockOpts = {}) =>
-  withLock(root, "taskCreate", () => _taskCreate(root, key, title, o.nowDate ?? today(), o.mode ?? "solo"), o);
-
-export const taskSetMode = (root: string, key: string, mode: string, actor: string, o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "taskSetMode", () => _taskSetMode(root, key, mode, actor, o.nowDate ?? today()), o);
-
-// collaborators roster (task.md `collaborators:`), a normalized comma list. Empty csv clears it.
-async function _taskSetCollaborators(root: string, key: string, csv: string, nowDate: string): Promise<void> {
-  const meta = await loadTaskMeta(root, key);
-  if (!meta) throw new OpError(`task '${key}' does not exist`);
-  if (await exists(pathJoin(archiveDir(root), key))) throw new OpError(`task '${key}' is archived; restore it first`);
-  setFm(meta.fields, "collaborators", csv.split(",").map((s) => s.trim()).filter(Boolean).join(", "));
-  await writeTaskMeta(root, key, meta.fields, meta.body, nowDate);
-}
-export const taskSetCollaborators = (root: string, key: string, csv: string, o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "taskSetCollaborators", () => _taskSetCollaborators(root, key, csv, o.nowDate ?? today()), o);
+export const taskCreate = (root: string, key: string, title: string, o: { nowDate?: string } & LockOpts = {}) =>
+  withLock(root, "taskCreate", () => _taskCreate(root, key, title, o.nowDate ?? today()), o);
 
 export const taskDone = (root: string, key: string, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "taskDone", async () => {
@@ -741,9 +664,6 @@ export const taskRestore = (root: string, key: string, o: { nowDate?: string } &
 export const itemAdd = (root: string, target: { task: string } | { inbox: true }, it: ItemInput, o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "itemAdd", () => _itemAdd(root, target, it, o.nowDate ?? today()), o);
 
-export const itemSetOwner = (root: string, key: string, id: string, owner: string, o: { note?: string; force?: boolean; expectedOwner?: string } & LockOpts = {}) =>
-  withLock(root, "itemSetOwner", () => _itemSetOwner(root, key, id, owner, { note: o.note, force: o.force, expectedOwner: o.expectedOwner }), o);
-
 export const itemApprove = (root: string, key: string, id: string, o: LockOpts = {}) =>
   withLock(root, "itemApprove", () => _approvePlanAndItem(root, key, id, o.transaction), o);
 
@@ -764,15 +684,15 @@ export const itemSetOrder = (root: string, key: string, id: string, order: strin
 export const itemSetDeps = (root: string, key: string, id: string, deps: string[], o: LockOpts = {}) =>
   withLock(root, "itemSetDeps", () => _itemSetDeps(root, key, id, deps), o);
 
-export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string; plan?: string; closedBy?: string } & LockOpts) =>
-  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today(), plan: opt.plan, closedBy: opt.closedBy }), opt);
+export const itemClose = (root: string, key: string, id: string, opt: { status: "done" | "dropped"; reason?: string; closedDate?: string; plan?: string } & LockOpts) =>
+  withLock(root, "itemClose", () => _itemClose(root, key, id, { status: opt.status, reason: opt.reason, closedDate: opt.closedDate ?? today(), plan: opt.plan }), opt);
 
 // Escape hatch, NOT a lifecycle verb: erases the block and frees the id (D1). `force` relaxes
 // only the plan guard; the existence and DependsOn guards always apply (D2).
 export const itemExpunge = (root: string, key: string, id: string, o: { force?: boolean } & LockOpts = {}) =>
   withLock(root, "itemExpunge", () => _itemExpunge(root, key, id, o.force === true), o);
-export const dropItem = (root: string, key: string, id: string, opt: { reason: string; closedBy?: string; planlessOnly?: boolean } & LockOpts) =>
-  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today(), closedBy: opt.closedBy, planlessOnly: opt.planlessOnly }), opt);
+export const dropItem = (root: string, key: string, id: string, opt: { reason: string; planlessOnly?: boolean } & LockOpts) =>
+  withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today(), planlessOnly: opt.planlessOnly }), opt);
 
 export const harvest = (root: string, key: string, deferred: Deferred[], o: { nowDate?: string } & LockOpts = {}) =>
   withLock(root, "harvest", async () => { await _harvestPreflight(root, deferred); await _harvestApply(root, key, deferred, o.nowDate ?? today()); }, o);
@@ -967,7 +887,7 @@ export const completePlanFromRetro = (
   root: string,
   key: string,
   id: string,
-  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string; nowDate?: string; closedBy?: string } & LockOpts,
+  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string; nowDate?: string } & LockOpts,
 ) => {
   const canonicalRoot = canonicalOperationRoot(root);
   return withLock(canonicalRoot, "completePlanFromRetro", async () => {
@@ -998,7 +918,6 @@ export const completePlanFromRetro = (
   if (opt.reason) setField(closedBlock, "Reason", opt.reason);
   setField(closedBlock, "Closed", opt.closedDate ?? today());
   setField(closedBlock, "ClosedSource", "op");
-  if (opt.closedBy) setField(closedBlock, "ClosedBy", opt.closedBy);
   closed.blocks.unshift(closedBlock);
   const checkouts = completionCheckouts(canonicalRoot);
   await withCurrentLocks(checkouts, async () => {
@@ -1117,7 +1036,6 @@ async function _addTaskMemory(root: string, key: string, m: MemoryInput, nowDate
   if (!b) { b = { id: title, title: "", fields: [] }; f.blocks.push(b); }
   setField(b, "Note", m.note ?? "");
   setField(b, "Date", m.date ?? nowDate);
-  if (m.by) setField(b, "By", m.by); // collab publisher (CLI stamps only on collab tasks)
   await writeBlocks(taskFile(root, key, "memory.md"), f.title || `${key} — Memory`, f.blocks);
 }
 
