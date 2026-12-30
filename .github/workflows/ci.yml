@@ -41,6 +41,9 @@ jobs:
           version: stable
       - if: runner.os == 'Windows'
         run: choco install yq --yes --no-progress
+      # Ubuntu blocks the user namespaces that Chromium's own sandbox needs.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: |
           for dir in ai/skills/pm-roadmap ai/skills/product-craft; do
             (cd "$dir" && npm ci --ignore-scripts)
