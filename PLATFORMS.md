@@ -157,7 +157,8 @@ Everything here passed on Linux on 2026-12-30.
       ~/.config/codex/scripts/*.test.mjs`, from Git Bash on Windows. On macOS this is also
       the first run of `repo-suites` and `git-hooks` with bash 3.2 and BSD `find`, of the
       project-bootstrap files, of the BSD `mv -h` fallback for skill links, of the BSD awk
-      and grep paths in `shell-env`, and of `stage-plan` reading a piped plan.
+      and grep paths in `shell-env`, and of `stage-plan` reading a piped plan. On both it is
+      the first run of the longer `sed -E` script in `protect-files.sh`.
 - [ ] `node --test ~/.config/ai/skills/design/commands.test.mjs`, which runs the commands
       written in the design and retro skills.
 - [ ] One commit by an agent that touches a skill with a test: it prints `PASSED`, and
