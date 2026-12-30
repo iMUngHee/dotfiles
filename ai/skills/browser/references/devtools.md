@@ -46,7 +46,7 @@ node "$browser" --session "$id" focus 2
 
 Interactive text and snapshots show up to 20,000 characters per chunk. Continue with the reported `--offset N` on `read PAGE [CSS]` or `take_snapshot PAGE` while the document is unchanged. One-shot fetch keeps the full output.
 
-`fetch URL [CSS] [--html]` starts and closes an isolated headless browser. `read PAGE [CSS] [--html]` uses a live tab. Both return visible matches in document order, defaulting to the body. Body text includes same-origin framesets. For iframes, cross-origin frames or shadow content use a snapshot. Single-page `open` reports the same status codes and keeps the tab available for inspection.
+`fetch URL [CSS] [--html]` starts and closes an isolated headless browser. `read PAGE [CSS] [--html]` uses a live tab. Both return visible matches in document order, defaulting to the body. Body text includes same-origin framesets. For iframes, cross-origin frames or shadow content use a snapshot. `open URL` reports the same status codes and keeps the tab available for inspection. Inside a session `open URL --brief` is a group command, which exits 1 for both.
 
 | Exit | Next step |
 |---|---|

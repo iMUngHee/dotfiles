@@ -102,6 +102,14 @@ test("explicit browser requests never silently fall back or launch an unsupporte
   }
 });
 
+// On a Mac these commands would open tabs in the user's Safari.
+test("Safari takes the documented open URL --brief", { skip: process.platform === "darwin" }, () => {
+  const open = option => spawnSync(process.execPath, [script, "--browser", "safari", "open", "https://example.org", option],
+    { encoding: "utf8", env: { ...process.env, DISPLAY: ":0" } }).stderr;
+  assert.match(open("--brief"), /Safari control requires macOS/);
+  assert.match(open("--limit"), /Usage/);
+});
+
 test("Whale uses its own executable and profile, including on resume", t => {
   const dir = mkdtempSync(join(tmpdir(), "whale-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
