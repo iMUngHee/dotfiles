@@ -468,7 +468,7 @@ async function _itemExpunge(root: string, key: string, id: string, force: boolea
   if (!force && plan && plan !== "-") {
     const archived = pathJoin(root, ".agents", "plans", "archive", pathBasename(plan));
     if (await exists(pathJoin(root, plan))) throw new OpError(`'${id}' links live plan '${plan}' — expunge erases history; use complete (or --force)`);
-    if (await exists(archived)) throw new OpError(`'${id}' links plan '${plan}', archived at '.agents/plans/archive/${pathBasename(plan)}' with a stale pointer — recover it (run archive) before expunging (or --force)`);
+    if (await exists(archived)) throw new OpError(`'${id}' links plan '${plan}', archived at '.agents/plans/archive/${pathBasename(plan)}' with a stale pointer — recover it (run 'pm archive-plans') before expunging (or --force)`);
   }
 
   // (c) never strand a DependsOn edge (C14). --force does not relax this: the damage would

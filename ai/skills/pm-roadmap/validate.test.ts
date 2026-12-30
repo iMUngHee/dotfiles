@@ -80,7 +80,7 @@ async function main() {
     await writeFile(taskFile(root, "A", "backlog.md"), `# A — Backlog\n\n- **a-1** — x\n  - Priority: P2\n  - Status: open\n  - Order: 1\n  - Plan: -\n  - Note: \n- **a-2** — y\n  - Priority: P2\n  - Status: open\n  - Order: 1\n  - Plan: -\n  - Note: \n`);
     assert.ok((await validateRoadmap(root)).warns.some((w) => w.check === "C10"), "C10 dup order warn");
 
-    // ── C17: content outside any item block, which the next write destroys ──
+    // ── C17: content outside any item block, which makes every writer refuse the file ──
     // Asserted against a positive control in the same run: a lone silent check would pass
     // trivially if C17 were absent.
     {

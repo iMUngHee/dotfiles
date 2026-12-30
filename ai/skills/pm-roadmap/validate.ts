@@ -1,5 +1,5 @@
 // Read-only invariant validator for the task-first model. Full-task scan over
-// tasks/<KEY>/{task,backlog,closed}.md + inbox.md + archive + state pointers.
+// tasks/<KEY>/{task,backlog,closed,memory}.md + _inbox.md + archive + state pointers.
 // Never mutates — fix via ops. CLI: tsx validate.ts [root]  (exit 1 on errors).
 import { lstat, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
@@ -33,7 +33,7 @@ export interface ValidationReport { errors: Violation[]; warns: Violation[]; }
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BACKLOG_STATUS = new Set(["open", "draft", "active"]);
 const CLOSED_STATUS = new Set(["done", "dropped"]);
-const TASK_STATUS = new Set(["active", "done", "archived"]);
+const TASK_STATUS = new Set(["active", "done"]);
 
 async function canonicalExistingPath(path: string): Promise<string | null> {
   let existing = resolve(path);
@@ -78,8 +78,8 @@ async function canonicalManagedRootIdentity(ownershipRoot: string, mainRoot: str
 }
 
 async function blocksOf(path: string): Promise<Block[]> { const s = await readStamped(path); return s ? parseBlocks(s.content).blocks : []; }
-// C17 — content the parser drops. It is invisible in every read view and is destroyed by the
-// next write, so it has to be reported from the parser itself rather than re-matched here.
+// C17 — content the parser drops. It is invisible in every read view and makes every writer refuse
+// the file, so it has to be reported from the parser itself rather than re-matched here.
 async function orphansOf(path: string): Promise<{ line: number; text: string }[]> {
   const s = await readStamped(path);
   return s ? parseBlocks(s.content).orphans : [];
@@ -109,14 +109,14 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
     if (meta) {
       const fm = parseFrontmatter(meta.content).fields;
       const st = getFmField(fm, "status") ?? "";
-      if (!TASK_STATUS.has(st)) err("C11", key, `task.md status '${st}' invalid (active|done|archived)`);
+      if (!TASK_STATUS.has(st)) err("C11", key, `task.md status '${st}' invalid (active|done)`);
     }
     // C17 — memory.md carries no other invariant, but it uses the same grammar, so the
     // orphan scan covers it too.
     for (const sec of ["backlog", "closed", "memory"] as const) {
       const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
       for (const o of await orphansOf(pathJoin(dir, key, `${sec}.md`))) {
-        err("C17", `${key}/${sec}`, `line ${o.line} is outside any item block and the next write will destroy it: ${JSON.stringify(clip(o.text))}`);
+        err("C17", `${key}/${sec}`, `line ${o.line} is outside any item block, so every write to this file is refused until it is repaired by hand: ${JSON.stringify(clip(o.text))}`);
       }
     }
     for (const sec of ["backlog", "closed"] as const) {
@@ -174,7 +174,7 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
   {
     const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
     for (const o of await orphansOf(inboxPath(root))) {
-      err("C17", "_INBOX", `line ${o.line} is outside any item block and the next write will destroy it: ${JSON.stringify(clip(o.text))}`);
+      err("C17", "_INBOX", `line ${o.line} is outside any item block, so every write to this file is refused until it is repaired by hand: ${JSON.stringify(clip(o.text))}`);
     }
   }
   // inbox ids count toward uniqueness (no plan/status invariants there)
