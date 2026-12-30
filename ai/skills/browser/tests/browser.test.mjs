@@ -765,7 +765,8 @@ test("a cold Brave startup can retry before navigation, never after it", {
   await mkdir(join(bin, "../daemon"), { recursive: true });
   await writeFile(join(bin, "../daemon/client.js"), `
     const fs = require("node:fs");
-    exports.sendCommand = ({tool}, id, timeout) => {
+    exports.sendCommand = ({method, tool}, id, timeout) => {
+      if (method === "status") throw new Error("Daemon is not running.");
       fs.appendFileSync("calls", tool+"\\n");
       if (tool === "list_pages") {
         if (timeout !== 8000) throw new Error("Unexpected initialization deadline");

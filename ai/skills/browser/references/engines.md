@@ -31,4 +31,6 @@ The grouped form took 542 ms with three CLI calls. All 54 trials returned the ex
 
 ## Regression checks
 
+For short idle tests, set `BROWSER_TEMPORARY_IDLE_SECONDS` to an integer from 1 to 600. The timeout applies to commands on the temporary browser, including commands after the first open. DevTools can take another 5 seconds to exit.
+
 Run `node --test --test-concurrency=1 ai/skills/browser/tests/*.test.mjs` from the repository root after syncing both packages. Use a disposable browser for tests. Confirm that stale tabs, ambiguous submissions and permission denials stop the operation. For scrolling lists, verify that items arriving after a scroll survive DOM recycling and that the stop reason is reported. For personal sessions, test a reserved tab, a cookie, and two independent client IDs before trying a user profile.

@@ -11,6 +11,7 @@ const { extract, report } = require("./read.js");
 const help = [
   "Chromium via agent-browser (Node 22.12+), or native Safari on macOS.",
   "node browser.js [--browser chromium|whale|safari] open URL [--temporary] [--headless] [--brief]",
+  "Up to 12 temporary browsers per profile. They close after 10 idle minutes. Dedicated and attached sessions stay open.",
   "node browser.js attach brave|brave-browser|chrome|edge|whale|safari|http://127.0.0.1:PORT",
   "node browser.js fetch URL [CSS] [--html]  (isolated unless --session is given)",
   "node browser.js --session ID COMMAND  (use the ID printed on stderr)",
@@ -27,7 +28,7 @@ const help = [
 
 const hash = text => createHash("sha256").update(text).digest("hex").slice(0, 24);
 
-async function driver(vendor, session) {
+async function driver(vendor, session, idleSeconds = 0) {
   const root = join(vendor, "agent-browser/node_modules/agent-browser");
   const native = await import(pathToFileURL(join(root, "scripts/native.js"))).catch(() => null);
   const host = native?.nativeTarget();
@@ -36,7 +37,7 @@ async function driver(vendor, session) {
     throw new Error("Missing agent-browser. Run vendor.sh sync agent-browser or vendor.ps1 sync agent-browser.");
   // Project config and shell defaults must not redirect operations to another browser.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^AGENT_BROWSER_/i.test(k)));
-  env.AGENT_BROWSER_IDLE_TIMEOUT_MS = "0";
+  env.AGENT_BROWSER_IDLE_TIMEOUT_MS = String(idleSeconds * 1000);
   env.AGENT_BROWSER_TELEMETRY = "0";
   const prefix = ["--session", session, "--config", join(__dirname, "agent-browser.json"), "--json"];
   function invoke(args, input, endpoint) {
@@ -136,18 +137,19 @@ async function run({
   const exe = resume || attaching ? undefined : executableFor(process.platform, process.env, whale);
   const profile = resolve(profileFor(exe, process.env)) + (whale ? "-whale" : "");
   const base = resolve(profileFor(undefined, process.env));
-  const key = attaching ? target : temporary ? randomUUID() : profile;
-  const session = resume?.[1] || "ab-" + hash(base + "|" + key);
-  const owner = resume?.[2] || randomUUID();
+  const key = attaching ? target : profile;
+  const session = resume?.[1] || temporary?.session || "ab-" + hash(base + "|" + key);
+  const owner = resume?.[2] || temporary?.owner || randomUUID();
   const record = base + "." + session + ".json";
   const { withOwnerLock } = await import("../../../lib/owner-lock.mjs");
   return withOwnerLock(
     record + ".lock",
     "browser " + action,
     async () => {
-      const { invoke, batch } = await driver(vendor, session);
-      const info = () => invoke(["session", "info"]);
       const saved = existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : null;
+      // Each command can change the running daemon's timeout.
+      const { invoke, batch } = await driver(vendor, session, temporary?.seconds ?? saved?.idleSeconds);
+      const info = () => invoke(["session", "info"]);
       const status = info();
       let state = status.active && saved?.pid === status.pid ? saved : null;
       if (!state && status.active) throw new Error("Unrecognized daemon. Refusing to use an untracked browser.");
@@ -194,6 +196,7 @@ async function run({
           if (!current.active || !current.pid) throw new Error("Browser startup was not confirmed.");
           state = {
             pid: current.pid,
+            idleSeconds: temporary?.seconds,
             name,
             endpoint: endpoint && hash(endpoint),
             holder,
@@ -333,4 +336,10 @@ async function run({
   );
 }
 
-module.exports = { help, run };
+async function daemonPid(vendor, session, seconds) {
+  const { invoke } = await driver(vendor, session, seconds);
+  const info = invoke(["session", "info"]);
+  return info.active && info.pid;
+}
+
+module.exports = { daemonPid, help, run };

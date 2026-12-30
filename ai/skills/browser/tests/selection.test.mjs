@@ -247,9 +247,11 @@ test("attach brave uses an existing Origin profile without launching a browser",
 
 for (const [mode, options, flag] of [
   ["loopback attachment", ["attach", "http://127.0.0.1:9222"], "--browserUrl"],
+  ["dedicated browser", ["open", "https://example.org", "--headless"], "--userDataDir"],
   ["temporary browser", ["open", "https://example.org", "--temporary", "--headless"], "--isolated"],
 ]) {
-  test(mode + " stays open while idle until explicitly stopped", t => {
+  const temporary = flag === "--isolated";
+  test(mode + (temporary ? " expires after 10 idle minutes" : " stays open while idle"), t => {
     const dir = mkdtempSync(join(tmpdir(), "browser-idle-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const bin = join(dir, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin");
@@ -270,8 +272,14 @@ for (const [mode, options, flag] of [
     const args = JSON.parse(readFileSync(join(dir, "args")));
     assert.ok(args.includes(flag));
     assert.equal(args.includes("--chromeArg=--window-size=1440,900"), options.includes("--headless"));
-    assert.equal(args.includes("--chromeArg=--skip-origin-startup-dialog"), options[0] !== "attach");
-    assert.ok(!args.some(arg => /^--idle-?timeout(?:=|$)/i.test(arg)));
+    assert.equal(args.includes("--chromeArg=--disable-component-update"), temporary);
+    assert.equal(args.includes("--chromeArg=--skip-origin-startup-dialog"), temporary);
+    if (temporary) {
+      assert.ok(args.includes("--idleTimeout"));
+      assert.equal(args[args.indexOf("--idleTimeout") + 1], "600s");
+    } else {
+      assert.ok(!args.some(arg => /^--idle-?timeout(?:=|$)/i.test(arg)));
+    }
     const token = opened.stderr.match(/--session (\S+)/)[1];
     assert.equal(invoke("--session", token, "stop").status, 0);
     assert.throws(() => readFileSync(join(dir, "args")), { code: "ENOENT" });

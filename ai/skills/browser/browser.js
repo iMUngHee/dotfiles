@@ -41,7 +41,7 @@ const usage = [
   "Enter credentials in the browser. Use --temporary for a separate profile.",
   "Default: reuse a dedicated profile. Linux without a display runs headless.",
   "Safari (macOS, personal tabs): open, list_pages, take_snapshot, read, click, fill.",
-  "Interactive sessions have no idle timeout, including attach and --temporary.",
+  "Up to 12 temporary browsers per profile. They close after 10 idle minutes. Dedicated and attached sessions stay open.",
   "Use --session ID stop to close a launched browser or disconnect from an attached browser.",
   "Use focus PAGE to bring a tab forward.",
   "Open/read/fetch exit: 0 success, 1 error, 10 sign-in required, 11 verification required.",
@@ -87,14 +87,14 @@ async function main(args) {
   const isolated = batch && !resume;
   const headless = isolated || options.includes("--headless") ||
     headlessHost(process.platform, process.env);
-  const temporary = isolated || (opening && options.includes("--temporary"));
+  const disposable = isolated || (opening && !resume && options.includes("--temporary"));
   let browser = requested || (safariAttach || token === "safari" ? "safari" : !name && token?.startsWith("whale-") ? "whale" : "chromium");
-  if (!requested && !resume && !attach && !process.env.BROWSER_EXECUTABLE && !temporary && !headless &&
+  if (!requested && !resume && !attach && !process.env.BROWSER_EXECUTABLE && !disposable && !headless &&
       (opening || action === "list_pages")) {
     browser = desktopBrowser(process.platform);
   }
   if (browser === "safari") {
-    if (temporary || options.includes("--headless")) throw new Error("Safari needs a visible Mac desktop. Use Chromium for isolated or headless work.");
+    if (disposable || options.includes("--headless")) throw new Error("Safari needs a visible Mac desktop. Use Chromium for isolated or headless work.");
     if (action === "stop") throw new Error("The personal Safari window stays open. There is no driver to stop.");
     if (!safariAttach && !["open", "list_pages", "take_snapshot", "read", "click", "fill"].includes(action)) {
       throw new Error("Safari supports open, list_pages, take_snapshot, read, click and fill.");
@@ -122,6 +122,7 @@ async function main(args) {
     if (resume) throw new Error("Live runs use a new isolated browser. Omit --session.");
     return require("./scripts/live.js").run(url, options, { whale, headless, vendor });
   }
+  const temporary = disposable ? await require("./scripts/temporary.js").reserveTemporary(compatibility, whale) : null;
   if (!compatibility && (token?.startsWith("ab-") || !resume && (opening || batch || attach || action === "list_pages"))) {
     return require("./scripts/agent.js").run({ action, target, options, token, url, whale, headless,
       temporary, named, isolated, readOptions, vendor });
@@ -139,9 +140,9 @@ async function main(args) {
   const shared = createHash("sha256").update(name ? profile + ":" + key : profile).digest("hex").slice(0, 24);
   const extraction = batch ? readOptions(options) : undefined;
   if (resume && (!/^(?:[a-f0-9]{24}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(id) || attach)) {
-    throw new Error(usage);
+    throw new Error("Invalid browser session. Use the entire ID printed after --session.");
   }
-  const session = name ? shared : id?.includes("-") ? id : attach || temporary ? randomUUID() : shared;
+  const session = name ? shared : id?.includes("-") ? id : attach ? randomUUID() : temporary?.session ?? shared;
   const run = (...params) => devtools(session, ...params);
   const { withOwnerLock } = await import("../../lib/owner-lock.mjs");
   // Login uses its own background tabs. Never hold the navigation lock while waiting for email.
@@ -340,11 +341,11 @@ async function main(args) {
         } else if (attach) {
           start.push("--browserUrl", url.origin);
         } else {
-          // On a new profile Brave Origin may open its welcome page instead of a blank tab. The driver ignores
-          // chrome:// tabs and would wait 30 seconds. The switch also records the free tier as accepted, so
-          // only a profile that is thrown away gets it.
-          if (temporary) start.push("--isolated", "--chromeArg=--skip-origin-startup-dialog");
-          else start.push("--userDataDir", profile);
+          if (temporary) {
+            // Brave records the startup choice in the profile. Only disposable profiles may skip it.
+            start.push("--isolated", "--idleTimeout", temporary.seconds + "s",
+              "--chromeArg=--disable-component-update", "--chromeArg=--skip-origin-startup-dialog");
+          } else start.push("--userDataDir", profile);
           start.push(headless ? "--headless" : "--no-headless");
           if (headless) start.push("--chromeArg=--window-size=1440,900");
           if (executable) start.push("--executablePath", executable);

@@ -1,10 +1,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect, createServer as createNetServer } from "node:net";
-import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, mkdir, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -92,9 +94,92 @@ async function run(args, input, status = 0, env = {}) {
   child.stderr.setEncoding("utf8").on("data", s => (err += s));
   child.stdin.on("error", () => {}).end(input && JSON.stringify(input));
   const [code] = await once(child, "close");
-  assert.equal(code, status, err + " " + out.slice(0, 150));
-  return { out, err };
+  if (status !== null) assert.equal(code, status, err + " " + out.slice(0, 150));
+  return { code, out, err };
 }
+
+const shortIdle = { BROWSER_TEMPORARY_IDLE_SECONDS: "2" };
+
+for (const engine of ["agent-browser", "DevTools"]) {
+  test(engine + " expires an abandoned temporary browser", async t => {
+    const prefix = engine === "DevTools" ? ["--devtools"] : [];
+    const first = await run([...prefix, "open", base, "--headless", "--temporary"], null, 0, {
+      BROWSER_TEMPORARY_IDLE_SECONDS: "5",
+    });
+    const id = first.err.match(/--session (\S+)/)[1];
+    t.after(() => run(["--session", id, "stop"], null, null));
+    await run(["--session", id, "list_pages"]);
+    if (engine === "DevTools") {
+      const { client } = requireModule("../scripts/devtools.js");
+      assert.match(await (await client(id)).status(), /--disable-component-update/);
+    }
+    // Checking capacity for another browser must not keep this one alive.
+    await delay(3500);
+    await run(["fetch", base]);
+    // DevTools gives the daemon five extra seconds after the server shuts down.
+    await delay(engine === "DevTools" ? 8000 : 3000);
+    const stopped = await run(["--session", id, "stop"], null, 1);
+    assert.match(stopped.err, /expired|stopped/i);
+  });
+}
+
+test("a launcher interrupted while saving a session leaves no permanent lock or broken record", async () => {
+  const profile = join(root, "interrupted");
+  const env = { BROWSER_PROFILE_DIR: profile };
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { acquireOwnerLock } from "../../lib/owner-lock.mjs";
+    import { writeFileSync } from "node:fs";
+    import temporary from "./scripts/temporary.js";
+    const { session } = await temporary.reserveTemporary(false, false);
+    const file = process.env.BROWSER_PROFILE_DIR + "." + session + ".json";
+    await acquireOwnerLock(file + ".lock");
+    writeFileSync(file, "{");
+    console.log(file);
+  `], { cwd: new URL("../", import.meta.url), env: { ...process.env, ...env }, windowsHide: true });
+  let file = "";
+  child.stdout.on("data", chunk => (file += chunk));
+  assert.deepEqual(await once(child, "close"), [0, null]);
+  await run(["fetch", base], null, 0, env);
+  for (const path of [file.trim(), file.trim() + ".lock"]) await assert.rejects(access(path), { code: "ENOENT" });
+});
+
+test("simultaneous launches share a limit and a stopped browser frees its place", async t => {
+  const open = ["open", base, "--headless", "--temporary"];
+  const profile = join(root, "capacity");
+  const env = { BROWSER_PROFILE_DIR: profile };
+  // Reserve nine places with this live process, leaving three for real browsers.
+  const pending = Array.from({ length: 9 }, () => ({ token: randomUUID(), pid: process.pid, seconds: 600, reserved: Date.now() }));
+  await writeFile(profile + ".temporary.json", JSON.stringify(pending));
+  const sessions = new Set();
+  const stop = id => run(["--session", id, "stop"], null, 0, env);
+  t.after(async () => {
+    for (const id of sessions) await stop(id);
+  });
+  const launch = async prefix => {
+    const result = await run([...prefix, ...open], null, null, env);
+    if (result.code === 0) sessions.add(result.err.match(/--session (\S+)/)[1]);
+    return result;
+  };
+  // Race for the last place without concurrent cold starts of Brave.
+  assert.equal((await launch(["--devtools"])).code, 0);
+  assert.equal((await launch([])).code, 0);
+  const results = await Promise.all([launch([]), launch([])]);
+  assert.equal(sessions.size, 3);
+  const denied = results.find(result => result.code === 1);
+  assert.match(denied.err, /temporary.*limit/i);
+  for (const id of [...pending.map(entry => entry.token), ...sessions])
+    assert.ok(denied.err.includes("--session " + id + " stop"));
+  const [id] = sessions;
+  await stop(id);
+  sessions.delete(id);
+  assert.equal((await launch([])).code, 0);
+});
+
+test("stop explains a truncated or unknown session and fails", async () => {
+  for (const id of ["123", "ab-" + "0".repeat(24), "ab-" + "0".repeat(24) + "." + "0".repeat(36)]) {
+    assert.match((await run(["--session", id, "stop"], null, 1)).err, /invalid.*session|expired/i);
+  }
+});
 
 test("native Chromium sessions group actions, keep tab identity and never replay a save", async t => {
   const first = await run(["open", base, "--headless", "--temporary"]);
@@ -208,7 +293,7 @@ test("loopback clients keep personal tabs intact, reuse the attached profile and
   await keeper.evaluate(() => (document.cookie = "fixture=ok"));
   const endpoint = "http://127.0.0.1:" + new URL(browser.wsEndpoint()).port;
   const attach = async () => {
-    const r = await run(["attach", endpoint]);
+    const r = await run(["attach", endpoint], null, 0, shortIdle);
     assert.doesNotMatch(r.out, /private/);
     return ["--session", r.err.match(/--session (\S+)/)[1]];
   };
@@ -222,6 +307,7 @@ test("loopback clients keep personal tabs intact, reuse the attached profile and
   });
   const a = (active = await attach()),
     b = await attach();
+  await delay(4000);
   assert.notEqual(a[1], b[1]);
   assert.equal((await browser.pages()).length, personal);
   assert.match((await run([...a, "fetch", base + "/cookies"])).out, /logged in/);
@@ -384,10 +470,11 @@ test("isolated fetch, profile persistence, dialog, delayed replacement, nested d
   assert.match((await run(["fetch", base + "/cookies"])).out, /anonymous/);
   const start = async () => [
     "--session",
-    (await run(["open", base + "/persist", "--headless"])).err.match(/--session (\S+)/)[1],
+    (await run(["open", base + "/persist", "--headless"], null, 0, shortIdle)).err.match(/--session (\S+)/)[1],
   ];
   let s = await start();
   t.after(() => s && run([...s, "stop"]));
+  await delay(4000);
   assert.match((await run([...s, "fetch", base + "/cookies"])).out, /logged in/);
   await run([...s, "stop"]);
   s = null;

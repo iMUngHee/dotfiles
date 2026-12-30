@@ -129,6 +129,7 @@ async function run(url, args, { whale, headless, vendor }) {
   const { puppeteer } = await loadBrowser();
   const browser = await puppeteer.launch({
     executablePath: executableFor(process.platform, process.env, whale), pipe: true, headless,
+    args: ["--disable-component-update", "--skip-origin-startup-dialog"],
     defaultViewport: { width: 1024, height: 768, deviceScaleFactor: 1 },
     timeout: 15000, protocolTimeout: 4000, handleSIGINT: false, handleSIGTERM: false,
   });
