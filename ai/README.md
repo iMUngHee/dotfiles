@@ -16,13 +16,15 @@ ai/
 │   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
-│   ├── sync-back.sh            # Orchestrator — calls per-tool sync-back
-│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs vendored code (archify, rea, eli5, a2ui, statechart, impeccable, agent-browser, chrome-devtools-mcp) outside the repo
+│   ├── sync-back.sh            # Run by hand — copies Claude settings back into the repo, checks AGENTS.manifest
+│   ├── vendor.sh               # Run by hand and after every pull — checks / syncs the vendored code in vendor.manifest, outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
+    ├── project-bootstrap-fixture.mjs     # Throwaway repositories for the project-bootstrap tests
+    ├── unbound-summary-acceptance.mjs    # Run by hand — asks a real CLI whether it respects an unbound session
     ├── verify-no-residual-tokens.sh
     └── verify-agents-md-size.sh
 ```
@@ -43,19 +45,19 @@ Files under `ai/` use double-mustache placeholders for tool-varying paths/names.
 
 Codex's AGENTS.md is built by sed-expanding these tokens at concat time (decisive). Claude's deploy keeps tokens intact and the model handles substitution in-context (live-validated 5/5 on tool calls).
 
-Shared skill artifacts use repo-local `.agents/plans`, `.agents/state`, and `.agents/tasks/<KEY>/` (per-task backlog/closed/links/memory — the task-first pm model; kept out of git). Codex skill discovery uses `.agents/skills`; keep all of these as siblings, never inside `.agents/skills`.
+Shared skill artifacts use repo-local `.agents/plans`, `.agents/state`, and `.agents/tasks/<KEY>/` (per-task backlog/closed/memory — the task-first pm model; kept out of git). Codex skill discovery uses `.agents/skills`; keep all of these as siblings, never inside `.agents/skills`.
 
 ## Project-management loop (pm-*)
 
-Four shared skills form one project-management system over those `.agents/` artifacts:
+Three shared skills form one project-management system over those `.agents/` artifacts:
 
 ```
-(pm-context · links | retro · memory | pm-roadmap · backlog)  ──▶  design · plan
-        ▲__________________________________________________________________│
+(retro · memory | pm-roadmap · backlog)  ──▶  design · plan
+        ▲_________________________________________│
         retro closes the loop: plan done → close backlog item, harvest defers + decisions
 ```
 
-`pm-context` owns per-task links (`.agents/tasks/<KEY>/links.md`), `pm-roadmap` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads all three and owns the plan. All `tasks/*` writes go through the `pm-roadmap` CLI → ops (lock + atomic write). The `pm-context` GUI (`manage`) serves a unified dashboard (backlog + tasks + inline link editing) and reuses `pm-roadmap`'s TS modules.
+`pm-roadmap` owns the task-first backlog (`.agents/tasks/<KEY>/{backlog,closed}.md`, derived cross-task views — no single ROADMAP.md), `retro` owns per-task memory (`.agents/tasks/<KEY>/memory.md`) and the done transition, `design` reads both and owns the plan. All `tasks/*` writes go through the `pm-roadmap` CLI → ops (lock + atomic write). On Claude Code, `/pm` (the `pm-band` mod) shows the plan steps and the backlog.
 
 ## Deploy model
 
@@ -91,13 +93,9 @@ so every manifest entry is unconditionally present in `~/.codex/AGENTS.md`. A pa
 rule is narrow on Claude and always-on for Codex; write one only when that asymmetry is
 acceptable.
 
-Measured 2026-11-17: a Claude session that read only `.md` files had the five rules
-without `paths:` (code-quality, code-review, diagnostics, gaebu, pager) and none of the
-three that carried it then (portability, rationalization, testing), while
-`~/.codex/AGENTS.md` held all three bodies and zero `paths:` blocks. `testing.md` has
-since dropped its `paths:` block, and `rationalization.md` followed: both apply to any
-change, and no glob list covers every source extension (the source list in
-`rationalization.md` had no `.mjs` or `.ps1`).
+Only `portability.md` is path-scoped today. Do not scope a rule that applies to any change:
+`testing.md` and `rationalization.md` once had `paths:` lists, and a list of source
+extensions always misses some (`.mjs` and `.ps1` were not in it).
 
 ## Skill naming
 
@@ -114,15 +112,15 @@ Codex sees no index file — it reads `AGENTS.md` body directly. `ai/AGENTS.mani
 
 Local `ai/memory/private/*.md` files are discovered automatically after the manifest entries and before the Codex-only addendum, with the same frontmatter stripping and token expansion. Keep private filenames out of the tracked manifest; files already listed there are included only once. Machines without private memory skip this step.
 
-`ai/scripts/sync-back.sh` (or `claude/scripts/sync-back.sh --strict`) detects manifest drift and warns/fails accordingly.
+`ai/scripts/sync-back.sh` warns about manifest drift, and fails on it with `--strict`. It also writes: see [Orchestrator](#orchestrator). For a read-only check use the `config-audit` skill.
 
 ## 3-tier classification
 
 When adding new content, decide where it belongs:
 
-- `ai/`: tool-agnostic. No dependence on one tool's own systems: custom slash commands (`claude/commands/`), subagent dispatch, `EnterPlanMode`/`EnterWorktree`, `~/.claude/`-only paths. Two things are not dependencies: `/<name>` written as shorthand for a shared skill (read it as "the `<name>` skill" on either tool), and a per-tool note beside a tool-neutral instruction — config-audit's test is to delete one tool from the file and see whether the advice still stands.
-- `claude/`: depends on Claude-specific systems (subagents, custom slash commands, hooks, settings.json permissions). Files use `claude-` prefix.
-- `codex/`: depends on Codex-specific systems (sandbox modes, `codex exec`, `~/.agents/skills/` discovery, `[mcp_servers.*]`). Files use `codex-` prefix.
+- `ai/`: tool-agnostic. No dependence on one tool's own systems: custom slash commands, subagent dispatch, `EnterPlanMode`/`EnterWorktree`, `~/.claude/`-only paths. Two things are not dependencies: `/<name>` written as shorthand for a shared skill (read it as "the `<name>` skill" on either tool), and a per-tool note beside a tool-neutral instruction — config-audit's test is to delete one tool from the file and see whether the advice still stands.
+- `claude/`: depends on Claude-specific systems (subagents, custom slash commands, hooks, settings.json permissions). Files in its `rules/`, `memory/` and `skills/` carry a `claude-` prefix; other folders do not.
+- `codex/`: depends on Codex-specific systems (sandbox modes, `codex exec`, `~/.agents/skills/` discovery, `[mcp_servers.*]`). The same three folders carry a `codex-` prefix.
 
 If unsure, default to `ai/` and tokenize tool-specific paths/names.
 
@@ -134,7 +132,7 @@ ai/scripts/bootstrap.sh --no-backup
 ai/scripts/bootstrap.sh --no-cleanup-backups
 ```
 
-`ai/scripts/sync-back.sh [--strict]` forwards to each tool's sync-back. `--strict` turns AGENTS.manifest drift into a hard fail.
+`ai/scripts/sync-back.sh [--strict]` runs Claude's sync-back, which copies the keys the repo tracks from `~/.claude/settings.json` into `claude/settings.json` and then checks AGENTS.manifest; `--strict` makes manifest drift fail. Run it when you want a setting changed on this machine in the repo. Codex has no counterpart: `~/.codex/config.toml` keeps its local values and the template is edited by hand.
 
 ## Vendored dependencies
 
@@ -159,7 +157,7 @@ Machine-only entries — internal hosts, MCP servers carrying local patches — 
 
 `statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin 25 and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. mise here only pins toolchains; it is not activated in the shell, and fnm still owns node.
 
-`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs the entries synced once after bootstrap. Until then the diagram router falls back to Mermaid, and eli5, a2ui, statechart, impeccable and REA are absent. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
+`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and the diagram router falls back to Mermaid. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 
 REA installs under `${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/rea`. The sync runs
 `setup --yes` from that installed package, so both MCP clients use the same
@@ -175,19 +173,19 @@ package, then point its first argument at the installed entrypoint once.
 Keep the runtime, `mcp` argument, provider environment and client options.
 REA's setup checks ownership before refreshing either registration.
 
-### Bringing another machine up to date
+For native and APK analysis, export `GHIDRA_INSTALL_DIR`, `JAVA_HOME` and
+`REA_JADX_MCP_JAR` before `vendor.sh sync rea`: a Ghidra release supported by the
+installed REA version, a full JDK 21 or newer, and the JADX MCP JAR pinned by REA's
+Android guide. The installed REA command with `doctor --client claude_code --client codex`
+shows what it found.
 
-1. Before pulling, on a machine bootstrapped after 50d31bd: `git -C ~/.config config filter.machine-local.smudge cat` (why: the machine-local filter note in the root README). The pull's post-merge hook then re-runs bootstrap, which drops the old link to the removed `ai/skills/eli5`.
-2. `vendor.sh sync archify eli5` — on Windows `windows\scripts\vendor.ps1 sync archify eli5`, with Developer Mode on so the eli5 links can be real symlinks.
-3. Run `vendor.sh sync rea` with `GHIDRA_INSTALL_DIR`, `JAVA_HOME` and
-   `REA_JADX_MCP_JAR` exported when configuring those providers. For native and
-   APK analysis, install a Ghidra release supported by the installed REA version,
-   a full JDK 21 or newer, and the JADX MCP JAR pinned by REA's Android guide.
-   Use the installed REA command with `doctor --client claude_code --client codex`
-   to check provider availability and version requirements.
-4. Confirm: `vendor.sh` shows archify `ok`, rea `ok` and eli5 `ok (pinned)`; `node --test ~/.config/ai/lib/vendor.test.mjs` passes (on Windows run it from Git Bash, so `bash` is not WSL's); on Windows `Get-Item ~\.claude\skills\eli5` reports `LinkType` `SymbolicLink`.
+REA keeps full copies of `~/.claude.json` and `~/.codex/config.toml` next to them as
+`*.rea.backup*`, MCP tokens included. Some of the Codex copies were created
+world-readable, so run `chmod 600 ~/.codex/config.toml.rea.backup*` after a sync.
 
-If `sync eli5` reports `~/.claude/skills/eli5` or `~/.agents/skills/eli5` as "not a working link to this skill", that path is a real directory left by an older deploy (a Windows deploy without symlink rights copies instead of linking): delete it and sync again. rea keeps `~/.claude.json.rea.backup*` and `~/.codex/config.toml.rea.backup*` — full copies of those files, MCP tokens included — so guard them like the originals; rea 6.7.0 creates the Codex ones world-readable on Linux, so `chmod 600` both after every sync. `~/.local/share/diagram-engines/`, left behind by the retired `diagram-engines.sh`, is no longer read and can be deleted.
+If a sync reports a skill path as "not a working link to this skill", a real directory
+is in the way (a Windows deploy without symlink rights copies instead of linking):
+delete it and sync again. On Windows the links need Developer Mode.
 
 ### Diagram engine
 
