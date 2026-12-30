@@ -23,8 +23,8 @@ change the line in the same work.
 - **Redesign over patch** when the premise is old. The size of the change is no objection.
 - **The smallest mechanism over the complete one.** A line before a skill, a skill before a hook, a
   hook before a program. Drop machinery that costs more upkeep than the mistake it prevents.
-- **What others have proved over our own experiments.** Look outside first, test once, and take
-  advice only where it changes a result here.
+- **What others have proved over our own experiments.** Look outside first. Between candidates, ours
+  included, compare once on the same task. Take advice only where it changes a result here.
 - **One form for every tool, language and system** over the best one for each.
 - **Do it yourself over handing 대협 steps:** clicks, downloads, sign-in pages, long pastes. Leave
   only what needs 대협's hands or password.
