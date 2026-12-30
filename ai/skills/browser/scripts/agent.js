@@ -4,6 +4,7 @@ const { existsSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { interact, print, readCommand, readReady } = require("./actions.js");
+const { approvalNotice, approvalWait, approve, held } = require("./approval.js");
 const { attachmentProfile, executableFor, profileFor } = require("./selection.js");
 const { extract, report } = require("./read.js");
 
@@ -166,8 +167,9 @@ async function run({
       }
       const name = named ? target : state?.name;
       const endpoint = name ? endpointFor(name) : attaching ? url.origin : undefined;
-      if (state && endpoint && state.endpoint !== hash(endpoint)) {
-        if (resume) throw new Error("Browser changed. Attach again.");
+      const lost = state?.holder && !held(state.holder);
+      if (state && endpoint && (lost || state.endpoint !== hash(endpoint))) {
+        if (resume) throw new Error((lost ? "Browser connection ended" : "Browser changed") + ". Attach again.");
         stop();
         state = null;
       }
@@ -183,12 +185,22 @@ async function run({
                 ...(headless ? [] : ["--headed"]),
                 ...(temporary ? [] : ["--profile", profile]),
               ];
-          invoke([...launch, "tab", "list"], undefined, endpoint);
+          if (named) console.error(approvalNotice);
+          const { address, holder } = named ? await approve(endpoint) : { address: endpoint };
+          invoke([...launch, "tab", "list"], undefined, address);
           // Pin only after attachment. Pinning the first connect creates an unwanted blank tab.
           invoke(["--pin-tab", "tab", "list"]);
           const current = info();
           if (!current.active || !current.pid) throw new Error("Browser startup was not confirmed.");
-          state = { pid: current.pid, name, endpoint: endpoint && hash(endpoint), owners: [], tabs: {}, headless };
+          state = {
+            pid: current.pid,
+            name,
+            endpoint: endpoint && hash(endpoint),
+            holder,
+            owners: [],
+            tabs: {},
+            headless,
+          };
         }
         if (!resume) {
           state.owners.push(hash(owner));
@@ -316,7 +328,8 @@ async function run({
         if (isolated) stop();
       }
     },
-    { retries: 600, retryMs: 50 }
+    // Outlasts the approval, so a second client joins the connection another one is waiting for.
+    { retries: (approvalWait + 10000) / 50, retryMs: 50 }
   );
 }
 

@@ -5,6 +5,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { existsSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join, resolve } = require("node:path");
+const { approvalNotice, approvalWait } = require("./scripts/approval.js");
 const { vendor, devtools, client } = require("./scripts/devtools.js");
 const { chunk, read, report } = require("./scripts/read.js");
 const { group, overview, locationFor } = require("./scripts/tabs.js");
@@ -204,10 +205,10 @@ async function main(args) {
       owners.set(page, ownerKey);
       saveOwned();
     }
-    const listPages = async () => {
+    const listPages = async timeout => {
       let result;
       try {
-        result = await daemon.call("list_pages", {});
+        result = await daemon.call("list_pages", {}, { timeout });
       } catch (error) {
         if (!name) throw error;
         // Brave can leave DevToolsActivePort behind even after a normal exit.
@@ -371,8 +372,12 @@ async function main(args) {
         if (session === shared || personalTabs) status = await daemon.status();
       }
       if (attach) {
-        if (named && !running) saveOwned();
-        await listPages();
+        const asking = named && !running;
+        if (asking) {
+          saveOwned();
+          console.error(approvalNotice);
+        }
+        await listPages(asking ? approvalWait : undefined);
         keep = true;
         return;
       }
@@ -406,7 +411,8 @@ async function main(args) {
     } finally {
       if (!keep) await run("stop");
     }
-  }, { retries: signingIn ? 0 : 600, retryMs: 50 });
+    // Outlasts the approval, so a second client joins the connection another one is waiting for.
+  }, { retries: signingIn ? 0 : (approvalWait + 10000) / 50, retryMs: 50 });
 }
 
 main(process.argv.slice(2)).catch(error => {

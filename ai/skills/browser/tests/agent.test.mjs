@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { connect, createServer as createNetServer } from "node:net";
 import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -258,6 +259,97 @@ test("loopback clients keep personal tabs intact, reuse the attached profile and
     assert.match((await run([...active, "list_pages"], null, 1, env)).err, /Browser changed/);
   }
 });
+
+test(
+  "a named attachment asks for approval once, waits for the answer and accepts a refusal",
+  {
+    skip: !["win32", "linux"].includes(process.platform),
+  },
+  async t => {
+    const { vendor } = requireModule("../scripts/devtools.js");
+    const { attachmentProfile, executableFor } = requireModule("../scripts/selection.js");
+    const { loadBrowser } = await import(
+      pathToFileURL(
+        join(vendor, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/third_party/index.js")
+      )
+    );
+    const { puppeteer } = await loadBrowser();
+    const browser = await puppeteer.launch({
+      headless: true,
+      pipe: false,
+      executablePath: executableFor(process.platform, process.env),
+    });
+    t.after(() => browser.close());
+    const keeper = await browser.newPage();
+    await keeper.goto(base + "/late");
+    // Stands in for a browser with approved debugging: it serves no discovery, prompts for every connection and
+    // answers once the user decides. A prompt outlives a client that stopped waiting.
+    const target = new URL(browser.wsEndpoint());
+    const approved = new Set();
+    let prompts = 0,
+      decide;
+    const gate = createNetServer(client => {
+      client.on("error", () => {});
+      client.once("data", async request => {
+        if (!/^upgrade: websocket/im.test(request)) return client.end("HTTP/1.1 404 Not Found\r\n\r\n");
+        prompts++;
+        if (!(await decide()))
+          return client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        if (client.destroyed) return;
+        approved.add(client);
+        const upstream = connect(Number(target.port), "127.0.0.1");
+        upstream.on("error", () => client.destroy());
+        client.on("close", () => {
+          approved.delete(client);
+          upstream.destroy();
+        });
+        upstream.write(String(request).replace(/^host: .*$/im, "Host: " + target.host));
+        client.pipe(upstream).pipe(client);
+      });
+    });
+    gate.listen(0, "127.0.0.1");
+    await once(gate, "listening");
+    t.after(() => gate.close());
+    const env = { LOCALAPPDATA: join(root, "gate"), XDG_CONFIG_HOME: join(root, "gate") };
+    const dir = attachmentProfile("brave", process.platform, env);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "DevToolsActivePort"), gate.address().port + "\n" + target.pathname);
+
+    decide = async () => false;
+    const refused = await run(["attach", "brave"], null, 1, env);
+    assert.match(refused.err, /declined/i);
+    assert.doesNotMatch(refused.err, /127\.0\.0\.1|devtools\/browser/);
+    assert.equal(prompts, 1, "a refusal must not prompt again");
+
+    // Longer than the 5 seconds agent-browser waits for a connection.
+    decide = () => new Promise(resolve => setTimeout(resolve, 7000, true));
+    const attached = await run(["attach", "brave"], null, 0, env);
+    let session = ["--session", attached.err.match(/--session (\S+)/)[1]];
+    try {
+      assert.match(attached.err, /approve/i);
+      assert.equal((await browser.pages()).filter(page => page.url() === base + "/late").length, 1);
+      const page = (await run([...session, "open", base + "/links"], null, 0, env)).out.match(/Page (t\d+)/)[1];
+      await run([...session, "screenshot", page, join(root, "approved.png")], null, 0, env);
+      assert.match((await run([...session, "fetch", base + "/late", "main"], null, 0, env)).out, /Ready 57/);
+      const other = await run(["attach", "brave"], null, 0, env);
+      assert.notEqual(other.err.match(/--session (\S+)/)[1], session[1]);
+      assert.equal(prompts, 2, "one approval must serve the whole session and later clients");
+      await run([...session, "close_page", page], null, 0, env);
+
+      decide = async () => true;
+      for (const client of approved) client.destroy();
+      assert.match((await run([...session, "list_pages"], null, 1, env)).err, /attach again/i);
+      assert.equal(prompts, 2, "a lost connection must not prompt until the next attach");
+      session = ["--session", (await run(["attach", "brave"], null, 0, env)).err.match(/--session (\S+)/)[1]];
+      assert.equal(prompts, 3);
+    } finally {
+      await run([...session, "stop"], null, 0, env);
+    }
+    for (let i = 0; approved.size && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(approved.size, 0, "stop must release the approved connection");
+    assert.ok(browser.connected);
+  }
+);
 
 test("native snapshots hide field values and links, completion in a child frame prevents replay", async t => {
   const first = await run(["open", base + "/sensitive", "--temporary", "--headless"]);
