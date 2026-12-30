@@ -157,6 +157,9 @@ Everything here passed on Linux on 2026-12-30.
       and grep paths in `shell-env`, and of `stage-plan` reading a piped plan.
 - [ ] One commit by an agent that touches a skill with a test: it prints `PASSED`, and
       `git worktree list` is the same afterwards.
+- [ ] `(cd ~/.config/ai/skills/pm-roadmap && npm test)`, and the new launcher:
+      `~/.config/ai/skills/pm-roadmap/pm list` in a repository with a backlog, from Git Bash
+      on Windows.
 - [ ] The first deploy over an old home, then a second one: the retired hooks, LSP plugins
       and `~/.claude/commands` are gone, your own settings stay, and the second deploy
       changes nothing. On Windows also check the path separators in

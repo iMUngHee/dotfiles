@@ -47,7 +47,7 @@ Report what they print under the matching check below; the rest is read by hand.
 
 ### 4. Undefined tokens
 - Any `{{[A-Z_]+}}` in `ai/` source files whose name is NOT in the defined token set ({{TOOL_HOME}}, {{TOOL_NAME}}, {{TOOL_NAME_LC}}, {{INSTRUCTIONS_FILE}}, {{CONFIG_FILE}}, {{PLAN_DIR}}, {{STATE_DIR}}) → FAIL. Either add to the token set + bootstrap expand functions, or replace with literal value.
-- `{{PLAN_DIR}}` must resolve to `.agents/plans`, `{{STATE_DIR}}` to `.agents/state`. `.agents/skills` is for Codex skill discovery only; `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/links/memory) must stay sibling entries (never inside `.agents/skills`).
+- `{{PLAN_DIR}}` must resolve to `.agents/plans`, `{{STATE_DIR}}` to `.agents/state`. `.agents/skills` is for Codex skill discovery only; `.agents/plans`, `.agents/state`, and `.agents/tasks/` (per-task backlog/closed/memory) must stay sibling entries (never inside `.agents/skills`).
 
 ### 5. Generated-file integrity
 - `cmp ~/.claude/CLAUDE.md claude/CLAUDE.md` reports a difference → FAIL (it is a copy: the source was edited without a bootstrap, or the copy was edited by hand).
@@ -77,8 +77,8 @@ Report what they print under the matching check below; the rest is read by hand.
   field, or does not state that main current is launcher-only → FAIL.
 - Either inject-context adapter omits the exact canonical continuation guard from every
   branch without a validated draft/active session binding (normal unbound/empty,
-  `legacy_unmapped`, `internal_error`, malformed `ok`, or unexpected status), or emits it
-  for a validated draft/active `ok` binding → FAIL.
+  `legacy_unmapped`, `reservation_pending`, `internal_error`, malformed `ok`, or unexpected
+  status), or emits it for a validated draft/active `ok` binding → FAIL.
 - `~/.agents/.codex/state/current.txt` exists and is non-empty → WARN (legacy tool-specific state pointer; current shared state is repo-local `.agents/state/current.txt`).
 - Any legacy `~/.agents/.codex/plans/*.md` frontmatter has `status: draft` or `status: active` → WARN (old Codex plan namespace may conflict with shared plan/state expectations).
 - `~/.agents/skills/<name>` symlinks resolve under `ai/skills/` or `codex/skills/`, or under the vendor root for a vendored `skill` entry (same rule as Claude) → FAIL on broken.

@@ -16,15 +16,15 @@ ai/
 │   └── private/                # gitignored (sensitive workflows: kafdrop-hunt)
 ├── scripts/
 │   ├── bootstrap.sh            # Orchestrator — calls claude/ + codex/ bootstrap
-│   ├── sync-back.sh            # Run by hand — copies Claude settings back into the repo, checks AGENTS.manifest
+│   ├── sync-back.sh            # Run by hand — copies Claude settings back into the repo, checks AGENTS.manifest; `--check` only reports
 │   ├── vendor.sh               # Run by hand and after every pull — checks / syncs the vendored code in vendor.manifest, outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
     ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
+    ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line or a reason here
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
     ├── project-bootstrap-fixture.mjs     # Throwaway repositories for the project-bootstrap tests
-    ├── unbound-summary-acceptance.mjs    # Run by hand — asks a real CLI whether it respects an unbound session
     ├── verify-no-residual-tokens.sh
     └── verify-agents-md-size.sh
 ```
@@ -112,7 +112,7 @@ Codex sees no index file — it reads `AGENTS.md` body directly. `ai/AGENTS.mani
 
 Local `ai/memory/private/*.md` files are discovered automatically after the manifest entries and before the Codex-only addendum, with the same frontmatter stripping and token expansion. Keep private filenames out of the tracked manifest; files already listed there are included only once. Machines without private memory skip this step.
 
-`ai/scripts/sync-back.sh` warns about manifest drift, and fails on it with `--strict`. It also writes: see [Orchestrator](#orchestrator). For a read-only check use the `config-audit` skill.
+`ai/scripts/sync-back.sh` warns about manifest drift, and fails on it with `--strict`. It also writes, unless `--check` is given: see [Orchestrator](#orchestrator).
 
 ## 3-tier classification
 
@@ -132,7 +132,7 @@ ai/scripts/bootstrap.sh --no-backup
 ai/scripts/bootstrap.sh --no-cleanup-backups
 ```
 
-`ai/scripts/sync-back.sh [--strict]` runs Claude's sync-back, which copies the keys the repo tracks from `~/.claude/settings.json` into `claude/settings.json` and then checks AGENTS.manifest; `--strict` makes manifest drift fail. Run it when you want a setting changed on this machine in the repo. Codex has no counterpart: `~/.codex/config.toml` keeps its local values and the template is edited by hand.
+`ai/scripts/sync-back.sh [--strict]` runs Claude's sync-back, which copies the keys the repo tracks from `~/.claude/settings.json` into `claude/settings.json` and then checks AGENTS.manifest; `--strict` makes manifest drift fail. `--check` writes nothing and names the settings that differ; `githooks/pre-commit` runs that. Run it without `--check` when you want a setting changed on this machine in the repo. Codex has no counterpart: `~/.codex/config.toml` keeps its local values and the template is edited by hand.
 
 ## Vendored dependencies
 
