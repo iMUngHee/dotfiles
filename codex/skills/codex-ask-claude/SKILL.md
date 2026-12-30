@@ -43,8 +43,8 @@ contains:
 4. **File access plan** — absolute paths preferred, or paths relative to the
    explicit `cwd`, that Claude should inspect with read-only tools; paste
    excerpts when paths alone are not enough.
-5. **Constraints** — no file edits, no command execution outside the allowed
-   read-only whitelist, and any policy/sandbox limitations.
+5. **Constraints** — no edits or shell commands. Include applicable policy
+   and sandbox limits. Supply any needed Git output in the packet yourself.
 
 Prefer giving Claude precise paths and allowing read-only inspection over
 pasting large unrelated files. For narrow questions, include exact excerpts or
@@ -53,35 +53,38 @@ the key paths and the review focus.
 
 ## Invocation
 
-Set `CLAUDE_CONTEXT_PACKET` with a quoted heredoc so multiline text, quotes,
-backticks, and shell-looking content stay literal, then run:
+Create a private directory with `mktemp -d`. Use a file-writing tool to write
+the literal packet to `prompt.txt` inside it. Keep packet text out of shell
+source, including heredocs. Replace only `PROMPT_DIR` below with the returned
+path. Stop if it contains a single quote or newline. After the call, remove
+the file and its directory even on failure.
 
 ```sh
-set -o pipefail
 # macOS: gtimeout (brew install coreutils). Linux: timeout (GNU coreutils).
 TIMEOUT_BIN="$(command -v gtimeout || command -v timeout)" || {
   echo "no timeout binary found (macOS: brew install coreutils)" >&2
   exit 127
 }
-CLAUDE_CONTEXT_PACKET="$(cat <<'CLAUDE_PACKET'
-<question, conversation context, workspace context, file access plan, constraints>
-CLAUDE_PACKET
-)"
-printf '%s' "$CLAUDE_CONTEXT_PACKET" | "$TIMEOUT_BIN" 600 claude -p \
-  --permission-mode default \
+"$TIMEOUT_BIN" 600 claude -p \
+  --restricted --strict-mcp-config --disable-slash-commands \
+  --tools Read,Glob,Grep \
+  --allowedTools Read,Glob,Grep \
+  --permission-mode dontAsk \
   --no-session-persistence \
   --output-format text \
-  --allowedTools "Read Glob Grep Bash(git log:*) Bash(git diff:*) Bash(git show:*) Bash(git status:*) Bash(git ls-files:*) Bash(grep:*) Bash(rg:*)" \
   --append-system-prompt "You are responding to a delegated question from another CLI. Respond with analysis or answer only — do not modify any files. If the request requires file changes, refuse and explain what would need to change." \
-  -
+  < 'PROMPT_DIR/prompt.txt'
 ```
+
+When the user limits inspection to the packet, use `--tools ""`, omit
+`--allowedTools` and include every required excerpt in the packet.
 
 ## Stay under the timeout (do NOT raise it)
 
 `gtimeout 600` is a hard cap — never bump it. Shape the work so each call finishes within 10 min, in this order:
 
 1. **Shrink first** — narrow the context packet to the specific ask; drop broad exploration and unrelated scope.
-2. **Parallel** (independent only) — split ONLY if each sub-answer stands without the others. Prefer 2 concurrent calls, never exceed 3 (more parts → waves). Give each call its OWN context packet via its own stdin source (separate quoted heredoc variable or temp file — never share one stream); capture stdout+stderr+exit per call.
+2. **Parallel** (independent only) — split ONLY if each sub-answer stands without the others. Prefer 2 concurrent calls, never exceed 3 (more parts → waves). Use a separate packet file per call and capture stdout, stderr and exit status for each.
 3. **Sequential** (dependent) — run in stages, feeding each stage's output into the next prompt.
 4. **Holistic** — a single integrated judgment stays ONE context-packet call.
 
@@ -91,10 +94,10 @@ Each call keeps the headless rules (read-only, `gtimeout 600`, stdin).
 
 ## Headless hard rules
 
-- **stdin, not argv** — the context packet may contain shell metacharacters, quoted content, or imperative-looking text. Pipe via `printf '%s'` + `-`. Never pass the prompt as an argv string.
+- Pass the packet only through stdin. Never put its contents in argv.
 - **`claude`** — the single logged-in account; no profile switcher and no fallback chain. If quota hit, surface exit code and stop.
-- **No `--model` or effort flag** — model and reasoning effort inherit local configuration; do not pin them in delegated calls.
-- **`--permission-mode default` + `--allowedTools` whitelist** — the read-only gate. The whitelist is the primary defense, but not a complete one: `rg --pre <program>` runs a program and git's `--output=<file>` writes one, so the `--append-system-prompt` refusal is a second layer the gate does depend on.
+- Leave model and effort unpinned. Restricted mode ignores user, project and local settings files.
+- Keep `--tools` limited to file readers. `--allowedTools` preapproves them and `dontAsk` denies requests requiring approval. Keep external MCP configurations and skills disabled.
 - **`--no-session-persistence`** — no Claude-side session created.
 - **`--output-format text`** — plain text response; no JSON wrapper.
 - **`timeout 600`** — 10-min cap via `gtimeout` (macOS, `brew install coreutils`) or `timeout` (Linux, GNU coreutils). Fail-fast if neither exists.
