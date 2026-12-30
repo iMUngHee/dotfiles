@@ -1,7 +1,7 @@
 ---
 name: pm-roadmap
 description: "Manage a project's per-task backlog under .agents/tasks/ and generate the next-task kickoff prompt: show what to work on next, add or close items. Reads are model-invocable; writes also fire from design and retro lifecycle gates. Skip planning a specific task (design) and closing a landed plan (retro)."
-argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree <resolve|ensure|validate|prune> | expunge <KEY> <id> [--force] | triage ... | memory ..."
+argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree <resolve|ensure|validate|prune> | archive-plans [--dry-run] | expunge <KEY> <id> [--force] | triage ... | memory ..."
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false
 ---
@@ -56,23 +56,26 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
 
 ## Single write path
 
-**All mutations go through `pm-roadmap.ts` (CLI) → `ops.ts` (atomic, lock-guarded) → `store.ts`.**
+**All mutations go through `pm` (CLI) → `ops.ts` (atomic, lock-guarded) → `store.ts`.**
 Skills never hand-edit the markdown. The plan archiver (`archive.ts`) is the one writer
 outside ops: under the same lock, it rewrites the `Plan:` pointers in `closed.md`, in active
 and archived tasks alike. Run the CLI:
 
 ```bash
-repo_root="$(git rev-parse --show-toplevel)" || { echo "not in a git repo"; exit 1; }
-(cd ~/.config/ai/skills/pm-roadmap && [[ -d node_modules ]] || npm install)
-PM_ROOT="$repo_root" ~/.config/ai/skills/pm-roadmap/node_modules/.bin/tsx ~/.config/ai/skills/pm-roadmap/pm-roadmap.ts <subcmd> [args]
+pm="$HOME/.config/ai/skills/pm-roadmap/pm"
+"$pm" <subcmd> [args]
 ```
+
+`pm` works on the repository of the current folder (`PM_ROOT` overrides it) and installs its
+packages on first use. Shell variables do not outlive one Bash call, so set `pm` in every
+command that uses it.
 
 For agent-session `persist` and `select` flows, forward the exact metadata from the
 injected session-routing block on the same invocation:
 
 ```bash
-PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" pm persist <KEY> <id> <plan> --title "<title>"
-PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" pm select --plan <plan>
+PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" persist <KEY> <id> <plan> --title "<title>"
+PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" "$pm" select --plan <plan>
 ```
 
 Do not sanitize or invent either value. `session_binding: bound` is the only successful
@@ -164,9 +167,9 @@ write destroys it. Never mutates — fix via ops.
 
 ## Plan archiving
 
-`/design` persist runs `archive.ts`: terminal plans **≥30 days** old and unreferenced
-move to `plans/archive/`. A match in main or any Git-managed worktree current protects
-the plan; the archiver never clears pointers.
+After a persist, `/design` runs `pm archive-plans [--dry-run]`: terminal plans **≥30 days** old
+and unreferenced move to `plans/archive/`. A match in main or any Git-managed worktree current
+protects the plan; the archiver never clears pointers.
 
 ## Worktrees
 

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs pm-roadmap.ts for the repository of the current folder, or for $PM_ROOT.
+set -euo pipefail
+
+# pm-roadmap.ts runs only under its real path, and the skill folder is deployed as a link.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+# node runs tsx's own entry: on Windows node_modules/.bin/tsx is a shell script and a .cmd file.
+tsx="$here/node_modules/tsx/dist/cli.mjs"
+if [[ ! -f "$tsx" ]]; then
+  echo "pm: installing packages in $here" >&2
+  (cd "$here" && npm ci --no-audit --no-fund) >&2
+fi
+exec node "$tsx" "$here/pm-roadmap.ts" "$@"

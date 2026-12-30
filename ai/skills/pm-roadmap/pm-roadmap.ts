@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import * as ops from "./ops.ts";
 import { nextCandidates, resolveItem, buildNextPrompt, recentClosed, listActiveTasks, section, type Candidate } from "./join.ts";
 import { validateRoadmap, formatReport } from "./validate.ts";
+import { archivePlans, formatArchive } from "./archive.ts";
 import { parseBlocks, parseFrontmatter, getField, getFmField, taskFile, readStamped } from "./store.ts";
 import { join } from "node:path";
 import {
@@ -30,7 +31,7 @@ function req(v: string | undefined, name: string): string {
 }
 
 // These take no value, so the argument after one is a positional.
-const SWITCHES = new Set(["all", "force", "inbox", "json", "standalone"]);
+const SWITCHES = new Set(["all", "dry-run", "force", "inbox", "json", "standalone"]);
 
 interface Parsed { pos: (string | undefined)[]; opts: Record<string, string | true>; }
 function parseArgs(rest: string[]): Parsed {
@@ -316,6 +317,8 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       else return { out: "worktree needs resolve|ensure|validate|prune", code: 1 };
       return { out: JSON.stringify(result, null, 2), code: 0 };
     }
+    case "archive-plans":
+      return { out: formatArchive(await archivePlans(root, { today: str(opts.today), dryRun: Boolean(opts["dry-run"]) })), code: 0 };
     // retro durable-decision sink: upsert one note in tasks/<KEY>/memory.md via ops.
     case "memory": {
       const [key, sub] = pos;
@@ -326,7 +329,7 @@ export async function runCli(root: string, argv: string[]): Promise<{ out: strin
       return { out: `memory ${key}: + ${title}`, code: 0 };
     }
     default:
-      return { out: `pm-roadmap <list|tree|get|next|recent|validate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree>`, code: cmd ? 1 : 0 };
+      return { out: `pm-roadmap <list|tree|get|next|recent|validate|task|add|plan|reprioritize|reorder|depend|approve|close|drop|expunge|note|retitle|triage|memory|persist|complete|reclassify|plan-step|select|worktree|archive-plans>`, code: cmd ? 1 : 0 };
   }
 }
 

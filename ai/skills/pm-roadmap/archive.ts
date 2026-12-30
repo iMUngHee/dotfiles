@@ -3,11 +3,9 @@
 // Reference-protected: never moves a plan named by current.txt or by any backlog item's Plan.
 // Idempotent recovery: a closed.md pointer to plans/X whose file already lives in archive/
 // is rewritten on the next run. (Task-directory archive/restore lives in ops.ts.)
-// CLI: tsx archive.ts <root> [--today=YYYY-MM-DD] [--dry-run]
 import { readdir, readFile, rename, mkdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, basename } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseBlocks, serializeBlocks, getField, setField, tasksDir, parseFrontmatter, getFmField, readStamped, withLock, writeCAS } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { assertSupportedStore, listGitWorktrees } from "../../lib/worktree.mjs";
@@ -154,14 +152,13 @@ async function archive(root: string, todayMs: number, dryRun: boolean): Promise<
   return result;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const args = process.argv.slice(2);
-  const root = args.find((a) => !a.startsWith("--")) || process.cwd();
-  const todayEq = args.find((a) => a.startsWith("--today="));
-  const r = await archivePlans(root, { today: todayEq ? todayEq.slice(8) : undefined, dryRun: args.includes("--dry-run") });
+export function formatArchive(r: ArchiveResult): string {
   const tag = r.dryRun ? "[dry-run] " : "";
-  for (const m of r.moved) console.log(`${tag}archived: ${m.plan} → ${m.to}`);
-  for (const rec of r.recovered) console.log(`${tag}recovered: ${rec} → archive/`);
-  if (!r.moved.length && !r.recovered.length) console.log(`${tag}nothing to archive (need ≥${AGE_DAYS}d, terminal, unreferenced)`);
-  if (r.skipped.length) console.log(`${tag}skipped ${r.skipped.length}`);
+  const lines = [
+    ...r.moved.map((m) => `archived: ${m.plan} → ${m.to}`),
+    ...r.recovered.map((rel) => `recovered: ${rel} → archive/`),
+  ];
+  if (!lines.length) lines.push(`nothing to archive (need ≥${AGE_DAYS}d, terminal, unreferenced)`);
+  if (r.skipped.length) lines.push(`skipped ${r.skipped.length}`);
+  return lines.map((line) => tag + line).join("\n");
 }

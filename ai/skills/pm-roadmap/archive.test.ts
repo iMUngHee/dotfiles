@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as ops from "./ops.ts";
 import { archivePlans } from "./archive.ts";
+import { runCli } from "./pm-roadmap.ts";
 import { initRepo } from "./test-repo.ts";
 import { acquireLock, releaseLock, taskFile, readStamped, parseBlocks, getField } from "./store.ts";
 
@@ -127,6 +128,18 @@ async function main() {
       assert.equal((await archiving).moved.length, 1);
       assert.equal(await planField(root, "A", "wait-1"), ".agents/plans/archive/2026-01-06-wait.md");
       assert.equal(await planField(root, "A", "late"), "-", "the item closed meanwhile is still there");
+    }
+
+    // `pm archive-plans` reports what it moved, and what it would move with --dry-run.
+    {
+      const plan = ".agents/plans/2026-01-07-cli.md";
+      await closeWithPlan(root, "cli-1", plan, "done");
+      const preview = await runCli(root, ["archive-plans", "--dry-run", "--today", "2026-06-22"]);
+      assert.equal(preview.out, `[dry-run] archived: ${plan} → .agents/plans/archive/2026-01-07-cli.md\n[dry-run] skipped 1`);
+      assert.equal(await exists(join(root, plan)), true);
+      assert.match((await runCli(root, ["archive-plans", "--today", "2026-01-08"])).out, /^nothing to archive /);
+      assert.match((await runCli(root, ["archive-plans", "--today", "2026-06-22"])).out, /^archived: /);
+      assert.equal(await planField(root, "A", "cli-1"), ".agents/plans/archive/2026-01-07-cli.md");
     }
 
     console.log("archive.test.ts OK");
