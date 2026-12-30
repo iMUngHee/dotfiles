@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: "Set up or realign a repository's architecture, conventions and quality gate, and decide what a growing one needs next (merge checks, review, CI). Skip feature work and isolated lint changes."
+description: "Set up or realign a repository's architecture, conventions and quality gate, or decide what it needs as it grows. Skip feature work and lint changes."
 disable-model-invocation: false
 ---
 
