@@ -158,7 +158,11 @@ resolve_base() {
 # End of the base resolver, kept identical in check.sh and check-layers.sh.
 
 
-clean() { [ -z "$(git status --porcelain --untracked-files=normal)" ]; }
+clean() {
+	local status
+	status=$(git status --porcelain --untracked-files=normal) || exit 2
+	[ -z "$status" ]
+}
 
 # A pass is keyed by commit (a commit message can change a ratchet verdict),
 # base, tool versions and date (exceptions and deadlines expire).
@@ -963,7 +967,7 @@ if [ ${#failed[@]} -gt 0 ]; then
 	done
 	exit 1
 fi
-echo "check.sh $mode: ok in $((SECONDS - started))s"
 if clean; then
 	echo "$mode $(pass_key)" >>"$passes"
 fi
+echo "check.sh $mode: ok in $((SECONDS - started))s"

@@ -41,6 +41,33 @@ register_checks() {
   assert.match(out(r), /-- lint: FAILED \(\d+s\); exit 127: if the output names a missing command or interpreter, install it or fix PATH/);
 });
 
+for (const [action, script, ...args] of [
+  ["pre-push", ".githooks/pre-push"],
+  ["pass lookup", "scripts/check.sh", "--passed"],
+  ["pass recording", "scripts/check.sh"],
+]) {
+  test(`git status failure blocks ${action}`, (t) => {
+    const g = gateRepo(t);
+    const passes = g.at(g.git("rev-parse", "--git-path", "check-passes"));
+    if (action !== "pass recording") assert.equal(g.run().status, 0);
+    const before = fs.existsSync(passes) ? fs.readFileSync(passes, "utf8") : null;
+    g.put("dirty.txt", "untracked\n");
+    // Git Bash can put its own git ahead of a PATH shim on Windows.
+    const r = spawnSync(BASH, ["-c", `
+      git() {
+        if [ "$1" = status ]; then echo "fatal: status unavailable" >&2; return 128; fi
+        command git "$@"
+      }
+      export -f git
+      exec "$BASH" "$@"
+    `, "_", script, ...args], { cwd: g.root, env: vars(), encoding: "utf8" });
+    assert.match(r.stderr, /fatal: status unavailable/);
+    assert.notEqual(r.status, 0, out(r));
+    assert.doesNotMatch(out(r), /already passed|: ok in/);
+    assert.equal(fs.existsSync(passes) ? fs.readFileSync(passes, "utf8") : null, before);
+  });
+}
+
 test("pass record needs a clean tree and is keyed by commit, base and date", (t) => {
   const g = gateRepo(t);
   g.put("a.txt", "one\n");

@@ -18,6 +18,8 @@ An unresolved base fails the ratchet and the layer helper with the reason, such 
 
 ## Pass record
 
+If `git status` fails, the gate exits nonzero without accepting or writing a pass record.
+
 After a full or fast run passes on a clean working tree, the gate appends `<mode> <key>` to `$(git rev-parse --git-path check-passes)`. The key hashes the HEAD commit OID, the resolved base (an OID, `root`, or `none` when unresolved), the output of the repository's `tool_versions` function and the UTC date (`CHECK_TODAY=YYYY-MM-DD` overrides it). `--passed` exits 0 only when the base resolves, the working tree is clean and the current key is recorded; a run without a base never compared growth, so it never counts. The date in the key makes expiring exceptions and deadlines run again on a new day.
 
 ## Banned patterns
@@ -62,6 +64,8 @@ Against the [base](#base): a row the base lists may not change its command or di
 - A `tier=full` row is registered as the full check `formal:<name>` running `command`, so rule tags can name it. A `manual` row belongs in the development guide's table of verification commands.
 
 ## Pre-push
+
+The hook stops the push if `git status` fails.
 
 The hook refuses a dirty working tree, because the checks read the working tree and an uncommitted edit could hide a violation in HEAD. It refuses to push any commit other than HEAD and says to check that branch out first. Otherwise it skips when `check.sh --passed` succeeds and runs `check.sh --fast` when it does not. The hook and the gate unset `git rev-parse --local-env-vars` first, so running from a linked worktree cannot reach another repository.
 
