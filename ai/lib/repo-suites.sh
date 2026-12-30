@@ -58,7 +58,7 @@ codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sen
 go:ai/lib/frontmatter <- ai/lib/frontmatter/* claude/mods/* ai/*.md claude/*.md codex/*.md
 npm:ai/skills/pm-roadmap <- ai/skills/pm-roadmap/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
-nvim:nvim/tests/inline_review_spec.lua <- nvim/*
+nvim:nvim/tests/file_ref_spec.lua <- nvim/*
 TABLE
 }
 

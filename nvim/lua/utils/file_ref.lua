@@ -1,4 +1,4 @@
--- File references shared by the @path copy mappings and inline_review.
+-- File references for the @path copy mappings.
 local M = {}
 
 -- Resolve links and use one separator for containment checks on every host.
