@@ -336,3 +336,17 @@ test("Codex refreshes the system skill marker before pruning and stops on failur
   assert.equal(await readFile(marker, "utf8"), "current");
   assert.deepEqual(await readdir(system), [".codex-system-skills.marker"]);
 });
+
+test("Claude retires only its own commands and DEVGUARD links", async () => {
+  const f = await fixture("claude");
+  for (const [name, kind] of [["commands", "dir"], ["DEVGUARD.md", "file"]]) {
+    const link = join(f.home, ".claude", name);
+    await symlink(join(f.root, "claude", name), link, kind);
+    f.run();
+    await assert.rejects(lstat(link), { code: "ENOENT" });
+    await symlink(join(f.home, "external", name), link, kind);
+    f.run();
+    assert.ok((await lstat(link)).isSymbolicLink());
+  }
+  await assert.rejects(lstat(join(f.home, ".claude/scripts")), { code: "ENOENT" });
+});
