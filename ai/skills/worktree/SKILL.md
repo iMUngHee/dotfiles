@@ -40,16 +40,15 @@ and updates Git-common excludes. A main checkout with `.agents/ROADMAP.md` or
 
 ## Finish setup
 
-Run dependency installation, `.worktreeinclude` copying, and the project baseline from
-the returned `execution_root`. Prefer lockfile-based installs. A failed install or
-baseline is reported; never hide it.
+Run dependency installation and the project baseline from the returned `execution_root`.
+Prefer lockfile-based installs. A failed install or baseline is reported; never hide it.
 
 Report:
 - execution root and branch;
 - base ref and 40-character base commit;
 - created versus reused;
 - shared `tasks/plans` and local `state` status;
-- copied files, dependency result, and baseline result.
+- dependency result and baseline result.
 
 ## Existing plan operations
 
@@ -117,5 +116,6 @@ Never call `git worktree remove --force` by default. `--force` is explicit-user-
 - Do not create managed worktrees outside `.agents/worktrees/`.
 - Do not hand-edit `.agents/tasks`, plan mappings, reservations, or current pointers.
 - Hooks use `ensure-session` only; they never invoke raw topology or lifecycle commands.
-- **Sandbox**: Claude uses `dangerouslyDisableSandbox`; Codex uses a workspace-write
-  session that includes `.agents/worktrees`.
+- **Sandbox**: only when a sandbox is on and blocks a write, Claude uses
+  `dangerouslyDisableSandbox`; Codex needs a workspace-write session that includes
+  `.agents/worktrees`.
