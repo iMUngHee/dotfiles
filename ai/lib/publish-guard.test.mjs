@@ -147,7 +147,7 @@ function wrote({ claude = [], codex = [], pager = [] }) {
 }
 
 test("a refused command goes through behind the answer of 대협", async () => {
-  const command = "git push -f origin main";
+  const command = "gh issue comment 3 -R upstream/engine -b hi";
   const status = async (text, ...rest) => (await guard(text, ...rest)).status;
   wrote({ claude: [claude("ㅇㅇ", -60)] });
   const { stderr } = await guard(command);
@@ -186,6 +186,7 @@ test("what cannot be taken back takes only an answer newer than the refusal", as
     assert.match(stderr, /since this was refused/, command);
     wrote({ claude: [claude("그건 그렇게 해줘", 60)] });
     assert.equal((await guard(text)).status, 0, command);
+    assert.equal((await guard(text)).status, 2, `${command} a second time`);
   }
 });
 

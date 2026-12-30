@@ -6,9 +6,9 @@
 // script that another script calls, is not seen.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { eachCommand, known, move } from "./shell-commands.mjs";
 
 const input = JSON.parse(readFileSync(0, "utf8"));
@@ -28,26 +28,34 @@ if (!rules.owner) throw new Error("publish-rules.txt names no owner");
 // With a question, 대협 can agree: the same command then goes through behind the
 // answer. Returns only in that case.
 function refuse(why, question, { orderCounts = false } = {}) {
-  const answer = (quote ?? quoted ?? "").trim(), asked = question && askedAt(why);
+  const answer = (quote ?? quoted ?? "").trim(), record = recordOf(why), asked = question && askedAt(record);
   // The answer has to be newer than the refusal. Where orderCounts, a line long enough to
   // say what it is about may also be the order that led to the command.
   const mustBeNewer = !orderCounts || answer.length < 8;
-  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY).includes(answer)) return;
+  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY).includes(answer)) {
+    // The same text run again later may destroy something else, so it is asked again.
+    if (!orderCounts) rmSync(record, { force: true });
+    return;
+  }
   const no = prefix && question ? ` 대협 has not written the line "${answer}" ${mustBeNewer ? "since this was refused" : "in the last day"}.` : "";
-  const next = question ? ` Do not work around this. Ask 대협 in plain text or on Discord, since a picked option is not recorded, and show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>` : "";
+  const next = question ? ` Do not work around this. Ask 대협 in plain text or on Discord, since a picked option is not recorded, and show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>${orderCounts ? "" : " (one run per answer)"}` : "";
   console.error(`[publish-guard] Blocked: ${why}${no}${next}`);
   process.exit(2);
 }
 
-// When this command was first refused for this reason within the last day, or Infinity
-// when that is only now, so that no answer can be newer.
-function askedAt(why) {
+// The empty file whose age says when this command was refused for this reason.
+function recordOf(why) {
   const folder = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "publish-guard");
-  const file = join(folder, createHash("sha256").update(JSON.stringify([command, input.cwd, why])).digest("hex"));
-  const time = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  return join(folder, createHash("sha256").update(JSON.stringify([command, input.cwd, why])).digest("hex"));
+}
+
+// When it was first refused within the last day, or Infinity when that is only now, so
+// that no answer can be newer.
+function askedAt(record) {
+  const time = statSync(record, { throwIfNoEntry: false })?.mtimeMs;
   if (time > Date.now() - DAY) return time;
-  // Without the record the refusal stands and only a short answer stays unusable.
-  try { mkdirSync(folder, { recursive: true }); writeFileSync(file, ""); } catch {}
+  // Without the record the refusal stands and no newer answer can be recognized.
+  try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, ""); } catch {}
   return Infinity;
 }
 
