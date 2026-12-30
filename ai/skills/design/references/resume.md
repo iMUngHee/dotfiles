@@ -10,7 +10,7 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 
 ## Handoff mode (`/design handoff`)
 
-Package the current session-bound plan so a fresh session or another agent can resume it with full context. **Writes nothing** — the canonical plan and its execution mapping remain the durable source of truth; the ephemeral binding is intentionally recreated by explicit select in the receiving session. This is the mid-execution counterpart to `pm next` (which kicks off a *backlog item* before implementation); handoff kicks off an *in-flight plan* mid-implementation, and Continue mode is its consumer.
+Package the current session-bound plan so a fresh session or another agent can resume it with full context. **Writes nothing** — the canonical plan and its execution mapping remain the durable source of truth. The binding of this session is not handed over: a session started in the execution root takes the plan selected in that worktree. This is the mid-execution counterpart to `pm next` (which kicks off a *backlog item* before implementation); handoff kicks off an *in-flight plan* mid-implementation, and Continue mode is its consumer.
 
 1. Run the read-only `resolve-session` above. Unbound,
    missing, or terminal → report no in-flight plan and stop. A routing error is reported
@@ -24,7 +24,7 @@ Package the current session-bound plan so a fresh session or another agent can r
 4. For a pm-loop plan (`pm_loop: true`), pull the owning task's memory via `"$pm" get <id>` (id == plan slug). **On `"$pm" get` failure / item-not-found (linkage drift)** → note that fact and continue with a plan-only handoff (do not stop). Skip this step for a standalone (`pm_loop: false`) plan.
 5. Emit a paste-ready kickoff prompt containing the mapping and rooted resume commands:
    `codex -C <execution_root>` and `cd <execution_root> && claude`, plus `/design continue`.
-6. Copy the prompt to the clipboard (`pbcopy`; `wl-copy`/`xclip` on Linux), then tell the user to paste it into the fresh session and stop. **If clipboard access fails, do NOT claim it was copied** — print the prompt inline (fenced) and tell the user to copy it manually.
+6. Copy the prompt to the clipboard (`pbcopy`; `wl-copy`/`xclip` on Linux; `clip.exe` on Windows), then tell the user to paste it into the fresh session and stop. **If clipboard access fails, do NOT claim it was copied** — print the prompt inline (fenced) and tell the user to copy it manually.
 
 ## Continue mode (`/design continue`)
 

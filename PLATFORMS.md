@@ -158,6 +158,8 @@ Everything here passed on Linux on 2026-12-30.
       the first run of `repo-suites` and `git-hooks` with bash 3.2 and BSD `find`, of the
       project-bootstrap files, of the BSD `mv -h` fallback for skill links, of the BSD awk
       and grep paths in `shell-env`, and of `stage-plan` reading a piped plan.
+- [ ] `node --test ~/.config/ai/skills/design/commands.test.mjs`, which runs the commands
+      written in the design and retro skills.
 - [ ] One commit by an agent that touches a skill with a test: it prints `PASSED`, and
       `git worktree list` is the same afterwards.
 - [ ] `(cd ~/.config/ai/skills/pm-roadmap && npm test)`, and the new launcher:

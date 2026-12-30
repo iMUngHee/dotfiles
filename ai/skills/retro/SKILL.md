@@ -88,7 +88,7 @@ Wait for the user to approve by number (e.g., "1,2,3" or "all" or "none").
 
 Only apply approved items.
 
-**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `{{PLAN_DIR}}/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. If follow-up workable units emerged, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
+**Update plan body**: Fill `## Post-Implementation Notes` with key outcomes, design pivots, and findings. A plan under `.agents/plans/` is a design artifact, **not** a task-store file, so edit it directly with `Edit`. If follow-up workable units emerged, add a structured `## Deferred` block to the same plan so the close transaction harvests them into the task backlog (grammar below). Do **not** hand-edit the plan's `status:` here — the close step owns it.
 
 CLI setup (`<id>` = the plan's frontmatter `id`). Shell variables do not outlive one Bash call, so set `pm` in every command that uses it:
 ```bash
