@@ -99,25 +99,36 @@ list_suites() {
   return 0
 }
 
+# Makes the folder $TEMP, removed however the script ends: a Stop hook stops a
+# run that takes too long.
+make_temp() {
+  TEMP=$(mktemp -d "${TMPDIR:-/tmp}/repo-suites.XXXXXX") || return
+  trap remove_temp EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+}
+remove_temp() {
+  [[ -d "$TEMP/checkout" ]] && git -C "$ROOT" worktree remove --force "$TEMP/checkout"
+  rm -rf "$TEMP"
+}
+
 FAILED=0
 # run_one <label> <dir> <command>...: runs it there and prints the result.
 run_one() {
-  local label="$1" dir="$2" out
+  local label="$1" dir="$2"
   shift 2
-  out=$(mktemp "${TMPDIR:-/tmp}/repo-suites-out.XXXXXX") || return
-  if (cd "$ROOT/$dir" && "$@") < /dev/null > "$out" 2>&1; then
+  if (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1; then
     printf 'PASSED %s\n' "$label"
   else
     FAILED=1
     printf 'FAILED %s\n' "$label"
     # Node lists the failures once more at the end, after every passing test.
-    if grep -q 'failing tests:$' "$out"; then
-      sed -n '/failing tests:$/,$p' "$out" | head -n 60
+    if grep -q 'failing tests:$' "$TEMP/output"; then
+      sed -n '/failing tests:$/,$p' "$TEMP/output" | head -n 60
     else
-      tail -n 40 "$out"
+      tail -n 40 "$TEMP/output"
     fi
   fi
-  rm -f "$out"
 }
 
 # Runs the suites on stdin.
@@ -216,10 +227,7 @@ run_commit() {
   local paths index tree commit main dir
   paths=$(git -c core.quotePath=false diff --cached --name-only --no-renames) || return
   [[ -n "$(list_suites <<< "$paths")" ]] || return 0
-  TEMP=$(mktemp -d "${TMPDIR:-/tmp}/repo-suites.XXXXXX") || return
-  trap remove_checkout EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM HUP
+  make_temp || return
   # write-tree updates the index it reads, so it reads a copy.
   index=$(git rev-parse --git-path index) || return
   cp "$index" "$TEMP/index" || return
@@ -246,17 +254,13 @@ run_commit() {
   bash "$TEMP/checkout/ai/lib/repo-suites.sh" run <<< "$paths"
 }
 
-remove_checkout() {
-  [[ -d "$TEMP/checkout" ]] && git -C "$ROOT" worktree remove --force "$TEMP/checkout"
-  rm -rf "$TEMP"
-}
-
 case "${1:-}" in
   list) list_suites ;;
   run)
     # A calling Git hook selects a repository; the tests make their own.
     # shellcheck disable=SC2046 # variable names
     unset $(git rev-parse --local-env-vars)
+    make_temp || exit
     run_suites < <(list_suites)
     exit "$FAILED" ;;
   session) run_session ;;

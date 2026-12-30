@@ -184,9 +184,12 @@ for (const tool of ["codex", "claude"]) {
       writeFileSync(f.hook, readFileSync(f.hook, "utf8").replace("SUITE_TIMEOUT=300", "SUITE_TIMEOUT=2"));
       const a = f.session("a");
       a.edited(f.skill("one"), "changed\n");
-      const r = a.stop({ SUITE_HANG: "1" });
+      const scratch = join(f.home, "scratch");
+      mkdirSync(scratch);
+      const r = a.stop({ SUITE_HANG: "1", TMPDIR: scratch });
       assert.equal(r.status, 2, r.stdout + r.stderr);
       assert.match(r.stderr, /did not finish within 2s/);
+      assert.deepEqual(readdirSync(scratch).filter((name) => name.startsWith("repo-suites")), []);
     });
 
     // Real gofmt, real checksum: the count comes from comparing the two.
