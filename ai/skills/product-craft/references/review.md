@@ -67,7 +67,8 @@ toolbar, list row, dialog and form. In each, check:
   each row of controls and compare centre lines yourself. When the surface exposes nothing
   (custom drawing), say so; tiles are then the only check.
 
-Each script prints its own usage. Treat every reported delta as real until you have looked
+The `.mjs` scripts print their usage with `--help`; the header comment of the other two says
+how to run them. Treat every reported delta as real until you have looked
 at that spot in a tile.
 
 ## 3. Census — consistency lives in the source

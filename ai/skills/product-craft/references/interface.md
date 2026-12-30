@@ -110,9 +110,9 @@ SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
    - Add a ColorToken, SizeNudge or AlignPicker only for a token the candidates declare and
      this round is deciding. Bind each to `/adjust/<token>` with the candidates' own value as
      `initial`. Use one control per token, at most 20 per surface. A ColorToken warns when the text
-     it colours falls below 4.5:1 on the chosen candidate. Text on a background image or
-     gradient is reported as unmeasured, so keep a token's text on plain or translucent colour
-     when its contrast matters.
+     it colours falls below 4.5:1 on the chosen candidate. On a gradient the
+     worst colour stop counts. Text on a background image is reported as unmeasured, so keep a
+     token's text off images when its contrast matters.
    - Add RegionNotes, bound to `/pins`, when placement matters this round.
    - Questions of your own go in components bound to `/extra/<key>`.
    - Leave out controls nobody is deciding, and never describe or rank the candidates on the
