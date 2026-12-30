@@ -103,8 +103,26 @@ fi
 # real guard; the age sweep only trims what outlives it.
 if [ "$NO_CLEANUP" -eq 0 ]; then
     for prefix in .claude.bak .codex.bak; do
-        find "$HOME" -maxdepth 1 -type d -name "$prefix.*" -mtime +7 -exec rm -rf {} + 2>/dev/null || true
-        ls -dt "$HOME/$prefix".* 2>/dev/null | tail -n +$(( KEEP_BACKUPS + 1 )) | xargs -I{} rm -rf {} || true
+        # Only sort the seconds emitted by date +%s. Never parse a HOME path as text.
+        stamps=$(
+            for path in "$HOME/$prefix".*; do
+                [ -d "$path" ] && [ ! -L "$path" ] || continue
+                case "${path##*.}" in ''|*[!0-9]*) continue ;; esac
+                printf '%s\n' "${path##*.}"
+            done | sort -rn
+        )
+        kept=0
+        while IFS= read -r stamp; do
+            [ -n "$stamp" ] || continue
+            path="$HOME/$prefix.$stamp"
+            [ -d "$path" ] && [ ! -L "$path" ] || continue
+            old=$(find "$path" -prune -mtime +7 -print)
+            if [ -n "$old" ] || [ "$kept" -ge "$KEEP_BACKUPS" ]; then
+                rm -rf "$path"
+            else
+                kept=$((kept + 1))
+            fi
+        done <<< "$stamps"
     done
 fi
 

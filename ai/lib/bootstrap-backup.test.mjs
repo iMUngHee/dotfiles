@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { env as environment } from "node:process";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -108,5 +108,25 @@ test("token verifier distinguishes no matches from tool failures", async () => {
     assert.notEqual(failure.status, 0, failure.stdout);
     assert.doesNotMatch(failure.stdout, /OK:/);
     assert.match(failure.stderr, new RegExp(command));
+  }
+});
+
+test("cleanup counts only real timestamped backups and preserves other paths", async () => {
+  const { home, run } = await fixture();
+  for (const prefix of [".codex.bak.", ".claude.bak."]) {
+    const path = suffix => join(home, prefix + suffix);
+    for (const suffix of ["1000000007", "1000000001", "1000000002", "1000000003", "1000000004", "personal", "123manual"]) {
+      await mkdir(path(suffix));
+      const time = ["1000000007", "personal", "123manual"].includes(suffix) ? 1 : Date.now() / 1000;
+      await utimes(path(suffix), time, time);
+    }
+    await writeFile(path("1000000005"), "mine");
+    await symlink(path("personal"), path("1000000006"), "junction");
+  }
+  run(["--no-backup"]);
+  for (const prefix of [".codex.bak.", ".claude.bak."]) {
+    const actual = (await readdir(home)).filter(name => name.startsWith(prefix)).sort();
+    assert.deepEqual(actual, ["1000000002", "1000000003", "1000000004", "1000000005",
+      "1000000006", "123manual", "personal"].map(suffix => prefix + suffix));
   }
 });
