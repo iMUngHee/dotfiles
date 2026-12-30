@@ -99,6 +99,8 @@ git show --remerge-diff <merge>     # a merge: only what it wrote itself
 
 Do NOT use `git diff <base>..HEAD` for line-level review — it includes sync-merged changes.
 
+When the same kind of problem appears more than once, report it once with every location, so one fix round covers all of them.
+
 ### 4. Branch diff for context only
 
 `git diff <base>..HEAD --stat` is acceptable for overall scope, but flag issues only if they trace back to a unique commit.
@@ -108,6 +110,9 @@ Do NOT use `git diff <base>..HEAD` for line-level review — it includes sync-me
 Before reporting any issue:
 1. Identify which commit introduced it
 2. If the commit is not in the Step 1 list (base brought it in through a sync merge), do NOT flag it
+3. If the problem was there before this branch, it is not a finding. When it affects this change, name it after the findings as pre-existing, without asking for it in this PR
+
+On a re-review, look at what changed since the last round and at whether the earlier findings are resolved. Do not repeat a finding that was answered.
 
 ### 6. Next step (optional)
 
