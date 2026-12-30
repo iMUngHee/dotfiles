@@ -59,7 +59,7 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
 
 ### Gaebu and pager versions
 
-The copied Gaebu mod comes from Gaebu `6a2716f` (0.11.0 plus two fixes to the mod), and
+The copied Gaebu mod comes from Gaebu `f972d43` (0.11.0 plus two fixes to the mod), and
 the body of `ai/skills/gaebu-rules/SKILL.md` (Gaebu's `rules/gaebu.md`) from 0.11.0
 (`505cfbf`); `ai/rules/gaebu.md` only says when to load that skill. They need gaebu 0.11.0
 (`gaebu answer <id> --evidence`) and pager 0.9.0 or later (`pager ls -json`, which
