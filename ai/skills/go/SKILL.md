@@ -10,7 +10,7 @@ Go work for: $ARGUMENTS
 
 ## Feedback loop
 
-Run these from the module root (the directory with `go.mod`; in a `go.work` workspace, from each module you changed), in order, and fix what each reports before moving on. No hook runs any of them for you — the hooks only run `gofmt` — so this loop is the check.
+Run these from the module root (the directory with `go.mod`; in a `go.work` workspace, from each module you changed), in order. During implementation, fix findings before moving on. During review, report findings and leave the files and index unchanged. No hook runs any of them for you — the hooks only run `gofmt` — so this loop is the check.
 
 1. `go vet ./...`, then `staticcheck ./...` when `staticcheck -version` answers. A project with `.golangci.yml` (or `.golangci.yaml`/`.toml`) uses `golangci-lint run` instead: its config is the lint policy. Treat every finding as work unless the project excludes it.
 2. Tests: `go test -race ./...`. `-race` needs cgo: if the project or the environment sets `CGO_ENABLED=0` (a Makefile `export CGO_ENABLED := 0` does), run the tests with `CGO_ENABLED=1` and a C compiler, and say so if neither is available rather than dropping `-race` silently.
@@ -23,10 +23,10 @@ Run these from the module root (the directory with `go.mod`; in a `go.work` work
    ```
 
    `-count=1` turns off Go's test cache: with it warm the baseline can run in no time, gremlins derives its timeout from that, and sound mutants come back `TIMED OUT`. `--diff` limits the run to changed lines, with two gaps:
-   - A file git does not track yet comes back `SKIPPED`: run `git add -N <file>` for each new `.go` file first (it records the path only; nothing is staged).
+   - A file git does not track yet comes back `SKIPPED`: `git add -N <file>` adds an intent-to-add entry to the index. Use it for new `.go` files only during implementation with permission to change the index. Otherwise report the gap.
    - When `go.mod` is not at the git root (a module in a subdirectory), `--diff` matches nothing and every mutant is `SKIPPED`: run without `--diff` on the changed packages instead, `gremlins unleash ./path/to/pkg`.
 
-   Read the lines, not the exit status: it is 0 whatever the mutants did — the `--threshold-*` flags do not change it — and non-zero only when the run itself failed (a bad ref, a build error, outside a module). `LIVED` is a test gap (add an assertion that fails on that mutation), `NOT COVERED` is code no test reaches, `TIMED OUT` points at the cache or a slow test, and only `SKIPPED` lines, or `Killed: 0, Lived: 0, Not covered: 0`, mean nothing was checked. Do not write a test that restates the implementation to kill a mutant; leave a truly equivalent one and say why. Skip this step for docs, formatting, and pure renames.
+   Read the lines, not the exit status: it is 0 whatever the mutants did — the `--threshold-*` flags do not change it — and non-zero only when the run itself failed (a bad ref, a build error, outside a module). `LIVED` is a test gap (during implementation, add an assertion that fails on that mutation), `NOT COVERED` is code no test reaches, `TIMED OUT` points at the cache or a slow test, and only `SKIPPED` lines, or `Killed: 0, Lived: 0, Not covered: 0`, mean nothing was checked. Do not write a test that restates the implementation to kill a mutant; leave a truly equivalent one and say why. Skip this step for docs, formatting, and pure renames.
 
 Tests are the oracle. Never change an existing test's expectation to make it pass unless the task changes that behaviour, and say so when it does.
 
