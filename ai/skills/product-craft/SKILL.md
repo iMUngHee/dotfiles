@@ -171,9 +171,11 @@ and a proposed fix for each. Wait for a separate request before applying fixes.
 - **`impeccable`** (vendored; web and native iOS/Android) may run steps 4–5, and its
   `critique` or `audit` adds evidence to step 6 and Audit mode. Invoke it once steps 1–3 are
   in the contract; steps 1–3 and 6 still run here, and its direction candidates start from the
-  step 2 references. It reads only its own `PRODUCT.md` and `DESIGN.md` (project root, then
-  `.agents/context/`, then `docs/`) and has no setting to read another file in their place, so
-  say in the invocation that `design-contract.md` is the project's product and design context:
+  step 2 references. Impeccable looks for `PRODUCT.md` and `DESIGN.md` in the project,
+  then the repository. In each it uses the first directory with either file, checking the
+  root, `.agents/context/`, then `docs/`. Only if both files are still missing does it
+  check `IMPECCABLE_CONTEXT_DIR` for those same names. It also accepts title case and
+  lowercase. Name `design-contract.md` explicitly as the project's context when invoking it:
   - Read `## Product Context` and `## Surface Type & Craft Profile` where it would read
     `PRODUCT.md`, and `## Visual System`, `## Component Rules` and `## Do / Don't` where it
     would read `DESIGN.md`. Do not run its `init` or `document`; when its context loader
