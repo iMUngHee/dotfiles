@@ -1,10 +1,11 @@
 // Filesystem primitives for the task-first model (.agents/tasks/<KEY>/* + _inbox.md).
-// The ONLY module that touches the filesystem. Provides:
+// Provides:
 //   - lossless block parser/serializer (round-trips unknown sub-bullet keys + order)
 //   - frontmatter parse/serialize (task.md)
 //   - a repo-level token-owned advisory lock (.agents/tasks/.lock owner directory)
 //   - mtime-CAS temp+rename writes
-// ops.ts builds atomic lifecycle transitions on top of these; nothing else writes files.
+// ops.ts builds atomic lifecycle transitions on top of these, journaled by transaction.ts when
+// they span several files. archive.ts moves plan files under the same lock.
 import { readFile, writeFile, rename, stat, mkdir } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
 import { acquireOwnerLock, OwnerLockError, releaseOwnerLock } from "../../lib/owner-lock.mjs";
@@ -19,8 +20,8 @@ export interface Block {
 }
 
 // Content this parser drops. serializeBlocks only ever writes back the parsed model, so
-// anything listed here is destroyed by the next write. Callers that merely read may ignore
-// it; every writer must refuse (ops guard) and validate reports it as C17.
+// a write would destroy anything listed here. Callers that merely read may ignore it; every
+// writer must refuse (ops guard) and validate reports it as C17.
 export interface Orphan {
   line: number; // 1-based
   text: string;

@@ -73,10 +73,12 @@ Prompt adapters call `ensure-session` with a strict tool namespace and exact, un
 session id. A valid binding resolves its exact canonical plan; without a binding, only a
 non-main checkout whose local pointer resolves back to itself may supply plan context.
 An unbound main checkout is always plan-free: its `current.txt` is launcher-only and is
-never an implicit session owner. A plan that cannot run from this checkout, or whose
-`persist` stopped midway (`reservation_pending`), stays a typed failure. Outside a
-git repository `ensure-session` answers `unbound` with reason `not_a_git_checkout`, so
-the adapter shows the plain unbound block; `resolve-session` still fails there. Direct
+never an implicit session owner. A bound plan that cannot run stays a typed failure, as does
+one whose `persist` stopped midway (`reservation_pending`). Without a binding, the plan that a
+checkout's own pointer names is reported only when it records no worktree (`legacy_unmapped`);
+any other failure there, such as `branch_mismatch` or a deleted plan, reads as plain `unbound`.
+Outside a git repository `ensure-session` answers `unbound` with reason `not_a_git_checkout`,
+so the adapter shows the plain unbound block; `resolve-session` still fails there. Direct
 `resolve-session` and `resolve-current` remain physically read-only.
 
 Session binding files are ephemeral and private. Their identity is the strict tool,
@@ -115,7 +117,9 @@ Never call `git worktree remove --force` by default. `--force` is explicit-user-
 
 - Do not create managed worktrees outside `.agents/worktrees/`.
 - Do not hand-edit `.agents/tasks`, plan mappings, reservations, or current pointers.
-- Hooks use `ensure-session` only; they never invoke raw topology or lifecycle commands.
+- Prompt hooks route through `ensure-session`; the Claude hook also calls `resolve-session` and
+  `bind-session` when a conversation continues under a new session id, to carry its binding over.
+  Hooks never invoke raw topology or lifecycle commands.
 - **Sandbox**: only when a sandbox is on and blocks a write, Claude uses
   `dangerouslyDisableSandbox`; Codex needs a workspace-write session that includes
   `.agents/worktrees`.

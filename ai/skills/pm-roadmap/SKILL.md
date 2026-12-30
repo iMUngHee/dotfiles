@@ -39,8 +39,9 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
   state/  current.txt
 ```
 
-- **task.md**: `status: active | done | archived`. `done` is set by `task done` (refused while items are open); auto-reopens
-  to `active` when a new item is added. `archived` = torn down (dir moved to `archive/`).
+- **task.md**: `status: active | done`. `done` is set by `task done` (refused while items are open);
+  auto-reopens to `active` when a new item is added. An archived task is one whose directory is
+  under `archive/`; its status does not say so.
 - **backlog item** (`backlog.md`, block grammar `- **id**` + `Key: Value`): `Priority`,
   `Status` (open|draft|active), `Order` (per-task sequence), `Plan` and `Note`.
 - **closed item** (`closed.md`): `Status` (done|dropped), `Plan`, `Reason` (required for
@@ -87,14 +88,15 @@ launcher callers that do not claim ownership for an agent session.
 
 Every command, and the worktree engine's `ensure`, stops with `unsupported legacy store` when
 main still has `.agents/ROADMAP.md` or `.agents/inbox.md`, the formats before `tasks/`. The
-converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts migrate`).
+converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts migrate` previews,
+`migrate --apply` converts).
 
 ## Subcommands
 
 - **list** / **tree** — eligible next candidates (sorted `priority, taskKey, order, id`) + blocked + inbox count / per-task backlog. Each blocked row names its cause — `(dependency)` for an unresolved `DependsOn`, or `(earlier Order — clear it with reorder ...)` for a lower-Order sibling in the same task. The two are different problems: `depend` has no effect on an item that an Order chain is blocking.
 - **get `<id>`** — an item's join view (plan goal + next step, task memory, recent done-sibling notes, note).
-- **next `[id]`** — paste-ready kickoff prompt. Target: explicit id, else the candidate list (`Choose a candidate` — never auto-picks an eligible item; `_INBOX` excluded). After emitting, ask whether to run it **here** (no copy — a linked plan first runs session-aware `pm select --plan <plan>`, while an unplanned item proceeds into `/design <id>` and binds on persist; then resume the plan's next unchecked step) or **hand off** to a fresh session (copy to the clipboard with `pbcopy`, then stop).
-- **recent** — derived recent-closed view (all `closed.md` merged by date, capped).
+- **next `[id]`** — paste-ready kickoff prompt. Target: explicit id, else the candidate list (`Choose a candidate` — never auto-picks an eligible item; `_INBOX` excluded). After emitting, ask whether to run it **here** (no copy — a linked plan first runs session-aware `pm select --plan <plan>`, while an unplanned item proceeds into `/design <id>` and binds on persist; then resume the plan's next unchecked step) or **hand off** to a fresh session (copy to the clipboard with `pbcopy`; `wl-copy`/`xclip` on Linux, `clip.exe` in Git Bash; then stop).
+- **recent** — derived recent-closed view (the `closed.md` of every task outside `archive/`, merged by date, capped).
 - **validate** — full-scan invariant check (C1–C17; see below). Exit 1 on errors. `/retro` runs it after its sink.
 - **task `create|done|archive|restore` `<KEY>`** — task lifecycle. `archive` refuses if open items remain; `restore` re-activates an archived task.
 - **add `<id> <title>` (`--task KEY` | `--inbox`) [-p] [-o] [--note]** — append a workable unit (or an untriaged inbox item). `-o` takes a positive-integer order; `--note` attaches a note.
@@ -160,8 +162,9 @@ plan-link, status, pointer, and dependency contracts (there is no C8, C12 or C13
 Warning: **C10** (a duplicated `Order` within a task). **C16** rejects duplicate non-terminal worktree
 ownership and main-checkout execution mappings. **C17** reports any line in
 `backlog.md`/`closed.md`/`memory.md`/`_inbox.md` that belongs to no item block —
-including a heading superseded by a later `# ` — because the parser drops it and the next
-write destroys it. Never mutates — fix via ops.
+including a heading superseded by a later `# `. The parser drops such a line, so every writer
+refuses the document until the line is repaired by hand (see Rules). Validate never mutates;
+fix the others via ops.
 
 ## Plan archiving
 

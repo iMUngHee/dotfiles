@@ -112,7 +112,7 @@ worktree: .agents/worktrees/agent/a-current
 
     // ── Post-Impl notes surfaced on PlanInfo (closed-item-postimpl) ──
     assert.equal(closedView!.plan?.postImplNotes, "A note 6", "closed item's plan carries its Post-Impl notes");
-    // planInfo unit: extracts the section; placeholder-only (HTML comment) → "" (server adapter then normalizes to null)
+    // planInfo unit: extracts the section; placeholder-only (HTML comment) → ""
     assert.equal(j.planInfo("p.md", "---\nstatus: done\n---\n## Post-Implementation Notes\n\nhello\n").postImplNotes, "hello");
     assert.equal(j.planInfo("p.md", "---\nstatus: done\n---\n## Post-Implementation Notes\n\n<!-- placeholder -->\n").postImplNotes, "");
 

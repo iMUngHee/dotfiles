@@ -37,7 +37,7 @@ async function main() {
     const mem = parseBlocks(`# K — Memory\n\n- **decision** — \n  - Note: keep it\n  - Date: 2026-06-10\n`);
     assert.deepEqual(parseBlocks(serializeBlocks(mem.title, mem.blocks)), mem);
 
-    // ── orphans: content the parser drops, which the next write would destroy ──
+    // ── orphans: content the parser drops, which a write from the parsed model would destroy ──
     // A well-formed document reports none, so the guard never fires on ordinary data.
     assert.deepEqual(parsed.orphans, []);
     assert.deepEqual(closed.orphans, []);

@@ -827,8 +827,8 @@ export async function ensureSession({ root = process.cwd(), tool, sessionId, sto
     state = await resolveSessionState({ root, tool, sessionId, storeRoot });
   } catch (error) {
     // Prompt adapters run in every directory a session opens, and outside a repository
-    // there is no plan to route. resolve-session fails there on purpose: the pm-band
-    // pane hides itself on that failure. LC_ALL=C keeps git's message untranslated. Only
+    // there is no plan to route. resolve-session fails there on purpose: pm-band hides its
+    // band line on that failure. LC_ALL=C keeps git's message untranslated. Only
     // the "(or any parent ...)" form means no repository was found; a linked worktree whose
     // gitdir is gone also says "not a git repository" and stays a visible failure.
     const probe = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });

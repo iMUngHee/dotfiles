@@ -56,7 +56,7 @@ async function main() {
     assert.equal((await read(root, ".agents/state/current.txt")).trim(), "", "complete cleared current.txt");
     assert.equal((await cli("validate")).code, 0, "validate clean after complete");
 
-    // ── Path B: /design persist → 취소(close --status dropped) ──
+    // ── Path B: /design persist → 취소(complete --status dropped) ──
     const { plan: planB, cwd: cwdB } = await reservePlan(root, "feat-b");
     assert.equal((await runCli(cwdB, ["persist", "TKA", "feat-b", planB, "--title", "Feature B"])).code, 0);
     // 취소 uses the same terminal lifecycle transaction as retro.
