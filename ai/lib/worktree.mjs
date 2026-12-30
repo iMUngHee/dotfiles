@@ -413,15 +413,17 @@ async function ensureManagedWorktreeLocked({ main, root, id, base, baseCommit, s
   const persisted = existing ? assertReservationIdentity(existing, reservation) : reservation;
   if (!existing) await atomicWrite(paths.json, `${JSON.stringify(reservation, null, 2)}\n`);
 
-  if (!byPath) {
+  // Git keeps listing a worktree whose directory was deleted by hand; -f replaces that entry.
+  const present = byPath && await exists(join(targetAbs, ".git"));
+  if (!present) {
     await mkdir(dirname(targetAbs), { recursive: true });
     await assertManagedTargetPhysical(main, targetAbs);
-    if (branchCommit) runGit(main, ["worktree", "add", targetAbs, targetBranch]);
+    if (branchCommit) runGit(main, ["worktree", "add", ...(byPath ? ["-f"] : []), targetAbs, targetBranch]);
     else runGit(main, ["worktree", "add", "-b", targetBranch, targetAbs, expectedStart]);
   }
   await wireManagedStore(main, targetAbs);
   return {
-    status: byPath ? "reused" : "created",
+    status: present ? "reused" : "created",
     main_root: main,
     execution_root: targetAbs,
     base_branch: base,

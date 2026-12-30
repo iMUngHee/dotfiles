@@ -116,6 +116,16 @@ test("managed topology repairs wrong links and refuses non-empty real shared pat
   assert.equal(await readFile(join(conflictPath, ".agents", "tasks", "local.md"), "utf8"), "do not delete\n");
 });
 
+test("ensure brings back a worktree whose directory was deleted by hand", async (t) => {
+  const { root } = await fixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = await ensureManagedWorktree({ root, id: "deleted", base: "main" });
+  await rm(first.execution_root, { recursive: true });
+  const again = await ensureManagedWorktree({ root, id: "deleted", base: "main" });
+  assert.equal(again.status, "created");
+  assert.equal(git(first.execution_root, "branch", "--show-current"), "agent/deleted");
+});
+
 test("managed worktree creation rejects a symlinked physical escape before reservation or checkout writes", async (t) => {
   const { root } = await fixture();
   const outside = await realpath(await mkdtemp(join(tmpdir(), "managed-escape-outside-")));
