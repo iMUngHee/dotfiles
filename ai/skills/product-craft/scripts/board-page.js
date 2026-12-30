@@ -116,8 +116,9 @@ const looksFor = (s, group) => el("div", { className: "part" }, el("p", { textCo
       el("span", { className: "look" }, small(s, s.files[group.whole ? k : whole(s)], { s, part: group.name, look: k, whole: group.whole })),
       el("b", { textContent: letter(k) })))));
 function renderLooks() {
-  const s = now(), parts = all || sent ? [] : choicesIn(s);
-  const groups = [...(s.files.length > 1 && !spread && !all && !sent ? [{ name: "시안 고르기", options: s.files.length, whole: true }] : []), ...parts];
+  const s = now(), parts = all ? [] : choicesIn(s);
+  const groups = [...(s.files.length > 1 && !spread && !all ? [{ name: "시안 고르기", options: s.files.length, whole: true }] : []), ...parts];
+  $("looks").inert = Boolean(sent);
   const sig = JSON.stringify([s.i, groups]);
   if ($("looks").sig !== sig) {
     $("looks").sig = sig;
