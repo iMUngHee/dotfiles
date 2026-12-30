@@ -36,21 +36,17 @@ A valid return reports `Review status: COMPLETE`. An invalid return reports `Rev
 
 ### 1. Identify unique commits
 
-`<base>..HEAD` already excludes commits reachable from `<base>`, so no extra cross-reference is needed.
-
-Prefer `--first-parent` — it collapses each sync-merge from base into a single commit on the feature branch, making sync-merged code easy to identify and skip:
-
 ```bash
-git log --first-parent --oneline <base>..HEAD
+# Every commit of this branch, including those of a feature branch merged into it
+git log --topo-order --oneline HEAD --not <base> $(git rev-parse -q --verify origin/<base>)
+# For each merge in that list: what the person merging wrote
+git show --remerge-diff <merge>
 ```
 
-Fallback: if the branch has unusual merge topology and raw merge commits still appear in the output, use `--no-merges` to drop them entirely:
-
-```bash
-git log --no-merges --oneline <base>..HEAD
-```
-
-These are the ONLY commits to review. `git show <merge-commit>` prints a combined diff: only lines that differ from both parents, which is what the merge itself authored (a conflict resolution) — review those. The full sync-merged diff (`git show -m` or `--first-parent -p`) is code from base — SKIP it (per Step 5 Cross-verify).
+- Review each ordinary commit in the list, whether it was made here or arrived with a merged feature branch.
+- For a merge, review only its `--remerge-diff`: a conflict resolution, a side it dropped, or an edit made during the merge. No diff means the merge wrote nothing itself. The merged code is not part of it: a feature branch's commits are listed on their own, and base's commits belong to base.
+- `origin/<base>` is excluded because a sync merge can bring base commits that the local `<base>` does not have yet. Use the remote this branch syncs from when it is not `origin`.
+- `git log --first-parent --oneline <base>..HEAD` is an overview of how the branch grew. It hides the commits of merged feature branches, so it is not the list.
 
 ### 2. Context Preflight
 
@@ -90,8 +86,9 @@ Every finding must carry `[commit:<unique-sha>]`, `[context:<source-id>|none]`, 
 For each unique commit:
 
 ```bash
-git show <commit> --stat   # scope check
-git show <commit>          # full diff
+git show <commit> --stat            # scope check
+git show <commit>                   # full diff of an ordinary commit
+git show --remerge-diff <merge>     # a merge: only what it wrote itself
 ```
 
 Do NOT use `git diff <base>..HEAD` for line-level review — it includes sync-merged changes.
@@ -104,7 +101,7 @@ Do NOT use `git diff <base>..HEAD` for line-level review — it includes sync-me
 
 Before reporting any issue:
 1. Identify which commit introduced it
-2. If the commit is NOT unique (i.e., from a sync merge), do NOT flag it
+2. If the commit is not in the Step 1 list (base brought it in through a sync merge), do NOT flag it
 
 ### 6. Next step (optional)
 
