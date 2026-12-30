@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { env as environment } from "node:process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 
@@ -14,10 +15,19 @@ after(async () => {
 
 const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
-test("bootstrap backs up settings while excluding runtime locks and scratch directories", async () => {
-  const root = await mkdtemp(join(tmpdir(), "bootstrap-backup-"));
-  tempDirs.push(root);
-  const home = join(root, "home");
+async function fixture() {
+  const home = await mkdtemp(join(tmpdir(), "backup home "));
+  tempDirs.push(home);
+  const root = join(home, ".config");
+  execFileSync("git", ["clone", "--quiet", "--no-checkout", repo, root]);
+  const bin = join(root, "bin");
+  await mkdir(bin);
+  await writeFile(join(bin, "systemctl"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  const env = {
+    ...environment, HOME: home, PATH: bin + delimiter + environment.PATH,
+    XDG_CONFIG_HOME: root, XDG_DATA_HOME: join(home, ".local/share"),
+    XDG_STATE_HOME: join(home, ".local/state"), XDG_CACHE_HOME: join(home, ".cache"),
+  };
   await mkdir(join(root, "ai", "scripts"), { recursive: true });
   await copyFile(join(repo, "ai", "scripts", "bootstrap.sh"), join(root, "ai", "scripts", "bootstrap.sh"));
   // Stub deploy steps so the fixture never touches the real tool homes.
@@ -35,6 +45,16 @@ test("bootstrap backs up settings while excluding runtime locks and scratch dire
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
+  const run = (args, prelude = "") => {
+    const result = spawnSync("bash", ["-c", `${prelude}\nexec bash "$@"`, "_",
+      join(root, "ai/scripts/bootstrap.sh"), ...args], { cwd: root, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  };
+  return { home, run };
+}
+
+test("bootstrap backs up settings while excluding runtime locks and scratch directories", async () => {
+  const { home, run } = await fixture();
   for (const tool of [".claude", ".codex"]) {
     const source = join(home, tool);
     await mkdir(source, { recursive: true });
@@ -47,15 +67,15 @@ test("bootstrap backs up settings while excluding runtime locks and scratch dire
       await writeFile(join(source, runtime, "session.lock"), "runtime only\n");
     }
   }
-  const result = spawnSync("bash", [join(root, "ai", "scripts", "bootstrap.sh"), "--no-cleanup-backups"], {
-    encoding: "utf8",
-    env: { ...process.env, HOME: home },
-  });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  run(["--no-cleanup-backups"], `
+    stat() { if [ "$1" = -c ]; then printf 1; return 1; fi; printf 700; }
+    export -f stat
+  `);
   for (const tool of [".claude", ".codex"]) {
     const backup = (await readdir(home)).find((name) => name.startsWith(`${tool}.bak.`));
     assert.ok(backup, `${tool} backup created`);
     const saved = join(home, backup);
+    if (process.platform !== "win32") assert.equal((await stat(saved)).mode & 0o7777, 0o700);
     assert.deepEqual((await readdir(saved)).sort(), [".hidden-setting", "settings.json"]);
     assert.equal(await readFile(join(saved, "settings.json"), "utf8"), "fixture settings\n");
     assert.equal(await readFile(join(saved, ".hidden-setting"), "utf8"), "fixture hidden setting\n");

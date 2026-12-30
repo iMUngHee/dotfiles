@@ -65,7 +65,7 @@ backup_dir() {
     # misread, while GNU's -f means "file system" and would answer with
     # statistics rather than refusing. Windows has no mode bits to read, so
     # nothing is found and nothing is set.
-    dir_mode=$(stat -c %a "$src" 2>/dev/null || stat -f %Lp "$src" 2>/dev/null || echo "")
+    dir_mode=$(stat -c %a "$src" 2>/dev/null) || dir_mode=$(stat -f %Lp "$src" 2>/dev/null) || dir_mode=""
     case "$dir_mode" in
         [0-7][0-7][0-7] | [0-7][0-7][0-7][0-7]) chmod "$dir_mode" "$dest" ;;
     esac
