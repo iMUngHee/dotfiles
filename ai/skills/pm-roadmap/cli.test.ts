@@ -172,6 +172,15 @@ async function main() {
       "invalid_plan_status", "invalid_mapping", "missing_worktree", "branch_mismatch",
       "binding_store_unsafe", "binding_store_error",
     ], "typed unbound reasons are frozen for callers");
+    // A session that cannot be identified is named as the cause, not as an internal error.
+    for (const [tool, id, reason] of [["other", "s1", "invalid_tool"], ["claude", "", "missing_session_id"]] as const) {
+      Object.assign(process.env, { PM_SESSION_TOOL: tool, PM_SESSION_ID: id });
+      const selected = await piCli("select", "--plan", pi.plan);
+      assert.equal(selected.out.split("\n").at(-1), `session_binding: unbound (${reason}); do not retry select`);
+      assert.equal(selected.code, SESSION_BINDING_PARTIAL_EXIT);
+    }
+    delete process.env.PM_SESSION_TOOL;
+    delete process.env.PM_SESSION_ID;
     assert.ok((await cli("get", "pi-item")).out.includes("pi-item"), "persist created+linked the item");
     assert.equal((await piCli("complete", "ALPHA", "pi-item", "--plan", pi.plan, "--status", "done")).code, 0);
     assert.ok((await cli("recent")).out.includes("pi-item"), "completed item lands in recent");

@@ -96,7 +96,9 @@ async function bindLifecyclePlan(root: string, plan: string, operation: "persist
   if (result.status === "ok" && result.binding_status === "bound") {
     return { line: "session_binding: bound", code: 0 };
   }
-  const reason = SESSION_BINDING_FAILURE_SET.has(result.status) ? result.status : "binding_internal_error";
+  // Without a usable session identity the status is a plain `unbound`, and `reason` holds the cause.
+  const cause = result.status === "unbound" ? result.reason : result.status;
+  const reason = SESSION_BINDING_FAILURE_SET.has(cause) ? cause : "binding_internal_error";
   return {
     line: `session_binding: unbound (${reason}); do not retry ${operation}`,
     code: SESSION_BINDING_PARTIAL_EXIT,
