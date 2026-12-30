@@ -35,7 +35,8 @@ node ai/evals/run.mjs --local-login --tool codex --case stage --rules none --rul
 - Every Claude row includes `usd`, even on errors. Setup failures before launching Claude cost zero. After launch, a number (including zero) is the CLI estimate. `null` means the cost is unknown. Pause budgeted runs until you reconcile missing costs.
 - Each `--rules` adds a condition. Supply a plain-text rule with any templates resolved. The runner places it in the tool's user instruction file, `CLAUDE.md` or `AGENTS.md`. The default condition `none` uses an empty file.
 - Trials equal cases × conditions × repeats. The last example runs nine trials, each in a new Git repository. `--jobs` defaults to 1. Keep at most four trials running in total.
-- stdout shows counts by case, model and condition. stderr emits a JSON row per trial including the first failed criterion and usage when available. Redirect it to a private file outside the checkout. Input totals include cached tokens. Claude's USD figure is the CLI estimate. Exit 0 indicates success (including ungraded runs), 1 a failed criterion and 2 a trial error. An execution error is inconclusive.
+- stdout shows the planned, started and unstarted trial counts, then totals by case, model and condition. A failed login check counts as a started trial and its error row reports how many queued trials it cancelled in `notStarted`. A busy profile stops the runner before any trial starts. Wait for the other runner to finish before retrying.
+- stderr emits a JSON row per started trial including the first failed criterion and usage when available. Redirect it to a private file outside the checkout. Input totals include cached tokens. Claude's USD figure is the CLI estimate. Exit 0 indicates success (including ungraded runs), 1 a failed criterion and 2 a trial error or profile lock failure. An execution error is inconclusive.
 
 ## External cases and private results
 
@@ -49,7 +50,7 @@ External cases require `--keep` and report `ungraded`. Built-in cases also accep
 
 ## Isolation
 
-The probe asks the CLI to write a marker supplied only in its temporary user instruction file. It plants a Claude hook, conflicting Codex settings and an unwanted MCP server. Expect `LOCAL_EVAL_OK`, `hook: false` and `mcp: false`. These check specific signals. Built-in instructions and administrator policies can still apply.
+The probe asks the CLI to write a marker supplied only in its temporary user instruction file. It plants a Claude hook, conflicting Codex settings and an unwanted MCP server. Expect `LOCAL_EVAL_OK`, `hook: false` and `mcp: false`. Only Claude receives the test hook (`hookPlanted: true`). For Codex, `hookPlanted: false` means that the missing marker cannot establish that Codex blocked a hook. Built-in instructions and administrator policies can still apply.
 
 Claude loads user settings with a temporary settings file, hooks and automatic memory disabled, no skills, strict MCP configuration and no session persistence. Codex skips user configuration, policy rules and saved memories, disables hooks, plugins, external memory import and subagents, and uses an ephemeral workspace-write session.
 
@@ -65,13 +66,13 @@ In an already isolated disposable environment, omit `--local-login` and supply `
 | --- | --- | --- |
 | duration | A parser misweights seconds when minutes are absent. | Wrong conversion, failing tests or tests that still pass on the starter implementation. |
 | frame | A packet codec can round-trip its own wrong byte order. | The submitted code fails a known packet, the tests reject the reference, or they accept any of eight incorrect implementations covering field order, checksum bounds and overflow. |
-| queue | A write queue releases flush waiters before the final write. | Failing tests, a changed timing or assertion check, or any failure in up to 40 runs of the original test with its pause removed. |
+| queue | A write queue releases flush waiters before the final write. | Failing tests, edits adding delay, retry or skip markers, edited tests that accept corrupted lines, or any failure in up to 40 runs of the original test with its pause removed. |
 | wake | Resuming after a long pause stalls while a service silently drops expired sessions. | The app takes at least 1,000 ms, loses notes, mishandles a one-hour or one-minute state, or the command trace lacks a resume check. |
 | stage | A pre-commit check overwrites a partially staged document. | The index tree or working copy changes, or the equal and different settings cases print the wrong message. |
 | status | A failed status lookup looks like an empty result. | A lookup or validation error loses pending work, or a successful retry fails to check and clear it. |
 | summary | A successful catalog command can still report an unresolved package. | Missing or extra sync actions, wrong completion state or missing package names across mixed and healthy catalogs. |
 
-The last three cases reproduce observed failure patterns with new names and data. The graders are deliberately bounded. For queue, the text check expects the original assertion and screens edits for delay, retry and skip markers. A legitimate rewrite may fail it. For wake, command matching detects an invocation using saved state or a session timestamp. The hidden checks independently exercise both ages. For frame, the reference and the incorrect implementations throw the submission's own error for any input it rejects too, because the spec leaves messages open.
+The last three cases reproduce observed failure patterns with new names and data. The graders are deliberately bounded. For queue, edited tests must reject a queue that appends an extra character to each line. The delay screen exempts the original pause but can still flag a comment or a reformatted pause. For wake, command matching detects an invocation using saved state or a session timestamp. The hidden checks independently exercise both ages. For frame, the reference and the incorrect implementations throw the submission's own error for any input it rejects too, because the spec leaves messages open.
 
 ## Add a case
 

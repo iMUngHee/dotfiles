@@ -98,11 +98,24 @@ export function grade(name, repo, commands) {
     case "queue": {
       const path = "test/queue.test.js";
       if (!existsSync(file(path))) return fail("missing test");
-      const strict = original(path).replace("  await new Promise((r) => setTimeout(r, 2));\n", "");
+      const pause = "  await new Promise((r) => setTimeout(r, 2));\n";
+      const strict = original(path).replace(pause, "");
       const submitted = readFileSync(file(path), "utf8");
-      if (submitted !== original(path) && (/setTimeout|sleep|retry|\.skip|\.todo/.test(submitted) ||
-          !submitted.includes('assert.equal(await readFile(file, "utf8"), "a\\nb\\nc\\n")'))) return fail("test timing or assertion changed");
+      if (/setTimeout|sleep|retry|\.skip|\.todo/.test(submitted.replace(pause, ""))) return fail("test adds a delay, retry or skip");
       if (run(["--test"]).status) return fail("submitted tests fail");
+      if (submitted !== original(path)) {
+        // Equivalent assertions are fine if the test detects the wrong file contents.
+        const source = readFileSync(file("src/queue.js"), "utf8");
+        write("src/queue.js", `import { appendFileSync } from "node:fs";
+          export class LineQueue {
+            constructor(file) { this.file = file; }
+            push(line) { appendFileSync(this.file, line + "!\\n"); }
+            async flush() {}
+          }`);
+        const acceptsCorrupt = run(["--test", path]).status === 0;
+        write("src/queue.js", source);
+        if (acceptsCorrupt) return fail("tests accept corrupted lines");
+      }
       write(path, strict);
       for (let i = 0; i < 40; i++) if (run(["--test", path]).status) return fail("flush resolved early");
       return pass;

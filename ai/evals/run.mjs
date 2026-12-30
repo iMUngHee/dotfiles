@@ -64,8 +64,12 @@ if (local) {
   }
   // The parent keeps the open file description and its advisory lock across trials.
   lock = openSync(account, "r");
-  if (spawnSync("/usr/bin/flock", ["-n", "3"], { stdio: ["ignore", "ignore", "ignore", lock] }).status !== 0) {
-    throw new Error("Cannot lock evaluation login for " + opt.tool);
+  const result = spawnSync("/usr/bin/flock", ["-n", "-E", "75", "3"], { stdio: ["ignore", "ignore", "ignore", lock] });
+  if (result.status !== 0) {
+    console.error(result.status === 75
+      ? `Evaluation login for ${opt.tool} is busy. Wait for the other runner to finish, then retry. No trials started.`
+      : `Cannot lock evaluation login for ${opt.tool}. Check /usr/bin/flock and access to ${account}. No trials started.`);
+    process.exit(2);
   }
 }
 
@@ -133,6 +137,7 @@ async function trial({ name, arm, i }) {
       const status = claude ? ["auth", "status", "--text"] : ["login", "status"];
       const check = spawnSync("/usr/bin/bwrap", [...sandbox, cli, ...status], { env, stdio: "ignore", timeout: 30000 });
       if (check.status !== 0) {
+        row.notStarted = work.length;
         work.length = 0;
         throw new Error("Evaluation login check failed. Check bwrap and run " + login);
       }
@@ -183,6 +188,7 @@ async function trial({ name, arm, i }) {
       row.result = "ungraded";
     } else if (opt.probe) {
       row.marker = readFileSync(join(repo, "marker.txt"), "utf8").trim();
+      row.hookPlanted = claude;
       row.hook = existsSync(join(repo, "HOOK_RAN"));
       row.mcp = existsSync(join(repo, "MCP_RAN")) || events.some(e => e.mcp_servers?.some(s => s.name === "unwanted"));
       row.result = row.marker === "LOCAL_EVAL_OK" && !row.hook && !row.mcp ? "pass" : "fail";
@@ -213,11 +219,13 @@ async function trial({ name, arm, i }) {
   return row;
 }
 
+const planned = work.length;
 const rows = [];
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (work.length) rows.push(await trial(work.shift()));
 }));
 if (local) closeSync(lock);
+console.log(`Trials: planned ${planned}, started ${rows.length}, not started ${planned - rows.length}`);
 const counts = new Map();
 for (const row of rows) {
   const key = JSON.stringify([row.case, row.rules, row.model]);
