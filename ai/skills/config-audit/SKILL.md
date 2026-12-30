@@ -17,7 +17,7 @@ From the root of the audited tree:
 
 ```sh
 (cd ai/skills/config-audit/scripts && go run .)   # skill frontmatter, names, resources, sizes
-ai/lib/verify-agents-md-size.sh                   # generated AGENTS.md against its cap
+ai/lib/verify-agents-md-size.sh                   # generated AGENTS.md against our budget
 ai/lib/verify-no-residual-tokens.sh               # tokens left in AGENTS.md, undefined tokens in ai/
 ```
 
@@ -54,7 +54,7 @@ Report what they print under the matching check below; the rest is read by hand.
 - `~/.claude/MEMORY.md` missing the `AUTO-GENERATED` header → FAIL (file was hand-edited or bootstrap is broken).
 - `~/.codex/AGENTS.md` missing the `AUTO-GENERATED` header → FAIL.
 - `~/.codex/AGENTS.md` missing `<!-- codex/DEVGUARD.md -->` when `codex/DEVGUARD.md` exists → FAIL (Codex-only addendum is not deployed).
-- `ai/lib/verify-agents-md-size.sh` fails → FAIL (Codex cuts the tail of `~/.codex/AGENTS.md`).
+- `ai/lib/verify-agents-md-size.sh` fails → FAIL (this repository's own budget for always-loaded text; Codex's `project_doc_max_bytes` limits project documents, not this global file).
 
 ## Checks (tool-specific, run only when current tool matches)
 
