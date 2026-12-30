@@ -148,7 +148,10 @@ export type DeskDetail = {
 export type DeskSnapshot = {
   card: CardView | null
   board: BoardView | null
+  /** The last text card read for this session, or empty. */
   text: string
+  /** A later read failed, so `text` may no longer hold. `health` cannot say: it also covers the board. */
+  text_stale: boolean
   health: DeskHealth
 }
 
