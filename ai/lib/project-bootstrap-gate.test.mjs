@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { BASH, PASSING_CONFIG, esc, gateRepo, out, tsv, vars } from "./project-bootstrap-fixture.mjs";
+import { BASH, PASSING_CONFIG, esc, gateRepo, out, tsv, vars, withRemote } from "./project-bootstrap-fixture.mjs";
 
 test("gate collects every failure with its hint, selects fast checks and lists without running", (t) => {
   const g = gateRepo(t, {
@@ -544,6 +544,30 @@ register_checks() {
   r = push(wt, "wtb");
   assert.equal(r.status, 0, out(r));
   assert.deepEqual(state(), before);
+});
+
+test("the default branch takes only a commit that passed the full check", (t) => {
+  for (const branch of ["main", "trunk", "a main this clone does not know"]) {
+    const unknown = branch.startsWith("a ");
+    const target = unknown ? "main" : branch;
+    const g = withRemote(t, { branch: target });
+    if (unknown) g.git("remote", "set-head", "origin", "--delete");
+    const push = (name) => spawnSync("git", ["push", "origin", `HEAD:refs/heads/${name}`], { cwd: g.root, env: vars(), encoding: "utf8" });
+    g.put("broken", "");
+    g.commit("breaks the full tier");
+    const side = push("side");
+    assert.equal(side.status, 0, out(side));
+    assert.equal(g.run(["--passed"]).status, 0);
+    assert.equal(g.run(["--passed", "full"]).status, 1);
+    const refused = push(target);
+    assert.notEqual(refused.status, 0);
+    assert.match(out(refused), /remove the file broken/);
+    g.git("rm", "-q", "broken");
+    g.commit("mends it");
+    const landed = push(target);
+    assert.equal(landed.status, 0, out(landed));
+    assert.match(out(landed), /-- thorough: ok/);
+  }
 });
 
 const FORMAL_HEAD = "# name\tcommand\tcovers\tsynced\ttier\tproperty\n";

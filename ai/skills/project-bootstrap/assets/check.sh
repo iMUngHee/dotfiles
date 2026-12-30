@@ -3,7 +3,8 @@
 #
 #   scripts/check.sh                    full: every registered check
 #   scripts/check.sh --fast             the pre-push subset
-#   scripts/check.sh --passed           exit 0 when this clean HEAD already passed here
+#   scripts/check.sh --passed [full]    exit 0 when this clean HEAD already passed here; a fast
+#                                       pass does not count for full
 #   scripts/check.sh --list             print the registered check names and run nothing
 #   scripts/check.sh --write-baselines  rewrite the ratchet baselines to the current violations
 #   scripts/check.sh --base             print the base commit the checks compare against
@@ -22,15 +23,20 @@ unset $(git rev-parse --local-env-vars)
 cd "$(dirname "$0")/.."
 
 mode=full
-case "${1:-}" in
+accepted="fast|full"
+case "$*" in
 --fast) mode=fast ;;
 --passed) mode=passed ;;
+"--passed full")
+	mode=passed
+	accepted=full
+	;;
 --list) mode=list ;;
 --write-baselines) mode=baselines ;;
 --base) mode=base ;;
 "") ;;
 *)
-	echo "usage: scripts/check.sh [--fast | --passed | --list | --write-baselines | --base]" >&2
+	echo "usage: scripts/check.sh [--fast | --passed [full] | --list | --write-baselines | --base]" >&2
 	exit 2
 	;;
 esac
@@ -932,7 +938,7 @@ export CHECK_RESOLVED_BASE=$gate_base CHECK_BASE_ERROR
 
 if [ "$mode" = passed ]; then
 	# A run without a base never compared growth, so it never counts.
-	[ -n "$gate_base" ] && clean && [ -f "$passes" ] && grep -qE "^(fast|full) $(pass_key)\$" "$passes"
+	[ -n "$gate_base" ] && clean && [ -f "$passes" ] && grep -qE "^($accepted) $(pass_key)\$" "$passes"
 	exit
 fi
 

@@ -54,6 +54,26 @@ export function gateRepo(t, { config = PASSING_CONFIG, files = {}, branch = "mai
   return { root, at, put, git, run, commit };
 }
 
+// A gate whose fast tier passes and whose full tier fails while the file "broken" is there.
+export const TIERED_CONFIG = `tool_versions() { echo t; }
+register_checks() {
+  check quick fast "none" -- true
+  check thorough full "remove the file broken" -- test ! -e broken
+}
+`;
+/** gateRepo with a bare origin it has pushed to, and the hook on. */
+export function withRemote(t, options = {}) {
+  const g = gateRepo(t, { config: TIERED_CONFIG, ...options });
+  const remote = `${g.root}-remote`;
+  t.after(() => fs.rmSync(remote, { recursive: true, force: true }));
+  g.git("init", "-q", "--bare", "-b", options.branch ?? "main", remote);
+  g.git("remote", "add", "origin", remote);
+  g.git("push", "-q", "-u", "origin", "HEAD");
+  g.git("remote", "set-head", "origin", "--auto");
+  g.git("config", "core.hooksPath", ".githooks");
+  return { ...g, remote };
+}
+
 export const out = (r) => r.stdout + r.stderr;
 export const esc = (s) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 

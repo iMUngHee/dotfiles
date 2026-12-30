@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs the fast checks before every push. Turn it on once per clone (the
-# setting is shared by every worktree of the clone):
+# Runs the fast checks before every push, and the full checks before a push to
+# the default branch. Turn it on once per clone (the setting is shared by every
+# worktree of the clone):
 #
 #   git config core.hooksPath .githooks
 set -euo pipefail
@@ -19,21 +20,33 @@ if [ -n "$status" ]; then
 	exit 1
 fi
 
+# Everyone starts from the default branch, so what lands there has passed every
+# check. A clone that does not know its remote's default takes main and master.
+remote=${1:-origin}
+default=$(git symbolic-ref -q "refs/remotes/$remote/HEAD" 2>/dev/null) || default=
+default=${default#"refs/remotes/$remote/"}
+needs=
+
 # git gives one line per pushed ref: <local ref> <local sha> <remote ref> <remote sha>.
 head=$(git rev-parse HEAD)
-while read -r _ sha _ _; do
+while read -r _ sha target _; do
 	case "$sha" in *[!0]*) ;; *) continue ;; esac # all zeros: a deletion
 	if [ "$(git rev-parse "$sha^{commit}")" != "$head" ]; then
 		echo "pre-push: refusing to push $sha, which is not HEAD; check it out and push from there so the checks see what is pushed" >&2
 		exit 1
 	fi
+	case "${target#refs/heads/}" in
+	"${default:-main}" | "${default:-master}") needs=full ;;
+	esac
 done
 
-if scripts/check.sh --passed; then
-	echo "pre-push: HEAD already passed scripts/check.sh here; skipping the fast check"
+# shellcheck disable=SC2086 # no argument when a fast pass is enough
+if scripts/check.sh --passed $needs; then
+	echo "pre-push: HEAD already passed scripts/check.sh here; skipping the ${needs:-fast} check"
 	exit 0
 elif [ "$?" -ne 1 ]; then
 	echo "pre-push: could not check the pass record" >&2
 	exit 2
 fi
+[ -z "$needs" ] || exec scripts/check.sh
 exec scripts/check.sh --fast
