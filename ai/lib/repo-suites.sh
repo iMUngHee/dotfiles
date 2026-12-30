@@ -40,6 +40,7 @@ ai/scripts/tests/sync-back-manifest.test.mjs <- claude/scripts/sync-back.sh ai/A
 ai/scripts/tests/sync-back-settings.test.mjs <- claude/scripts/sync-back.sh ai/scripts/sync-back.sh githooks/pre-commit
 ai/scripts/tests/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/src/*.ts ai/skills/retro/SKILL.md
+ai/skills/product-craft/scripts/browser.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest
 ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/browser/scripts/selection.js ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 ai/skills/project-bootstrap/tests/growth.test.mjs <- ai/skills/design/SKILL.md ai/skills/retro/SKILL.md
 ai/skills/video/render.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest

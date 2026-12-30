@@ -53,6 +53,8 @@ toolbar, list row, dialog and form. In each, check:
 - **Local web**. Run *Scope before depth* at supported extremes (`--width 390`, default 1280).
   The browser skill's driver uses fresh Chromium contexts. Screen numbers follow URL order.
   Check each loaded state. After 8s without stable content a screen counts as unmeasured.
+  A note marks a screen that still had a request open or was moving, or that opened another
+  hash route. Check it before trusting its rows.
   For custom loaders or persistent progress bars use `--ready` with a loaded-state selector.
   The summary groups alerts by issue and element kind, with screen numbers and counts.
   Check clipped text and differing gaps first. Use `--all` for every row or

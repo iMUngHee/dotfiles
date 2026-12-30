@@ -18,10 +18,13 @@
     const elements = [root, ...root.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
     const role = node => node.getAttribute('role') || node.localName;
     const kind = node => node.classList.length ? role(node) + '.' + node.classList[0].slice(0, 32) : role(node);
+    // A form field named "id", "title" or "children" hides the form's own property.
+    const childrenOf = Object.getOwnPropertyDescriptor(Element.prototype, 'children').get;
     const name = element => {
+      const id = element.getAttribute('id');
       const generated = /^(?:react-aria|:r\w+:|[0-9a-f]{8}-[0-9a-f]{4}-)|_r_\w+_/i;
-      if (element.id && !generated.test(element.id)) return '#' + element.id;
-      const hint = element.getAttribute('aria-label') || element.title ||
+      if (id && !generated.test(id)) return '#' + id;
+      const hint = element.getAttribute('aria-label') || element.getAttribute('title') ||
         (element.matches('input,textarea,select,[contenteditable]') ? '' : element.innerText);
       const text = hint?.trim().replace(/\s+/g, ' ').slice(0, 24);
       if (/^(?:[a-z]+:|\/|~\/)/i.test(text)) return kind(element);
@@ -92,7 +95,7 @@
       const row = element.hasAttribute('data-measure-row') ||
         ((style.display.includes('flex') && style.flexDirection.startsWith('row') || style.display.includes('grid'))
           && style.alignItems === 'center');
-      const children = [...element.children].filter(visible).map(child => ({ child, rect: child.getBoundingClientRect() }));
+      const children = [...childrenOf.call(element)].filter(visible).map(child => ({ child, rect: child.getBoundingClientRect() }));
       // Ordinary prose leaves different amounts of unused line width for every sentence.
       if (peers ? element.matches(peers) : children.length || element.matches('button,[role="button"],[role="tab"]')) {
         const bounds = children.map(item => item.rect).filter(box => box.width && box.height);

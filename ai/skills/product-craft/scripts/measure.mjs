@@ -24,30 +24,36 @@ async function openBrowser() {
 }
 
 // A quiet network can still leave a spinner on screen while the app computes.
-async function settled({ ready, peers }) {
+async function settled({ ready, peers, limit }) {
   const visible = node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     && node.getClientRects().length;
   const shown = selector => [...document.querySelectorAll(selector)].some(visible);
   const loading = '[aria-busy="true"], progress, [role="progressbar"], .loading, .loader, .progress, .progress-bar, .spinner, .skeleton';
   const start = performance.now();
-  let last, since;
-  while (performance.now() - start < 8000) {
+  let last, since, state;
+  while (performance.now() - start < limit) {
     const main = [...document.querySelectorAll('main, [role="main"]')].find(visible) || document.body;
     const content = ready ? shown(ready) : !shown(loading) && main &&
       (main.innerText.trim() || [...main.querySelectorAll('button, input, img, canvas, iframe')].some(visible));
+    // Offsets ignore transforms, so an entry animation looks still. Endless ones never finish.
+    const moving = !ready && document.getAnimations().some(animation => animation.playState === 'running'
+      && Number.isFinite(animation.effect?.getComputedTiming().endTime));
     if (content && (!peers || shown(peers)) && document.fonts.status === 'loaded') {
       const layout = [...document.body.querySelectorAll('*')]
         .filter(node => node instanceof HTMLElement && visible(node))
         .map(node => [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight]).join('|');
       if (layout !== last) since = performance.now();
-      else if (performance.now() - since >= 400) return true;
+      else if (performance.now() - since >= 400) {
+        if (!moving) return 'still';
+        state = 'moving';
+      }
       last = layout;
     } else {
       last = undefined;
     }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  return false;
+  return state;
 }
 
 async function inspect(page, url, { width, ready, peers }) {
@@ -55,32 +61,58 @@ async function inspect(page, url, { width, ready, peers }) {
   // A sign-in redirect could measure the same screen in place of every requested route.
   await page.setRequestInterception(true);
   const requested = new URL(url);
+  // A hash router keeps its route behind "#/". Other hashes only point into the screen.
+  // Sign-in flows return tokens there, so compare a route but never print it.
+  const route = ({ hash }) => /^#!?\/./.test(hash) ? hash.split('?')[0] : '';
   function redirectPath(address) {
     const current = new URL(address);
-    if (current.origin === requested.origin && current.pathname === requested.pathname) return null;
-    return ['http:', 'https:'].includes(current.protocol) ? current.pathname : current.protocol;
+    if (current.origin !== requested.origin || current.pathname !== requested.pathname) {
+      return ['http:', 'https:'].includes(current.protocol) ? current.pathname : current.protocol;
+    }
+    return route(requested) && route(current) !== route(requested) ? 'another hash route' : null;
   }
-  let redirected;
+  let redirected, answered = 0;
+  const pending = new Set();
+  const done = request => { if (pending.delete(request)) answered = Date.now(); };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
   page.on('request', request => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
       redirected ||= redirectPath(request.url());
       if (redirected) return request.abort();
     }
+    // An event stream stays open for as long as the page does.
+    if (request.resourceType() !== 'eventsource') pending.add(request);
     return request.continue();
   });
   const response = await page.goto(url, { waitUntil: 'load', timeout: 15000 }).catch(() => null);
   if (redirected) throw new Unmeasured('redirect to ' + redirected);
   if (!response?.ok()) throw new Unmeasured(response ? 'HTTP ' + response.status() : 'navigation failed');
   // Single-page apps can normalize their query or hash without leaving the route.
-  const stable = await page.evaluate(settled, { ready, peers });
+  // Content that waits for data looks as still as finished content, unless a selector names the latter.
+  const quiet = () => ready || !pending.size && Date.now() - answered >= 400;
+  const deadline = Date.now() + 8000;
+  let state, settledOnce;
+  do {
+    state = await page.evaluate(settled, { ready, peers, limit: Math.max(1000, deadline - Date.now()) }).catch(error => {
+      if (!redirected) throw error;
+    });
+    settledOnce ||= state;
+  } while (state === 'still' && !quiet() && Date.now() < deadline);
   const destination = redirected || redirectPath(page.url());
   if (destination) throw new Unmeasured('redirect to ' + destination);
-  if (!stable) {
+  if (!settledOnce) {
     throw new Unmeasured('content not ready or unstable after 8s. Check --ready and --peers.');
   }
   const report = await page.evaluate(source);
   if (peers) report.boxes = await page.evaluate(peers => window.measureDOM({ peers }).boxes, peers);
   if (!report.boxes.length) throw new Unmeasured('no measurable content');
+  // Streams, polling and slow effects can outlast the wait on a finished screen, so say it and measure.
+  report.notes = [
+    !quiet() && 'a request was still open',
+    state !== 'still' && 'it was still moving',
+    !route(requested) && route(new URL(page.url())) && 'it opened another hash route',
+  ].filter(Boolean);
   return report;
 }
 
@@ -99,6 +131,9 @@ function print(reports, { peers, all }, total) {
   }
   const differing = [...groups].filter(([, variants]) => variants.size > 1);
   console.log(`Spacing: ${reports.size}/${total} screens measured, differing groups to review = ${differing.length}`);
+  for (const [screen, { notes }] of reports) {
+    if (notes.length) console.log(`Screen ${screen}: ${notes.join(', ')}. If this is not the loaded screen, name it with --ready.`);
+  }
   const priority = ['viewport', 'clipped-text', 'alignment', 'wrap', 'target-size', 'overflow'];
   alerts.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
   const causes = new Map();

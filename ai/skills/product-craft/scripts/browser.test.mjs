@@ -134,3 +134,50 @@ test('accepts rewritten queries, reports changed paths and groups generated IDs 
     return true;
   });
 });
+
+test('waits for data and finite animations, notices hash routes and survives shadowed form properties', async t => {
+  const pages = {
+    '/late': `<nav>Menu</nav><main id="app"><p>Loading...</p></main><script>
+      new EventSource('/events');
+      fetch('/data').then(response => response.text()).then(html => { app.innerHTML = html; });
+    </script>`,
+    '/enter': `<style>@keyframes up {from {transform:translateY(40px)}}
+      li {height:20px;margin:0;list-style:none;animation:up 1.2s both}
+      li:nth-child(2) {animation-delay:.3s} li:nth-child(3) {animation-delay:.6s}</style>
+      <main><ul class="cards" style="display:grid;gap:8px;margin:0;padding:0">
+      <li>One</li><li>Two</li><li>Three</li></ul></main>`,
+    '/form': `<form class="editor" style="display:grid;gap:6px"><input type="hidden" name="id">
+      <input name="title"><input name="children"></form>`,
+    '/hash': `<main>Sign in</main><script>location.hash = '#/signin#token=private'</script>`,
+    '/restless': `<style>@keyframes zoom {to {transform:scale(1.1)}}</style>
+      <main><div class="tiles" style="display:grid;gap:8px;animation:zoom 60s"><p>A</p><p>B</p></div><i id="slide"></i></main>
+      <script>fetch('/open'); location.hash = '#/home#token=private';
+      setInterval(() => { slide.style.cssText = 'display:block;height:' + (Date.now() % 97) + 'px'; }, 1300)</script>`,
+    '/leaves': `<main>Orders</main><script>setTimeout(() => { location.href = '/signin?private'; }, 200)</script>`,
+  };
+  const server = createServer((req, res) => {
+    if (req.url === '/events') return res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write(':\n\n');
+    res.setHeader('Content-Type', 'text/html');
+    if (req.url === '/open') return;
+    if (req.url === '/data') {
+      return setTimeout(() => res.end('<div class="list" style="display:grid;gap:8px"><p>A</p><p>B</p></div>'), 1500);
+    }
+    res.end('<!doctype html>' + pages[req.url]);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  await assert.rejects(measure('--all', ...['/late', '/enter', '/form', '/hash#/orders', '/leaves', '/restless'].map(path => origin + path)), error => {
+    assert.match(error.stderr, /4 unmeasured: redirect to another hash route/);
+    assert.match(error.stderr, /5 unmeasured: redirect to \/signin/);
+    assert.doesNotMatch(error.stderr + error.stdout, /private|Loading|\[object/);
+    assert.match(error.stdout, /4\/6 screens measured/);
+    assert.match(error.stdout, /Screen 6: a request was still open, it was still moving, it opened another hash route\./);
+    assert.equal(error.stdout.match(/^Screen \d/gm).length, 1);
+    assert.match(error.stdout, /6\tdiv\.tiles/);
+    assert.match(error.stdout, /1\tdiv\.list/);
+    assert.match(error.stdout, /2\tul\.cards.*\t0 0 0 0\t-\t8/);
+    assert.match(error.stdout, /3\tform\.editor/);
+    return true;
+  });
+});
