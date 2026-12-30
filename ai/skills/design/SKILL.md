@@ -120,6 +120,8 @@ When a decision is visual or structural enough that prose under-specifies it —
    | --- | --- | --- |
 
    Each row must be specific enough for `/verify` to run or observe directly; generic prose or a command that can pass before the implementation exists is not sufficient. These seed `/verify`'s truth conditions — without them verify must re-derive the goal from scratch.
+
+   Then list up to five inputs or states the request implies that no row covers, and add a row for each or say why it is left out.
 3. **Risks**: List what could break, what contract might be misread, and how each risk is bounded or mitigated.
 4. **Tasks**: Write each step as `- [ ] N. <step> — PASS: <output>`, numbered from 1; persist refuses any other form. During implementation, check each step off with `"$pm" plan-step check <plan> <N>` the moment it meets its PASS output, one step at a time.
 5. If planned output differs from actual during implementation, investigate
