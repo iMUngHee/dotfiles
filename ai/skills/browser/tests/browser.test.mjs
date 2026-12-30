@@ -217,6 +217,15 @@ test("session fetch reads with existing cookies and closes only its own tab on e
   } finally { await resume("stop"); }
 });
 
+test("stop ends the daemon without waiting for the 10 second kill timeout", async t => {
+  const { resume } = await openTab("/public", "--temporary", "--headless");
+  const start = performance.now();
+  assert.equal((await resume("stop")).code, 0);
+  const elapsed = Math.round(performance.now() - start);
+  t.diagnostic("stop ms=" + elapsed);
+  assert.ok(elapsed < 6000, "stop took " + elapsed + " ms");
+});
+
 test("a pending sync must not hide a late order or suggest reusing a closed tab", async () => {
   const result = await run("fetch", base + "/slow-orders", "main");
   assert.equal(result.code, 0, result.err);

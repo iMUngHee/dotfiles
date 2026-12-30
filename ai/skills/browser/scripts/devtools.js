@@ -1,22 +1,24 @@
-const { execFileSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const { existsSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { stripVTControlCharacters } = require("node:util");
+const { promisify, stripVTControlCharacters } = require("node:util");
 
 const vendor = process.env.AI_VENDOR_DIR || join(homedir(), ".local/share/ai-vendor");
 const cli = join(vendor, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools.js");
 
-function devtools(session, ...args) {
+// Never block the event loop during a CLI call. The socket of the previous request closes on a later turn, and the
+// daemon waits for it before exiting. A blocking stop hangs until the CLI kills the daemon after 10 seconds.
+async function devtools(session, ...args) {
   try {
-    return execFileSync(process.execPath, [cli, "--sessionId", session, ...args], {
+    await promisify(execFile)(process.execPath, [cli, "--sessionId", session, ...args], {
       env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1", CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1" },
-      encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 25000, maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true, timeout: 25000, maxBuffer: 16 * 1024 * 1024,
     });
   } catch (err) {
     // Do not expose the profile path or debugging endpoint in child errors.
-    const reason = err.code === "ETIMEDOUT" ? "timed out" : "failed";
+    const reason = err.killed ? "timed out" : "failed";
     const hint = args[0] === "start" ? "Check BROWSER_EXECUTABLE and the profile, or try --temporary." :
       "Check list_pages before retrying.";
     throw new Error(args[0] + " " + reason + ". " + hint);

@@ -175,7 +175,7 @@ async function main(args) {
       // The daemon outlives the browser and would silently reconnect on the next tab command.
       if (!endpoint || running && (saved?.epoch !== epoch() || saved.endpoint !== endpoint)) {
         if (!signingIn) {
-          if (running) run("stop");
+          if (running) await run("stop");
           rmSync(record, { force: true });
           running = false;
         }
@@ -211,7 +211,7 @@ async function main(args) {
       } catch (error) {
         if (!name) throw error;
         // Brave can leave DevToolsActivePort behind even after a normal exit.
-        if (running) run("stop");
+        if (running) await run("stop");
         rmSync(record, { force: true });
         throw new Error(running ? reconnect : "Could not attach. " + hint);
       }
@@ -272,7 +272,7 @@ async function main(args) {
       if (["upload", "hover"].includes(action) && !/^\d+_\d+$/.test(options[0])) throw new Error(usage);
       if (!resume && target) throw new Error("Use list_pages and pass --session ID before this action.");
       if (action === "stop") {
-        run("stop");
+        await run("stop");
         if (personalTabs) rmSync(record, { force: true });
         return;
       }
@@ -350,19 +350,19 @@ async function main(args) {
           // Initialize the first tab under the lock, then navigate independently.
           await withOwnerLock(join(homedir(), ".local/share/ai/browser.brave.lock"), "launch Brave", async () => {
             for (let attempt = 0; ; attempt++) {
-              run(...start);
+              await run(...start);
               try {
                 await daemon.call("list_pages", {}, { timeout: 8000 });
                 break;
               } catch {
                 if (!temporary || attempt > 0) throw new Error("Brave did not initialize. Check the browser window or set BROWSER_EXECUTABLE.");
                 console.error("Brave did not initialize. Retrying the empty temporary browser once.");
-                run("stop");
+                await run("stop");
               }
             }
           }, { retries: 600, retryMs: 50 });
         } else {
-          try { run(...start); }
+          try { await run(...start); }
           catch (error) {
             if (!named) throw error;
             throw new Error(label + " did not connect. " + hint);
@@ -404,7 +404,7 @@ async function main(args) {
       if (options.includes("--brief")) return console.log(require("node:util").stripVTControlCharacters(result.value));
       process.stdout.write(chunk(await daemon.call("take_snapshot", { pageId: page }, { textOnly: true })));
     } finally {
-      if (!keep) run("stop");
+      if (!keep) await run("stop");
     }
   }, { retries: signingIn ? 0 : 600, retryMs: 50 });
 }
