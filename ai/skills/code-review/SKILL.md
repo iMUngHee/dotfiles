@@ -18,7 +18,7 @@ Base branch: $ARGUMENTS (if empty, infer from branch naming or ask)
 
 Review inline by default, at any commit count. Dispatch only when the branch has more than ~1200 changed lines (insertions plus deletions in `git diff --shortstat <base>...HEAD`): a subagent starts from zero and its return has to be validated below, so it costs more than an inline review of a smaller branch.
 
-- **Claude Code**: `Agent(subagent_type: "reviewer", description: "<short>", prompt: "Base branch: <base>. Focus: <optional>. Branch: <current>. Unique commit/surface inventory: <...>. Requirement/convention source inventory: <...>. Past lesson inventory: <...>.")`
+- **Claude Code**: `Agent(subagent_type: "reviewer", description: "<short>", prompt: "Base branch: <base>. Focus: <optional>. Branch: <current>. Unique commit/surface inventory: <...>. Requirement/convention source inventory: <...>. Past lesson inventory: <...>. Earlier findings: <on a re-review: each one with its answer, and the last reviewed commit>.")`
 - **Codex CLI**: `codex exec` with the same focused prompt and provenance packet. The `spawn_agent` tool is explicit-request-only (not for auto-dispatch), so use a `codex exec` subprocess instead.
 
 The parent completes Steps 1–2 before dispatch. Do NOT re-run delegated per-commit analysis, synthesize missing preflight content, or retry an invalid return into success. Before surfacing it, mechanically validate:
@@ -110,7 +110,7 @@ Check each commit for:
 - **Security**: hardcoded keys or tokens, injection, path traversal, unsafe deserialization, XSS
 - **Scope**: changes beyond the commit's stated purpose
 
-When the same kind of problem appears more than once, report it once with every location, so one fix round covers all of them.
+When the same kind of problem appears more than once, report it once with every location, so one fix round covers all of them. Put it under the first commit that has it, with one `[commit:<sha>]` tag for each commit it is in.
 
 ### 4. Branch diff for context only
 
@@ -135,7 +135,7 @@ PR Review — <branch> vs <base>
 
 Commit <sha> — "<subject>"
 - ✓ <what holds>
-- ⚠️ or ❌ [commit:<sha>] [context:<source-id>|none] [status:Verified|Unverified] <file>:<line> — <problem>
+- ⚠️ or ❌ [commit:<sha>] [context:<source-id>|none] [status:Verified|Unverified] <file>:<line>, … — <problem>
   <short snippet>
 
 Pre-existing: <problems from before this branch that affect it, or none>
