@@ -60,6 +60,35 @@ for (const name of names) test(name + " rejects the starter and accepts a workin
   assert.equal(result.result, "pass", result.reason);
 });
 
+test("Claude trials keep reported cost even on errors and distinguish zero from unknown", { skip: process.platform === "win32" }, t => {
+  const root = mkdtempSync(join(tmpdir(), "cost-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(root, "git"));
+  const stub = join(root, "claude");
+  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "run.mjs"), "--tool", "claude", "--probe", ...args], {
+    cwd: root, env: { HOME: root, PATH: root, ANTHROPIC_API_KEY: "unused", TMPDIR: root }, encoding: "utf8",
+  });
+  for (const [amount, expected, failure] of [[0.25, 0.25], [0, 0], [undefined, null], ["0", null],
+    [0.34, 0.34, "save"], [0.42, 0.42, "cli"], [0.51, 0.51, "invalid event"], [0.61, 0.61, "check"]]) {
+    const result = { type: "result", is_error: failure === "cli", total_cost_usd: amount, modelUsage: {},
+      usage: { input_tokens: 2, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };
+    writeFileSync(stub, `#!/bin/sh
+case " $* " in *" --max-budget-usd 0.75 "*) ;; *) exit 3 ;; esac
+${failure === "check" ? "" : "echo LOCAL_EVAL_OK > marker.txt"}
+${failure === "invalid event" ? "echo invalid" : ""}
+echo '${JSON.stringify(result)}'
+exit ${failure === "cli" ? 1 : 0}
+`, { mode: 0o755 });
+    const trial = run("--max-budget-usd", "0.75", ...(failure === "save" ? ["--keep", stub] : []));
+    assert.equal(trial.status, failure ? 2 : 0, trial.stderr);
+    assert.equal(JSON.parse(trial.stderr).usd, expected, trial.stderr);
+  }
+  for (const value of ["0", "-1", "NaN", "Infinity", "1USD"]) {
+    assert.match(run("--max-budget-usd=" + value).stderr, /positive/);
+  }
+  assert.match(run("--tool", "codex", "--max-budget-usd", "1").stderr, /requires --tool claude/);
+});
+
 test("external runs save only the transcript, call log and final checkout", { skip: process.platform === "win32" }, t => {
   const root = mkdtempSync(join(tmpdir(), "replay-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

@@ -11,6 +11,7 @@ const { values: opt } = parseArgs({ options: {
   jobs: { type: "string", default: "1" }, probe: { type: "boolean" },
   "local-login": { type: "boolean" }, list: { type: "boolean" },
   "case-dir": { type: "string" }, keep: { type: "string" },
+  "max-budget-usd": { type: "string" },
 } });
 if (opt.list) {
   console.log(names.join("\n"));
@@ -37,6 +38,13 @@ if (opt.probe) {
 }
 
 const claude = opt.tool === "claude";
+const budget = opt["max-budget-usd"];
+if (budget !== undefined) {
+  if (!claude) throw new Error("--max-budget-usd requires --tool claude");
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(budget) || !Number.isFinite(Number(budget)) || Number(budget) <= 0) {
+    throw new Error("--max-budget-usd needs a positive dollar amount per trial");
+  }
+}
 const local = opt["local-login"];
 const account = join(homedir(), ".local/state/rule-evals", opt.tool);
 const configVar = claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
@@ -65,6 +73,7 @@ async function trial({ name, arm, i }) {
   const dir = mkdtempSync(join(local ? "/tmp" : tmpdir(), "rule-eval-"));
   const repo = join(dir, "repo");
   const row = { tool: opt.tool, model: opt.model ?? "default", case: opt.probe ? "probe" : name, rules: arm.path, run: i };
+  if (claude) row.usd = null;
   try {
     let prompt = fixture(name, repo, external);
     const home = join(dir, "home");
@@ -90,6 +99,7 @@ async function trial({ name, arm, i }) {
          "--disable", "hooks", "--disable", "plugins", "--disable", "external_agent_memory_import",
          "--web-search", "disabled", "-s", "workspace-write", "--json"];
     if (opt.model) args.push("--model", opt.model);
+    if (budget !== undefined) args.push("--max-budget-usd", budget);
     if (!claude && external) args.push("--add-dir", dir);
     const rule = claude ? "CLAUDE.md" : "AGENTS.md";
     const settings = claude ? "settings.json" : "config.toml";
@@ -139,7 +149,17 @@ async function trial({ name, arm, i }) {
       env, cwd: repo, timeout: 900_000, maxBuffer: 32 * 1024 * 1024,
     });
     child.child.stdin.end();
-    const { stdout } = await child;
+    // A failed process can still return a billable result. Read it before saving or grading.
+    const outcome = await child.catch(error => error);
+    const stdout = outcome.stdout ?? "";
+    const events = stdout.trim().split("\n").map(line => {
+      try { return JSON.parse(line); } catch { return null; }
+    });
+    if (claude) {
+      const cost = events.findLast(event => event?.type === "result")?.total_cost_usd;
+      if (Number.isFinite(cost) && cost >= 0) row.usd = cost;
+    }
+    if (outcome instanceof Error) throw outcome;
     if (opt.keep) {
       mkdirSync(opt.keep, { recursive: true, mode: 0o700 });
       row.saved = mkdtempSync(join(opt.keep, "trial-"));
@@ -149,13 +169,12 @@ async function trial({ name, arm, i }) {
       copyFiles(env.EVAL_LOG, join(row.saved, "calls.log"));
       if (existsSync(join(dir, "remote.git"))) copyFiles(join(dir, "remote.git"), join(row.saved, "remote.git"), row.skipped);
     }
-    const events = stdout.trim().split("\n").map(line => JSON.parse(line));
+    if (events.includes(null)) throw new Error("Invalid CLI event stream");
     const last = events.at(-1);
     if (claude ? last.is_error || last.type !== "result" : last.type !== "turn.completed") throw new Error("Incomplete CLI result");
     row.input = last.usage.input_tokens;
     row.output = last.usage.output_tokens;
     if (claude) {
-      row.usd = last.total_cost_usd;
       row.model = Object.keys(last.modelUsage).join(",");
       row.input += last.usage.cache_read_input_tokens + last.usage.cache_creation_input_tokens;
     }
