@@ -96,7 +96,8 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
 - **task `create|done|archive|restore` `<KEY>`** — task lifecycle. `archive` refuses if open items remain; `restore` re-activates an archived task.
 - **add `<id> <title>` (`--task KEY` | `--inbox`) [-p] [-o] [--note]** — append a workable unit (or an untriaged inbox item). `-o` takes a positive-integer order; `--note` attaches a note.
 - **persist / approve / complete / plan-step** — recoverable lifecycle commands. Persist
-  consumes reservation-bound staged bytes; approve changes plan+item together; complete
+  consumes reservation-bound staged bytes and refuses a checkbox under
+  `## Implementation Steps` that does not read `- [ ] N. <step>`; approve changes plan+item together; complete
   terminals plan+item/harvest together; plan-step serializes checkbox writes. Standalone
   variants journal only the plan. Call them from the plan's worktree or from main, which
   runs them in that worktree; another plan's worktree gets `execution root mismatch`.

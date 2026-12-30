@@ -12,6 +12,7 @@ import {
   parseFrontmatter, serializeFrontmatter, getFmField, inPmLoop, parseIdList,
   taskDir, taskFile, tasksDir, inboxPath, withLock, readStamped, writeCAS,
 } from "./store.ts";
+import { section } from "./join.ts";
 import { makeTarget, regularDescriptor, runTransaction as runTransactionRaw, type TransactionOptions, type TransactionTarget } from "./transaction.ts";
 import {
   listGitWorktrees,
@@ -705,6 +706,17 @@ export const reservedIds = (root: string, o: LockOpts = {}) => {
   return withLock(canonicalRoot, "reservedIds", () => reservedIdsImpl(canonicalRoot), o);
 };
 
+// The step grammar is also read by claude/mods/pm-band/hooks/plan.ts (stepsOf), which draws the
+// steps above the prompt. Change the two together.
+const STEP = /^- \[[ x]\] (\d+)\./gm;
+
+// plan-step finds a step by its number, so one without a number could never be checked off.
+function assertNumberedSteps(plan: string): void {
+  const bad = section(plan, "Implementation Steps").split("\n")
+    .filter((line) => /^\s*[-*+] \[[ xX]\]/.test(line) && line.search(STEP) < 0);
+  if (bad.length) throw new OpError(`every implementation step must read '- [ ] N. <step>', or plan-step cannot find it; fix the plan and stage it again: ${JSON.stringify(bad[0].trim())}${bad.length > 1 ? ` and ${bad.length - 1} more` : ""}`);
+}
+
 async function reconcileMappedPlanOwner(root: string, id: string, planPath: string, key?: string): Promise<{ outcome: "persisted_selected" | "persisted_parked" }> {
   const canonical = await readStamped(pathJoin(root, planPath));
   const fields = canonical ? parseFrontmatter(canonical.content).fields : [];
@@ -785,7 +797,10 @@ async function _createPlanAndBacklogItem(
       if (getFmField(stagedFm, field) !== expected) throw new OpError(`staged plan ${field} does not match reservation`);
     }
     if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
-    if (!canonical) targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
+    if (!canonical) {
+      assertNumberedSteps(ownerContent);
+      targets.push(await makeTarget(root, pathJoin(root, planPath), regularDescriptor(ownerContent)));
+    }
     const targetRoot = pathJoin(root, reservation.worktree);
     const targetObserved = await readState(targetRoot, "current.txt");
     if (targetObserved && targetObserved !== planPath) throw new OpError(`target current conflict: ${targetObserved}`);
@@ -838,6 +853,7 @@ export const createStandalonePlan = async (root: string, id: string, planPath: s
         throw new OpError(`standalone plan owner does not match reservation '${id}'`);
       }
       if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
+      if (!canonical) assertNumberedSteps(ownerContent);
       const targetRoot = pathJoin(main, data.worktree);
       const targetObserved = await readState(targetRoot, "current.txt");
       if (targetObserved && targetObserved !== planPath) throw new OpError(`target current conflict: ${targetObserved}`);
@@ -977,8 +993,6 @@ export const standaloneComplete = (root: string, planPath: string, status: "done
   }, o);
 };
 
-// The step grammar `- [ ] N.` is also read by claude/mods/pm-band/hooks/plan.ts (stepsOf),
-// which draws the steps above the prompt. Change the two together.
 export const planStep = (root: string, planPath: string, step: number, checked: boolean, o: LockOpts = {}) =>
   withLock(root, "planStep", async () => {
     if (!Number.isInteger(step) || step < 1) throw new OpError("plan step must be a positive integer");
@@ -987,7 +1001,7 @@ export const planStep = (root: string, planPath: string, step: number, checked: 
     if (!stamped) throw new OpError(`plan not found: ${planPath}`);
     let seen = 0;
     let found = false;
-    const next = stamped.content.replace(/^- \[[ x]\] (\d+)\./gm, (line, number) => {
+    const next = stamped.content.replace(STEP, (line, number) => {
       seen++;
       if (Number(number) !== step) return line;
       found = true;
