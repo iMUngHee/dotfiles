@@ -19,8 +19,8 @@ Take from the chosen reference, measured rather than estimated:
 | Depth | Shadows or layering, exactly as used, or their absence |
 | Spacing | The base step and the gaps that repeat: page padding, gaps between groups, row height, control height |
 | Density | How much fits on a screen at the default window size |
-| Icons | The set, size, stroke weight, filled or outline |
-| Motion | What moves, for how long, and what never moves |
+| Icons, imagery | The set, size, stroke weight, filled or outline; where pictures sit and how big |
+| Motion | What moves, for how long, and what never moves, if you could observe it |
 | Signature | The one or two details that make the reference feel finished, and how this app will have its own equivalent |
 
 Every value says how it was arrived at, as one of:
@@ -46,9 +46,9 @@ Check the direction against three things before building:
 - **The host ceiling.** Everything in it can actually be drawn by this toolkit.
 - **Legibility.** Text and essential indicators are readable against their backgrounds in
   every theme the surface supports, and state is never carried by colour alone.
-- **Sameness.** Put it beside a stock app of this toolkit. If it could be mistaken for one, it
-  has not taken enough from the reference. Looking related to the owner's other apps is
-  wanted, not a failure.
+- **A counterpart for every part.** For each kind of part (title bar, tree, tabs, row, code,
+  menu, empty state) name the capture of a real product it follows; the owner's own earlier work
+  counts. A part without one is a default: that is how stock controls and generic cards get in.
 
 ## Candidates, when the owner is choosing
 

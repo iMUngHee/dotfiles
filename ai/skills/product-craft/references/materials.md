@@ -29,17 +29,8 @@ product and the screen, at the largest size you can get. For a live web product,
 yourself at the widths that matter. Record the URL each came from. A reference you only read
 about is not a reference.
 
-**Read each one for what it actually does**, at the level you can carry over:
-
-- Layout: what occupies the window, in what proportions, and what is absent.
-- Palette: the actual colours — background layers, text levels, accent, borders. Sample them
-  from the screenshot or read them from the page's styles.
-- Type: families, the sizes in use, the weights, how many levels there are.
-- Shape and depth: corner radii, borders versus shadows, how surfaces are separated.
-- Density and rhythm: row heights, padding, the gaps that repeat.
-- Icons and imagery: outline or filled, stroke weight, where imagery appears and how big.
-- Motion, where you can observe it.
-- The one or two things that make it feel finished rather than assembled.
+**Read each one for what it actually does**: what occupies the window, in what proportions, what
+is absent, and every row of the table in `interface.md`, sampled or read from the styles.
 
 Write those down as values. "Calm, restrained borders" is what a reference turns into when it
 has been thrown away; `#0f1115` background, 1px `#ffffff14` separators, 13/20 body, 8px radius

@@ -91,6 +91,9 @@ once in UI code usually is one. `--json` gives every location.
 Then compare screens with each other: the same kind of thing (section header, secondary
 text, list row, primary button) looks the same everywhere it appears.
 
+Last, measure the contract's values on the build: a row height taken from the reference is often
+lost.
+
 ## 4. Use it
 
 Walk every journey in the contract on the running build, step by step, by actually
@@ -143,6 +146,11 @@ can now tell. Then give it only:
 
   *Do not praise.*
 
+Give another new reviewer nothing but pairs: each part of the build beside its counterpart
+(`interface.md`), cut out at the same scale, unlabelled. Ask which is better made and what it does
+that the other does not. Each difference is a recorded departure or a finding, even a habit no
+ban list names yet.
+
 Hold the answers against what the contract says each screen and control is for. A wrong guess
 or an "I don't know" is a finding of at least `degrades`, even when the reviewer listed no
 defect there. Check every other finding against the capture before accepting it: a reviewer who
@@ -156,7 +164,7 @@ what they needed to continue. Record when they could only see captures.
 ## 6. Hold it against what the owner has said
 
 Go through the owner's earlier remarks recorded in Product Context, one by one, on the running
-build. One that would be made again blocks.
+build. One that would be made again blocks, whatever the contract or a reviewer says.
 
 ## Findings
 

@@ -53,9 +53,9 @@ rewriting its older sections.
 
 ## The loop
 
-Each step names its reference files. Read them when you reach it, not before. Each of steps
-1–4 ends by writing its result into `design-contract.md` before the next begins, because the
-build and the review are checked against it. Written afterwards, it only describes what was made.
+Read a reference file when a step names it, not before. Each of steps 1–4 ends by writing its
+result into `design-contract.md` before the next begins, because the build and the review are
+checked against it. Written afterwards, it only describes what was made.
 
 ### 1. Frame
 
@@ -69,8 +69,8 @@ Then find **what the owner has already said** about this surface and others like
 contract's Decision Log, the project's notes, and their own prompts in the tools' histories
 (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`). Read these through rather than searching
 for a word; people write "why is this here", not "UI". Copy every remark that would apply here
-into Product Context, in their words and without anything private. Having to say a thing twice
-is the fault an owner forgives least, so go through the list again before showing anything.
+into Product Context, in their words and without anything private. Each is an answer: follow it,
+never ask it again, and reread the list before showing anything.
 
 ### 2. Materials — `references/materials.md`
 

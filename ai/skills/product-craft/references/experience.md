@@ -36,10 +36,10 @@ it:
 - **Which two situations look alike and must end differently?** Ticks on Monday and Tuesday and
   ticks on Monday and Wednesday are both two; only one is a streak.
 
-The owner's data and the host ceiling stay fixed. Where the goal pulls against something the
-owner said, keep what they were after and put the choice first in **Decided for you**. Record the
-goal, the argument against it and what was dropped to reach it, and after the review how far the
-build got. Only then name the screens, how they connect and what dominates each.
+What the owner has said, their data and the host ceiling stay fixed: an answer that goes against
+a remark of theirs is wrong, not a question to ask them. Record the goal, the argument against it
+and what was dropped to reach it, and after the review how far the build got. Only then name the
+screens, how they connect and what dominates each.
 
 ## 2. What the goal left out: objects × actions
 

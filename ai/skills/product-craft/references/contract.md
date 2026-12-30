@@ -55,8 +55,8 @@ The direction in one line naming its reference. The value table: colour, type, s
 spacing, density, icons, motion — each value with its source.
 
 ## Component Rules
-Each component kind in use: how it looks in each state, in the values above, and which
-library component realises it.
+Each component kind in use: the capture it follows, how it looks in each state, in the values
+above, and which library component realises it.
 
 ## Responsive & Accessibility
 Behaviour at the smallest and largest supported size and at scaled displays; themes
