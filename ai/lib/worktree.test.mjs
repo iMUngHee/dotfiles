@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -710,6 +710,39 @@ test("validation reports provisional, abandoned, handoff, and orphan reservation
   report = await validateManagedWorktrees(root);
   assert.equal(report.issues.some((issue) => issue.code === "orphan_reservation_stage" && issue.id === "orphan"), true);
   assert.equal(report.issues.some((issue) => issue.code === "orphan_reservation_temp"), true);
+});
+
+test("validate --all warns about the worktrees that finished plans leave behind", async (t) => {
+  const { root } = await fixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const finish = async (id, status = "done") => {
+    const mapped = await mappedPlan(root, id, { status });
+    await unlink(reservationPaths(root, id).json);
+    await writeFile(join(mapped.execution_root, ".agents", "state", "current.txt"), "");
+    return mapped;
+  };
+  const left = await finish("left-over");
+  const moved = await finish("moved-on", "dropped");
+  git(moved.execution_root, "checkout", "-b", "agent/next-work");
+  const pruned = await finish("pruned");
+  await pruneManagedWorktree({ root, plan: pruned.plan });
+  const reused = await finish("reused");
+  await writeFile(join(root, ".agents/plans/2026-07-23-owner.md"), (await readFile(join(root, reused.plan), "utf8")).replace("id: reused", "id: owner").replace("status: done", "status: active"));
+
+  assert.deepEqual(await validateManagedWorktrees(root), { ok: true, issues: [], warnings: [], reservations: [] }, "only --all looks at finished plans");
+  const report = await validateManagedWorktrees(root, { all: true });
+  assert.equal(report.ok, true, "a worktree may still be needed until its branch is merged");
+  assert.deepEqual(report.warnings, [
+    { code: "finished_plan_worktree", plan: left.plan, status: "done", worktree: left.worktree },
+    { code: "finished_plan_worktree_reused", plan: moved.plan, status: "dropped", worktree: moved.worktree, expected: moved.branch, actual: "agent/next-work" },
+  ]);
+  assert.equal(git(root, "worktree", "list", "--porcelain").includes(left.execution_root.replaceAll("\\", "/")), true, "validate removes nothing");
+
+  const archived = left.plan.replace("plans/", "plans/archive/");
+  await mkdir(join(root, ".agents/plans/archive"));
+  await rename(join(root, left.plan), join(root, archived));
+  assert.equal((await validateManagedWorktrees(root, { all: true })).warnings.some((warning) => warning.plan === archived), true, "archiving the plan does not hide its worktree");
+  assert.equal((await pruneManagedWorktree({ root, plan: archived })).removed, true);
 });
 
 test("prune requires a terminal plan, refuses current/dirty worktrees, and preserves the branch", async (t) => {

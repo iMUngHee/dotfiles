@@ -99,8 +99,12 @@ node "$engine" prune --root "$root" --plan <terminal-plan-path>
 
 `validate` lists clean provisional reservations separately and fails on abandoned
 dirty/committed/current/missing worktrees, incomplete ownership handoffs, invalid
-mappings, and orphan reservation stage/temp artifacts. Provisional prune is the same
-safe operation as cancellation; it never removes a current, dirty, committed, or
+mappings, and orphan reservation stage/temp artifacts. With `--all` it also lists in
+`warnings`, without failing, each worktree that a finished plan left behind:
+`finished_plan_worktree` can be pruned once its branch is merged, and
+`finished_plan_worktree_reused` is on another branch, which prune refuses.
+
+Provisional prune is the same safe operation as cancellation; it never removes a current, dirty, committed, or
 plan-owned worktree. Untouched detection compares HEAD with reservation `start_commit`
 (`base_commit` only for legacy reservations). Terminal prune derives the branch/worktree from a `done` or
 `dropped` plan under the PM lock; a caller-supplied terminal flag is never trusted.

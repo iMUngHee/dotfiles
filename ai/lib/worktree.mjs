@@ -1024,15 +1024,18 @@ export async function validateManagedWorktrees(root = process.cwd(), { all = fal
     const { withLock } = await import("../skills/pm-roadmap/store.ts");
     return withLock(main, "validateManagedWorktrees", async () => {
       const issues = [];
+      const warnings = [];
       const reservations = [];
       const owners = new Map();
       const worktrees = listGitWorktrees(main);
-      const plansDir = join(main, ".agents", "plans");
       const current = (await readText(join(checkout, ".agents", "state", "current.txt"))).trim();
       const planEntries = [];
+      const finished = [];
       if (all) {
-        for (const file of (await readdir(plansDir).catch(() => [])).filter((name) => name.endsWith(".md"))) {
-          planEntries.push({ rel: `.agents/plans/${file}`, markdown: await readText(join(plansDir, file)) });
+        for (const dir of [".agents/plans", ".agents/plans/archive"]) {
+          for (const file of (await readdir(join(main, dir)).catch(() => [])).filter((name) => name.endsWith(".md")).sort()) {
+            planEntries.push({ rel: `${dir}/${file}`, markdown: await readText(join(main, dir, file)) });
+          }
         }
       } else if (current) {
         try {
@@ -1046,6 +1049,7 @@ export async function validateManagedWorktrees(root = process.cwd(), { all = fal
         const fields = parseFrontmatter(markdown);
         if (!["draft", "active"].includes(fields.status)) {
           if (!all) issues.push({ code: "stale_current_plan", plan: rel, status: fields.status || null });
+          else if (fields.worktree) finished.push({ rel, fields });
           continue;
         }
         if (!fields.base_branch || !/^[0-9a-f]{40}$/i.test(fields.base_commit || "") || !fields.branch || !fields.worktree) {
@@ -1064,6 +1068,16 @@ export async function validateManagedWorktrees(root = process.cwd(), { all = fal
         const entry = worktrees.find((item) => samePath(item.path, target));
         if (!entry) issues.push({ code: "missing_plan_worktree", plan: rel, worktree: fields.worktree });
         else if (entry.branch !== fields.branch) issues.push({ code: "plan_branch_mismatch", plan: rel, expected: fields.branch, actual: entry.branch });
+      }
+
+      // Not an issue: the branch may still wait for its merge, or carry other work by now.
+      for (const { rel, fields } of finished) {
+        const target = resolve(main, fields.worktree);
+        const entry = worktrees.find((item) => samePath(item.path, target));
+        if (!entry || owners.has(target)) continue;
+        const warning = { plan: rel, status: fields.status || null, worktree: fields.worktree };
+        if (entry.branch === fields.branch) warnings.push({ code: "finished_plan_worktree", ...warning });
+        else warnings.push({ code: "finished_plan_worktree_reused", ...warning, expected: fields.branch, actual: entry.branch });
       }
 
       const reservationDir = join(main, ".agents", "worktree-reservations");
@@ -1126,7 +1140,7 @@ export async function validateManagedWorktrees(root = process.cwd(), { all = fal
           issues.push({ code: "orphan_reservation_temp", file });
         }
       }
-      return { ok: issues.length === 0, issues, reservations };
+      return { ok: issues.length === 0, issues, warnings, reservations };
     });
   });
 }
