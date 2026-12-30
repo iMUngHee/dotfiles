@@ -81,8 +81,14 @@ reference, and redraw. Do not adjust the same three.
 The board puts the viewer beside an A2UI panel and hands the owner's answer back to you as
 data. The owner picks a candidate, tunes the tokens you expose with a live preview, and pins
 places to change. It is served by `../scripts/board.mjs` (relative to this file); its look
-and journeys are in `../design-contract.md`. You compose the panel for each round from the
-board catalog. `node <skill>/scripts/board.mjs catalog` prints that catalog: the basic A2UI
+and journeys are in `../design-contract.md`.
+
+Before the first catalog lookup, run `npm install --prefix <skill>` once in the skill
+directory. If Node is unavailable or installation fails, use the viewer and ask for
+a number in the conversation.
+
+Compose the panel for each round from the board catalog.
+`node <skill>/scripts/board.mjs catalog` prints the basic A2UI
 components plus CandidatePicker, Heading, Hint, SubmitButton, CommentField, ColorToken,
 SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
 
@@ -113,8 +119,7 @@ SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
      page.
    - serve refuses a surface that breaks the catalog or the control contract (exit 2), and
      warns about a token no candidate can preview.
-5. Run `npm install --prefix <this skill's directory>` once. Then start
-   `node <skill>/scripts/board.mjs serve <dir>` as a background process, read its line
+5. Start `node <skill>/scripts/board.mjs serve <dir>` as a background process, read its line
    `board: ready <url> round=<round>`, and give the owner the url.
 6. Run `node <skill>/scripts/board.mjs wait <dir> --round <round>` in the foreground.
    - It prints the answer as one JSON line and exits 0.
