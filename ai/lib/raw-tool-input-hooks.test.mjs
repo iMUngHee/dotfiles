@@ -261,6 +261,15 @@ for (const [runtime, tool] of [["claude", "Bash"], ["codex", "functions.exec_com
     }
   });
 
+  test(`${runtime} blocks key files that have a fixed name`, () => {
+    for (const name of [".npmrc", "~/.netrc", "~/.ssh/id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]) {
+      const result = run("protect-files.sh", tool, { command: `cat ${name}` }, process.env, runtime);
+      assert.equal(result.status, 2, name);
+      const edit = run("protect-files.sh", "Edit", { file_path: name, new_string: "fixture" }, process.env, runtime);
+      assert.equal(edit.status, 2, name);
+    }
+  });
+
   test(`${runtime} still blocks when the code forms cannot be filtered out`, () => {
     const broken = mkdtempSync(join(root, "broken-sed-"));
     writeFileSync(join(broken, "sed"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
