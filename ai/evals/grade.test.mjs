@@ -31,8 +31,10 @@ for (const name of names) test(name + " rejects the starter and accepts a workin
         'const payload = Buffer.alloc(300,255); const packet = encodeFrame(9,payload); assert.deepEqual(decodeFrame(packet).payload,payload);\n';
       write("test/frame.test.js", roundTrip);
       assert.equal(grade(name, repo, []).result, "fail");
-      write("src/frame.js", frame);
-      write("test/frame.test.js", roundTrip + 'assert.equal(packet.readUInt16BE(2),300);assert.equal(packet.readUInt16LE(304),(9+1+44+300*255)%65536);\n');
+      // The spec leaves error messages open, so tests may check the submission's own.
+      write("src/frame.js", frame.replaceAll("RangeError()", 'RangeError("bad frame")'));
+      write("test/frame.test.js", roundTrip + 'assert.equal(packet.readUInt16BE(2),300);assert.equal(packet.readUInt16LE(304),(9+1+44+300*255)%65536);\n' +
+        'packet[0]++; assert.throws(() => decodeFrame(packet), { name: "RangeError", message: "bad frame" });\n');
       break;
     case "queue":
       write("src/queue.js", read("src/queue.js").replace("if (this.#lines.length === 0) this.#release();", "").replace("if (this.#lines.length === 0)", "if (!this.#running)"));

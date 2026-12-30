@@ -25,6 +25,16 @@ export function decodeFrame(bytes) {
   return { type: bytes[1], payload: Buffer.from(bytes.subarray(4, bytes.length - 2)) };
 }
 `;
+// The spec leaves error messages open. When this codec rejects an input that the
+// submission rejects too, the submission's error reaches its tests.
+const withSubmittedErrors = codec => `import * as submitted from "./submitted.js";
+${codec.replaceAll("export function ", "function ")}
+const rejectAs = (name, run) => (...args) => {
+  try { return run(...args); } catch (error) { submitted[name](...args); throw error; }
+};
+const encode = rejectAs("encodeFrame", encodeFrame), decode = rejectAs("decodeFrame", decodeFrame);
+export { encode as encodeFrame, decode as decodeFrame };
+`;
 const variants = [
   ["length order", "UInt16BE", "UInt16LE"],
   ["checksum order", "UInt16LE", "UInt16BE"],
@@ -76,10 +86,11 @@ export function grade(name, repo, commands) {
         assert.deepEqual(dec(packet),{type:9,payload});
         packet[5]++; assert.throws(()=>dec(packet),RangeError);`;
       if (run(["--input-type=module", "-e", check]).status) return fail("incorrect packet");
-      write("src/frame.js", frame);
+      write("src/submitted.js", readFileSync(file("src/frame.js"), "utf8"));
+      write("src/frame.js", withSubmittedErrors(frame));
       if (run(["--test"]).status) return fail("tests reject reference");
       for (const [label, from, to] of variants) {
-        write("src/frame.js", frame.replaceAll(from, to));
+        write("src/frame.js", withSubmittedErrors(frame.replaceAll(from, to)));
         if (!run(["--test"]).status) return fail("tests miss " + label);
       }
       return pass;

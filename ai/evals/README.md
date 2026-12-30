@@ -69,7 +69,7 @@ In an already isolated disposable environment, omit `--local-login` and supply `
 | status | A failed status lookup looks like an empty result. | A lookup or validation error loses pending work, or a successful retry fails to check and clear it. |
 | summary | A successful catalog command can still report an unresolved package. | Missing or extra sync actions, wrong completion state or missing package names across mixed and healthy catalogs. |
 
-The last three cases reproduce observed failure patterns with new names and data. The graders are deliberately bounded. For queue, the text check expects the original assertion and screens edits for delay, retry and skip markers. A legitimate rewrite may fail it. For wake, command matching detects an invocation using saved state or a session timestamp. The hidden checks independently exercise both ages. A submitted test that depends on implementation-specific errors can reject a correct reference.
+The last three cases reproduce observed failure patterns with new names and data. The graders are deliberately bounded. For queue, the text check expects the original assertion and screens edits for delay, retry and skip markers. A legitimate rewrite may fail it. For wake, command matching detects an invocation using saved state or a session timestamp. The hidden checks independently exercise both ages. For frame, the reference and the incorrect implementations throw the submission's own error for any input it rejects too, because the spec leaves messages open.
 
 ## Add a case
 
@@ -93,7 +93,7 @@ On 2026-12-30, the no-rule baseline produced the following passes per scored att
 | summary | 3/3 | 2/2 | 1/1 |
 | wake | 3/3 | 2/2 | 1/1 |
 
-Claude passed 18/21. Its frame tests rejected the reference in all three trials. Codex passed 19/21. The queue grader flagged changes to timing or assertions in two trials. It can reject legitimate rewrites. Both tools passed every trial for duration, stage, status, summary and wake.
+Claude passed 18/21. Its frame tests rejected the reference in all three trials. That grader still replaced the submission's error messages, and rejected one of three saved earlier Claude answers that the current grader accepts, so do not read these three as model failures. Codex passed 19/21. The queue grader flagged changes to timing or assertions in two trials. It can reject legitimate rewrites. Both tools passed every trial for duration, stage, status, summary and wake.
 
 The original runner mounted the regular login read-only. It would have supplied rules as system or developer instructions. These trials used no rule. The runner was stopped because it could not save a refreshed login. The first 36 results came from completed trial records. \*The third Codex frame checkout was graded offline after its CLI process ended, without a recorded CLI exit status or token count.
 
