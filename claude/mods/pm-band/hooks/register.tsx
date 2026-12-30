@@ -289,7 +289,7 @@ function bandLine($: Engine, e: RenderInput<'AbovePrompt'>, state: BandState): R
   if (view.kind === 'none') {
     return (
       <Text dimColor wrap="truncate-end">
-        ○ no plan
+        ○ no plan{state.error !== null ? ' ⚠' : ''}
       </Text>
     )
   }

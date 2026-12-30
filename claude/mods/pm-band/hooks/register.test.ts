@@ -277,6 +277,17 @@ describe('register', () => {
     expect(await bandText($)).toBe('▶ demo  ▰▰▱▱ 2/4  pm-band plan.ts ⚠\n\nstepsgraph')
   })
 
+  test('a failed refresh marks a kept "no plan" too', async ($, on) => {
+    const w = world(on)
+    w.resolver = () => ({ status: 'unbound', main_root: MAIN })
+    await started($, w)
+    w.resolver = () => ({ fail: 'boom' })
+    await $.tool.call({ tool: 'Bash', command: 'true' })
+    await w.clock.advance(SETTLE)
+
+    expect(await bandText($)).toBe('○ no plan ⚠')
+  })
+
   test('the band yields to a survey and keeps what the mods beneath draw', async ($, on) => {
     const w = world(on)
     w.beneath = '✉ wogi · 2 new'
