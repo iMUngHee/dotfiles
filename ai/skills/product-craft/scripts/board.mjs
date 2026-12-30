@@ -7,9 +7,10 @@ import { BoardError } from "./board-pack.mjs";
 import { addRound, lastRound, load, pageOf, statePath } from "./board-rounds.mjs";
 import { addressOf, ask, serve, start } from "./board-server.mjs";
 
-const USAGE = `board.mjs show <dir> <screen>… [--title <text>] [--fixes <file>] [--no-open]
+const USAGE = `board.mjs show <dir> <screen>… [--title <text>] [--fixes <file>] [--ask <file>] [--no-open]
     a screen is [name=]file[,file…][@WxH] or [name=]http://localhost:<port>/…[@WxH]
     several files are alternatives for the same screen; without a screen the last round opens again
+    --ask is an HTML file with one to three questions for the owner, each a <fieldset> of inputs
 board.mjs wait <dir> [--timeout <seconds>]
 board.mjs export <dir> <out.html>
 board.mjs stop <dir>
@@ -49,8 +50,8 @@ function readFixes(path) {
 
 const commands = {
   async show(args) {
-    const { dir, rest, options } = read(args, ["title", "fixes"], ["no-open"]);
-    if (rest.length) addRound(dir, { title: options.title, screens: rest, fixes: options.fixes && readFixes(options.fixes) });
+    const { dir, rest, options } = read(args, ["title", "fixes", "ask"], ["no-open"]);
+    if (rest.length) addRound(dir, { title: options.title, screens: rest, ask: options.ask, fixes: options.fixes && readFixes(options.fixes) });
     else if (!lastRound(dir)) throw new BoardError(`${dir} has no round yet\n\n${USAGE}`);
     let running = await ask(dir, "/round");
     if (!running) {

@@ -103,6 +103,38 @@ What the answer means, by `kind`:
   references and draw two or three that are far from the rejected one and from each other.
   `says` may still hold remarks.
 
+Put questions of your own beside the drawing with `--ask ask.html`, a file in the same
+directory. Ask only what only the owner can decide and what changes the next drawing; three at
+most, and none is usual. Each is a `<fieldset>` of ordinary inputs, which the board styles:
+
+```html
+<fieldset>
+  <legend>카드 사이는 얼마나 띄울까요?</legend>
+  <input type="range" name="gap" min="2" max="24" value="10" data-unit="px" data-set="--gap">
+  <p><span>빽빽하게</span><span>넉넉하게</span></p>
+</fieldset>
+<fieldset data-set="data-late">
+  <legend>늦은 주문은 어떻게 보여 드릴까요?</legend>
+  <label><input type="radio" name="late" value="edge"><img src="edge.png" alt="">옆에 띠</label>
+  <label><input type="radio" name="late" value="card"><img src="card.png" alt="">카드 전체</label>
+</fieldset>
+<fieldset>
+  <legend>먼저 보시는 순서는?</legend>
+  <ol data-order="first"><li>늦은 주문</li><li>오늘 매출</li></ol>
+</fieldset>
+```
+
+- Pick the shape that fits the question: checkboxes for several, two radios for yes or no or
+  for the better of two pictures, `select`, `number`, `color`, `date`, text. `data-order`
+  makes a list the owner ranks by pressing. Anything else is your own `<style>` and `<script>`
+  with a hidden input that fires `input`. One answer per question.
+- `data-set` shows the answer on the drawing at once, as a custom property or an attribute on
+  the `<html>` of every screen, so draw what each answer looks like
+  (`[data-late="card"] .late { … }`). Put such a question first.
+- An answer comes back as a remark in `says` with `ask`, `name` and `value`. A question without
+  one means: leave it as drawn. When `says` holds nothing but answers, the owner has no
+  complaint: apply them and show the next round. Its account needs no `also` for an answer.
+
 When there were remarks, show the next round with an account of every one:
 `board.mjs show <dir> … --fixes fixes.json`, where the file is
 `[{"say": 1, "did": "카드 사이를 3px에서 10px로 넓혔습니다", "also": "표와 시간표의 줄 간격"},

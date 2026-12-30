@@ -3,10 +3,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { BoardError, fixesIn, packScreen, pngSize } from "./board-pack.mjs";
+import { BoardError, fixesIn, packAsk, packScreen, pngSize } from "./board-pack.mjs";
 import { liveTarget } from "./board-live.mjs";
 
-const asset = name => readFileSync(new URL(`./board-page.${name}`, import.meta.url), "utf8");
+const asset = name => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
 const WINDOW = { w: 1280, h: 800 };
 const IMAGE_DATA = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+=*)$/;
 // With more screens than this the owner settles the direction on the first few.
@@ -69,18 +69,20 @@ function account(words, fixes) {
     const fix = fixes.find(f => f?.say === word.n) ?? {};
     const skip = text(fix.skip), did = text(fix.did), also = text(fix.also);
     if (!skip && !did) missing.push(`${word.n}) "${word.text}": what you did ("did") or why not ("skip")`);
-    else if (!skip && !also) missing.push(`${word.n}) "${word.text}": where else you found and fixed the same problem ("also"); look at every screen, and say so when there was none`);
-    return { n: word.n, text: word.text, screen: word.screen, ...(skip ? { skip } : { did, also }) };
+    // An answer to a question is about what was asked; only a remark stands for other places too.
+    else if (!skip && !also && !word.ask) missing.push(`${word.n}) "${word.text}": where else you found and fixed the same problem ("also"); look at every screen, and say so when there was none`);
+    return { n: word.n, text: word.text, screen: word.screen, ask: word.ask, ...(skip ? { skip } : { did, also }) };
   });
   if (missing.length) throw new BoardError(`--fixes is incomplete:\n  ${missing.join("\n  ")}`);
   return past;
 }
 
-export function addRound(dir, { title, screens: texts, fixes }) {
+export function addRound(dir, { title, screens: texts, fixes, ask: questions }) {
   if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new BoardError(`${dir}: no such directory`);
   const screens = texts.map(text => readScreen(dir, text));
   const twice = screens.find((s, i) => screens.findIndex(o => o.name === s.name) !== i);
   if (twice) throw new BoardError(`two screens are called "${twice.name}"; name them: list=a.html detail=b.html`);
+  const ask = questions && packAsk(dir, questions, screens);
   const n = lastRound(dir) + 1, last = load(dir, `round-${n - 1}.json`), answer = load(dir, `answer-${n - 1}.json`);
   const same = last && digest(last.screens.map(s => s.files)) === digest(screens.map(s => s.files)) && screens.every(s => s.files.every(f => f.html));
   if (same && answer && answer.kind !== "go") throw new BoardError("nothing on these screens has changed since the owner answered");
@@ -95,7 +97,7 @@ export function addRound(dir, { title, screens: texts, fixes }) {
   }
   mkdirSync(join(dir, ".board"), { recursive: true, mode: 0o700 });
   save(dir, ".gitignore", "*\n");
-  save(dir, `round-${n}.json`, { n, title: title ?? last?.title ?? basename(dir), screens, past });
+  save(dir, `round-${n}.json`, { n, title: title ?? last?.title ?? basename(dir), screens, past, ask });
   return n;
 }
 
@@ -107,14 +109,14 @@ export function pageOf(dir, n, live) {
     ...round,
     // The screens on which each earlier remark was acted upon, by their marks.
     past: round.past.map(p => ({ ...p, at: round.screens.flatMap((s, i) => (s.files.some(f => fixesIn(f.html ?? "").includes(p.n)) ? [i] : [])) })),
-    id: digest(round.screens).slice(0, 12),
+    id: digest([round.screens, round.ask]).slice(0, 12),
     lead: round.screens.length > MANY ? FEW : round.screens.length,
     draft: live ? load(dir, "draft.json") : undefined,
     sent: live ? load(dir, `answer-${n}.json`)?.kind : undefined,
     live,
   };
   const json = JSON.stringify(config).replace(/</g, "\\u003c");
-  return asset("html").replace("/*CSS*/", () => asset("css")).replace('"CONFIG"', () => json).replace("/*JS*/", () => asset("js"));
+  return asset("board-page.html").replace("/*CSS*/", () => asset("board-colors.css") + asset("board-page.css")).replace('"CONFIG"', () => json).replace("/*JS*/", () => asset("board-page.js"));
 }
 
 const isObject = value => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -127,15 +129,23 @@ export function saveAnswer(dir, n, body) {
   if (!round || !isObject(body)) throw new BoardError("not an answer");
   if (existsSync(statePath(dir, `answer-${n}.json`))) throw new BoardError(`round ${n} is already answered`, 409);
   const { kind } = body;
-  const still = round.past.filter(p => Array.isArray(body.still) && body.still.includes(p.n)).map(({ text, screen }) => ({ text, screen, again: true }));
+  const still = round.past.filter(p => Array.isArray(body.still) && body.still.includes(p.n)).map(({ text, screen, ask }) => ({ text, screen, ask, again: true }));
   const said = (Array.isArray(body.says) ? body.says : []).slice(0, 500).map((say, i) => readSay(dir, n, round, say, i)).filter(Boolean);
-  const says = [...still, ...said].map((say, i) => ({ n: i + 1, ...say }));
+  const replies = (round.ask && Array.isArray(body.answers) ? body.answers : []).slice(0, 50).map(readReply).filter(Boolean);
+  const says = [...still, ...said, ...replies].map((say, i) => ({ n: i + 1, ...say }));
   if (kind === "go" ? says.length : kind === "fix" ? !says.length : kind !== "none") throw new BoardError("the answer contradicts itself");
   // A rejected drawing has no chosen looks, whatever was selected on the page at that moment.
   const answer = { round: n, kind, ...(kind === "none" ? {} : { looks: readLooks(round, body.looks) }), says };
   save(dir, `answer-${n}.json`, answer);
   rmSync(statePath(dir, "draft.json"), { force: true });
   return answer;
+}
+
+// The answer to a question is a remark that carries what was asked and the value chosen.
+function readReply(reply) {
+  if (!isObject(reply)) return undefined;
+  const text = words(reply.text, 5000), one = value => (Number.isFinite(value) ? value : words(value, 5000));
+  return text ? { text, ask: words(reply.ask, 500), name: words(reply.name, 100), value: Array.isArray(reply.value) ? reply.value.slice(0, 50).map(one) : one(reply.value) } : undefined;
 }
 
 function readSay(dir, n, round, say, i) {

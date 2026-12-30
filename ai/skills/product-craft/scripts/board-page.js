@@ -14,10 +14,11 @@ const MOD = /Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl";
 // ---- what the owner has said and chosen, kept until it is sent
 const KEPT = `board:${B.id}`;
 const local = { get: () => { try { return JSON.parse(localStorage.getItem(KEPT)); } catch { return null; } }, set: v => { try { localStorage.setItem(KEPT, JSON.stringify(v)); } catch { /* a page without storage still works */ } } };
-const S = { screen: 0, looks: {}, says: [], still: [], text: "", ...(LIVE ? B.draft : local.get()) };
+const S = { screen: 0, looks: {}, says: [], still: [], answers: [], text: "", ...(LIVE ? B.draft : local.get()) };
 if (!B.screens[S.screen]) S.screen = 0;
 S.says = S.says.filter(q => B.screens[q.screen] || !q.place);
 S.still = S.still.filter(n => B.past.some(p => p.n === n));
+if (!B.ask) S.answers = [];
 let sent = B.sent ?? null, delivered = Boolean(sent), sending, left = 0, failed = null, copied = false, lost = false, port;
 let open = null, fix = 0, seek = false, old = false, pointing = false, all = false, seen = [0, 0], scale = 1, spread = false, back = null;
 let nextId = Math.max(0, ...S.says.map(q => q.id)) + 1;
@@ -67,9 +68,10 @@ function frame(s, file, k) {
 const mainFrame = () => { const s = now(); return old && s.before ? s.frames.at(-1) : s.frames[whole(s)]; };
 const shownFrames = () => (spread && !old ? now().frames.slice(0, now().files.length) : [mainFrame()]);
 const pinsOn = f => (f.k === undefined ? [] : S.says.filter(q => q.place && q.screen === f.screen.i && (q.place.file ?? 0) === f.k).map(q => ({ id: q.id, ...q.place })));
+const sets = () => Object.assign({}, ...S.answers.map(a => a.set));
 function tell() {
   for (const s of screens) for (const f of s.frames) {
-    f.contentWindow?.postMessage({ board: 1, type: "state", mode: sent || old ? "look" : pointing ? "point" : "use", looks: partsOf(s), pins: pinsOn(f), fix: s === now() && f.k !== undefined ? fix : 0 }, "*");
+    f.contentWindow?.postMessage({ board: 1, type: "state", mode: sent || old ? "look" : pointing ? "point" : "use", looks: partsOf(s), pins: pinsOn(f), fix: s === now() && f.k !== undefined ? fix : 0, sets: f.k === undefined ? {} : sets() }, "*");
   }
 }
 
@@ -110,6 +112,8 @@ function draw(f) {
 
 // ---- looks: every part's looks are on the page, and picking one swaps it in place
 const small = (s, file, thumb) => { const f = el("iframe", { tabIndex: -1, width: s.w, height: s.h, aria: { hidden: true }, thumb }); sourceOf(f, file); return f; };
+const smalls = () => [...document.querySelectorAll("#looks iframe, #all iframe")];
+const tellSmall = ({ contentWindow, thumb: t }) => contentWindow.postMessage({ board: 1, type: "state", mode: "look", looks: t.whole ? partsOf(t.s) : { ...partsOf(t.s), [t.part]: t.look }, pins: [], fix: 0, sets: sets() }, "*");
 const looksFor = (s, group) => el("div", { className: "part" }, el("p", { textContent: group.name }),
   el("div", { className: "opts", aria: { role: "radiogroup", label: group.name } }, ...Array.from({ length: group.options }, (_, k) =>
     el("button", { className: "opt", group, look: k, aria: { role: "radio", label: `${group.name} ${letter(k)}` }, onclick: () => choose(s, k, group.whole ? undefined : group.name) },
@@ -264,13 +268,26 @@ function toast(text, label, act) {
   toastTimer = setTimeout(leave, 7000);
 }
 
+// ---- the agent's questions: a document of its own, which reports what the owner has answered
+const askFrame = B.ask && el("iframe", { title: "여쭙고 싶은 것", srcdoc: B.ask.html });
+if (askFrame) { askFrame.setAttribute("sandbox", "allow-scripts"); $("ask").append(askFrame); $("side").classList.add("asks"); $("askHead").textContent = `여쭙고 싶은 것 ${B.ask.count}개`; }
+function answered(answers) {
+  const before = sets();
+  S.answers = answers;
+  const next = sets(), key = Object.keys(next).find(k => next[k] !== before[k]);
+  const uses = s => s.files.some(f => f.html?.includes(key));
+  // What changes on another screen is worth seeing at once.
+  if (key && !all && !uses(now()) && screens.some(uses)) return show(screens.find(uses).i);
+  renderAnswer(); keep(); tell(); smalls().forEach(tellSmall);
+}
+const inWords = a => `${a.ask} → ${a.text}`;
+
 // ---- the panel
-const count = () => S.says.length + S.still.length + Number(Boolean(pending()));
+const count = () => S.says.length + S.still.length + S.answers.length + Number(Boolean(pending()));
 const undecided = () => screens.find(s => s.files.length > 1 && looksOf(s).whole === undefined);
 function renderAnswer() {
-  const written = count() > S.still.length;
   $("send").replaceChildren(...[
-    written ? "적은 대로 고쳐 줘" : S.still.length ? `${S.still.length}개 다시 고쳐 줘` : screens.some(s => s.files.length > 1) ? "고른 대로 만들어 줘" : screens.length > 1 ? `${screens.length}개 모두 이대로 만들어 줘` : "이대로 만들어 줘",
+    S.says.length || pending() ? "적은 대로 고쳐 줘" : S.answers.length ? "답한 대로 고쳐 줘" : S.still.length ? `${S.still.length}개 다시 고쳐 줘` : screens.some(s => s.files.length > 1) ? "고른 대로 만들어 줘" : screens.length > 1 ? `${screens.length}개 모두 이대로 만들어 줘` : "이대로 만들어 줘",
     count() > 0 && el("kbd", { textContent: `${MOD} Enter` }),
   ].filter(Boolean));
   $("promise").textContent = pointing ? "걸리는 곳을 화면에서 누르세요." : "하나만 적으셔도 같은 문제는 제가 다 찾아 고칩니다.";
@@ -279,26 +296,27 @@ function renderAnswer() {
 }
 function renderPast() {
   const fixed = B.past.filter(p => !p.skip).length;
-  $("news").hidden = !fixed || all;
-  $("news").replaceChildren(`지난번에 하신 말 ${fixed}개를 고쳤습니다. `, el("button", { textContent: "보기", onclick: () => $("past").scrollIntoView() }));
+  const news = [fixed && [`지난번에 하신 말 ${fixed}개를 고쳤습니다. `, "past"], askFrame && !sent && [`여쭙고 싶은 것 ${B.ask.count}개가 있습니다. `, "ask"]].filter(Boolean);
+  $("news").hidden = !news.length || all;
+  $("news").replaceChildren(...news.map(([text, to]) => el("span", {}, text, el("button", { textContent: "보기", onclick: () => $(to).scrollIntoView() }))));
   if (!B.past.length) return;
   $("past").replaceChildren(el("h2", { textContent: `지난번에 하신 말 ${B.past.length}개` }), ...B.past.map(p => {
     const again = S.still.includes(p.n), home = screens.findIndex(s => s.name === p.screen), first = fixedOn(p, home) ? home : p.at[0] ?? (home < 0 ? S.screen : home);
     return el("div", { className: `was${fix === p.n ? " on" : ""}` },
       el("button", { className: "words", hold: `past ${p.n}`, aria: { pressed: fix === p.n }, disabled: Boolean(p.skip), onclick: () => { if (fix !== p.n) return showFix(p.n, first); fix = 0; render(); } },
-        el("b", { textContent: `${p.n})` }), el("q", { id: `past${p.n}`, textContent: p.text }), p.skip ? el("i", { className: "skip", textContent: `고치지 않음: ${p.skip}` }) : el("span", { textContent: p.did }), p.also && el("i", { textContent: `같은 문제: ${p.also}` })),
+        el("b", { textContent: `${p.n})` }), el("q", { id: `past${p.n}`, textContent: p.ask ? inWords(p) : p.text }), p.skip ? el("i", { className: "skip", textContent: `고치지 않음: ${p.skip}` }) : el("span", { textContent: p.did }), p.also && el("i", { textContent: `같은 문제: ${p.also}` })),
       el("div", { className: "next" }, screens.length > 1 && p.at.length > 0 && el("p", { className: "at" }, "고친 화면", ...p.at.slice(0, NAMES).map(i => el("button", { textContent: screens[i].name, hold: `past ${p.n} on ${i}`, aria: { current: fix === p.n && i === S.screen && !all }, onclick: () => showFix(p.n, i) })),
         p.at.length > NAMES && el("button", { textContent: `외 ${p.at.length - NAMES}개`, hold: `past ${p.n} all`, onclick: () => { fix = p.n; overview(true); } })),
       el("button", { className: `chip${again ? " on" : ""}`, hold: `again ${p.n}`, textContent: again ? "다시 고칩니다" : "다시 고쳐 줘", aria: { describedby: `past${p.n}` }, disabled: Boolean(sent), onclick: () => { S.still = again ? S.still.filter(n => n !== p.n) : [...S.still, p.n].sort((a, b) => a - b); render(); } })));
   }));
 }
 function renderSent() {
-  $("answer").hidden = Boolean(sent); $("sent").hidden = !sent; $("side").classList.toggle("after", Boolean(sent));
+  $("ask").hidden = Boolean(sent) || !askFrame; $("answer").hidden = Boolean(sent); $("sent").hidden = !sent; $("side").classList.toggle("after", Boolean(sent));
   if (!sent) return;
   const byHand = !port && (!LIVE || lost) && !B.sent, open = sent === "fix" && undecided();
   const next = {
     go: "이대로 만듭니다. 더 하실 일이 없습니다.",
-    fix: "적으신 것을 고치고, 같은 문제가 있는 다른 곳도 찾아 함께 고칩니다.",
+    fix: S.says.length || S.still.length ? "적으신 것을 고치고, 같은 문제가 있는 다른 곳도 찾아 함께 고칩니다." : "답하신 대로 고칩니다.",
     none: "이번 안은 버리고, 서로 많이 다른 안을 새로 그려 오겠습니다. 이유는 안 적으셔도 됩니다.",
   }[sent];
   $("sent").replaceChildren(...[
@@ -311,11 +329,13 @@ function renderSent() {
   ].filter(Boolean));
 }
 function renderSays() {
-  $("saysHead").hidden = !S.says.length;
-  $("saysHead").textContent = `${sent ? "이번에 하신 말" : "아직 보내지 않은 말"} ${S.says.length}개`;
+  // Until they are sent the answers show in the questions themselves.
+  const answers = sent ? S.answers : [], total = S.says.length + answers.length;
+  $("saysHead").hidden = !total;
+  $("saysHead").textContent = `${sent ? "이번에 하신 말" : "아직 보내지 않은 말"} ${total}개`;
   $("says").replaceChildren(...S.says.map((q, i) => el("li", {}, el("b", { textContent: `${i + 1})` }),
     el("button", { className: "words", hold: `say ${q.id}`, disabled: Boolean(sent), onclick: () => openSay(q.id) }, whereIs(q) && el("small", { textContent: whereIs(q) }), q.text || "…", shotsOf(q)),
-    !sent && el("button", { className: "x", textContent: "×", aria: { label: `${i + 1}번 말 지우기` }, onclick: () => removeSay(q.id) }))));
+    !sent && el("button", { className: "x", textContent: "×", aria: { label: `${i + 1}번 말 지우기` }, onclick: () => removeSay(q.id) }))), ...answers.map((a, i) => el("li", {}, el("b", { textContent: `${S.says.length + i + 1})` }), el("div", { className: "words" }, el("small", { textContent: a.ask }), a.text))));
   const q = S.says.find(x => x.id === open);
   if (q) $("bubbleDelete").textContent = isBlank(q) ? "취소" : "지우기";
 }
@@ -343,15 +363,15 @@ function render() {
 
 // ---- sending: a short while to take it back, then it is the round's one answer
 function answer() {
-  return { kind: sent, ...(sent === "none" ? {} : { looks: S.looks }), still: S.still, says: S.says.map(({ text, screen, shots, place }) => ({ text, screen, shots, place })) };
+  return { kind: sent, ...(sent === "none" ? {} : { looks: S.looks }), still: S.still, says: S.says.map(({ text, screen, shots, place }) => ({ text, screen, shots, place })), answers: S.answers };
 }
 function answerText(kind) {
   const chosen = kind === "none" ? [] : screens.flatMap(s => {
     const { whole, parts = {} } = looksOf(s);
     return [whole !== undefined && `${s.name} ${letter(whole)}`, ...Object.entries(parts).map(([part, k]) => `${screens.length > 1 ? `${s.name} ` : ""}${part} ${letter(k)}`)];
   }).filter(Boolean);
-  return [{ go: "이대로 만들어 줘", fix: "적은 대로 고쳐 줘", none: "전체적으로 별로" }[kind], chosen.length && `고른 모양: ${chosen.join(", ")}`,
-    ...[...B.past.filter(p => S.still.includes(p.n)).map(p => `다시 고쳐 줘: ${p.text}`), ...S.says.map(q => `${whereIs(q) ? `[${whereIs(q)}] ` : ""}${q.text}`)].map((t, i) => `${i + 1}) ${t}`)].filter(Boolean).join("\n");
+  return [{ go: "이대로 만들어 줘", fix: S.says.length || !S.answers.length ? "적은 대로 고쳐 줘" : "답한 대로 고쳐 줘", none: "전체적으로 별로" }[kind], chosen.length && `고른 모양: ${chosen.join(", ")}`,
+    ...[...B.past.filter(p => S.still.includes(p.n)).map(p => `다시 고쳐 줘: ${p.ask ? inWords(p) : p.text}`), ...S.says.map(q => `${whereIs(q) ? `[${whereIs(q)}] ` : ""}${q.text}`), ...S.answers.map(inWords)].map((t, i) => `${i + 1}) ${t}`)].filter(Boolean).join("\n");
 }
 function send(kind) {
   const said = count();
@@ -468,9 +488,17 @@ addEventListener("message", e => {
   if (e.source === parent && e.ports[0] && !port) { port = e.ports[0]; port.postMessage({ ready: true }); return; }
   const d = e.data;
   if (d?.board !== 1) return;
-  const t = [...document.querySelectorAll("#looks iframe, #all iframe")].find(f => f.contentWindow === e.source);
+  if (askFrame && e.source === askFrame.contentWindow) {
+    if (d.type === "ready") e.source.postMessage({ board: 1, type: "fill", answers: S.answers }, "*");
+    else if (d.type === "size") askFrame.height = d.h;
+    else if (d.type === "answers" && !sent) answered(d.answers);
+    else if (d.type === "press" && d.code !== "Enter") press(d.code);
+    else if (d.type === "press" && count() && !sent) send("fix");
+    return;
+  }
+  const t = smalls().find(f => f.contentWindow === e.source);
   if (t) {
-    if (d.type === "ready") e.source.postMessage({ board: 1, type: "state", mode: "look", looks: t.thumb.whole ? partsOf(t.thumb.s) : { ...partsOf(t.thumb.s), [t.thumb.part]: t.thumb.look }, pins: [], fix: 0 }, "*");
+    if (d.type === "ready") tellSmall(t);
     if (d.type === "places" && !t.thumb.still) cut(t, d.parts);
     return;
   }

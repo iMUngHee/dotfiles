@@ -3,10 +3,11 @@
 ## Scope & Inheritance
 
 - **Applies to:** the board that `scripts/board.mjs` shows: the page
-  (`scripts/board-page.html`, `.css`, `.js`) and the bridge it puts into shown screens
-  (`scripts/board-bridge.js`). What an agent does with the board is in
+  (`scripts/board-page.html`, `.css`, `.js`), the bridge it puts into shown screens
+  (`scripts/board-bridge.js`) and what it puts around an agent's questions
+  (`scripts/board-ask.css`, `.js`). What an agent does with the board is in
   `references/interface.md`.
-- **Parent contract:** none. **Owner:** 대협. **Depth:** Screen. **Last updated:** 2026-12-30.
+- **Parent contract:** none. **Owner:** 대협. **Depth:** Screen. **Last updated:** 2026-12-31.
 - **Medium:** web, plain HTML, CSS and JavaScript with nothing installed. It is served from
   127.0.0.1, or exported as one file that also runs inside a Discord web view.
 - **Host ceiling:** a Discord web view takes one file of at most 1 MiB and allows no network,
@@ -31,8 +32,9 @@
   for different parts, ask for it to be shown again, and check whether the same flaw was fixed
   elsewhere. When there is much they dislike, pointing it all out one by one is what they dread.
 - **Success:** with twenty screens and thirty flaws, one remark or one press is a whole answer.
-- **Out of scope:** describing or ranking candidates on the page; editing drawings on it;
-  controls for colours and sizes, because the history holds no value changed in words twice.
+- **Out of scope:** describing or ranking candidates on the page; editing drawings on it; a
+  standing set of controls for colours and sizes, because the history holds no value changed in
+  words twice. An agent asks for the one value that matters instead.
 
 ## UX Model
 
@@ -42,6 +44,7 @@
 | Whole-screen candidate | side by side when each keeps half its size, else in the strip | "A로 하기", or its thumbnail | at a place on it | choose another |
 | Part candidate | thumbnail strip, all looks in it | press the thumbnail; it changes in place | at a place on it | choose another |
 | Remark | numbered list and numbered pins | - | - | edit, delete with "되돌리기" |
+| Agent's question | above the text box, at most three; "답하지 않으신 것은 지금 그림대로 둡니다" | its own inputs; an answer tied to the drawing shows there at once | - | "답 지우기" beside the question |
 | Last round's remark | what was done, where else, the fixed screens, a frame around each fixed place | - | "다시 고쳐 줘" | press again |
 | Answer | "곧 보냅니다", then "보냈습니다" and what happens next | - | - | "되돌리기" for five seconds, counted on the button |
 
@@ -57,6 +60,8 @@ Journeys, replayed by `scripts/deps-tests/board-page.test.mjs`:
 5. **Come back.** The next round opens in the same window: each earlier remark with what was
    done and where else; pressing one goes to the first fixed place; "고치기 전 보기" compares.
 6. **Many screens.** Twenty open on three, with "모두 보기" beside the count.
+7. **Answer a question.** Move a slider, press a picture, rank a list → the drawing follows →
+   "답한 대로 고쳐 줘". Leaving all of them alone costs nothing.
 
 What journeys 1, 2 and 6 cost with twenty screens and thirty disliked places: one press to
 reject it all; two (write, send) for one remark or for a list of the five kinds of flaw behind
@@ -66,6 +71,9 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
 
 - A round has screens, each with a name, a size, one or more candidates and the previous
   drawing. A round has one answer: `go`, `fix` or `none`. A rejection carries no choices.
+- A round may carry up to three questions, written by the agent as plain HTML and shown in a
+  document of their own. An answer is a remark that also holds what was asked and the value.
+  Only a control the owner touched is an answer.
 - Nothing is chosen for the owner. An empty note, or a candidate not chosen yet, is never sent
   as an approval; an answer with remarks says which candidate it still lacks.
 - A page that cannot send says so: an exported file ends with "복사해서 대화창에 붙여 넣으시면
@@ -87,13 +95,17 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
 ## Visual System
 
 - Colours follow Tokyo Night, which 대협 named and which this desktop uses. They live as custom
-  properties at the top of `board-page.css`, each with a light and a dark value.
+  properties in `board-colors.css`, each with a light and a dark value, for the page and the
+  questions alike.
 - One meaning per colour: blue chooses and sends, amber is the owner's words and places, green
   is what was fixed.
 - Text 14px on a PC and 16px on a phone, in rem; the panel is 340px wide. Whatever is pressed
   is at least 24px on a PC and 44px on a phone.
 - On a phone the choices come above the drawing and the answer stays at the bottom edge, except
-  on a window lower than 480px, where it would leave no room for the drawing.
+  on a window lower than 480px, where it would leave no room for the drawing. Questions follow
+  the drawing there, so that its end stays in view while they change it; a line above the
+  drawing leads to them.
+- On a PC the answer stays at the bottom of the panel while longer questions scroll under it.
 
 ## Microcopy
 
@@ -105,7 +117,7 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
 
 - Do promise only what the page can show: the promise to fix a flaw everywhere is paid by the
   marked places of the next round.
-- Don't add anything the owner has to read before answering.
+- Don't add anything the owner has to read before answering. A question can always be left.
 - Don't ask why a drawing was rejected.
 - Don't put descriptions, rankings or the agent's own pick on the page.
 - Do keep every look visible; 대협 dislikes things folded away.
@@ -113,8 +125,9 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
 ## Decision Log & Open Questions
 
 - 2026-11-24 — 대협 asked for thorough work on product-craft: web only, on A2UI v1.0, through
-  the official a2ui skill instead of a generic one; custom catalog, live preview of adjustments, colour token, size nudge, align
-  picker and region notes. Replaced on 2026-12-30.
+  the official a2ui skill instead of a generic one; custom catalog; live preview of adjustments; colour token, size nudge, align
+  picker and region notes; a surface composed per round; dedicated functions. Replaced on
+  2026-12-30, except the surface composed per round, which came back on 2026-12-31.
 - 2026-11-24 — 대협: pins are amber and never read as candidate numbers. Kept: candidates are
   now letters, so pins carry the numbers 대협 lists remarks with.
 - 2026-11-25 — 대협: the instruction for pointing stays in the panel only, with no banner on
@@ -131,5 +144,10 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
   previous screen, a fit or zoom switch for wide drawings on a phone, and choosing the parent
   of a pointed element.
 - 2026-12-30 — 대협 chose "이 보드로 바꾸기" on a card that said the adjustment controls and the
-  A2UI panel go with the previous board.
+  A2UI panel go with the previous board. The card did not say that an agent could then no longer
+  put questions of its own into a round.
+- 2026-12-30 — 대협 then said that A2UI had been there for the variety of its questions. Hence the
+  questions of an agent, in any shape HTML has. They are not A2UI: its panel alone was 780 KB of
+  script against a Discord web view of 1 MiB, needed packages installed first and a catalog
+  read, and had no ranking; an agent already writes HTML.
 - **Open:** none.

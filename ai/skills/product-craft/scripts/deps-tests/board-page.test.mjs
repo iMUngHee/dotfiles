@@ -12,6 +12,10 @@ const BOARD = fileURLToPath(new URL("../board.mjs", import.meta.url));
 const LIST = `<!doctype html><title>list</title><style>body{margin:0;font:16px sans-serif}button,p{display:block;margin:20px}</style>
 <button id="add" onclick="this.textContent='added'">add</button>
 <div data-part="list"><div data-option><p id="tight" data-fix="1">tight rows</p></div><div data-option><p>table</p></div></div>`;
+const ASK = `<fieldset><legend>How far apart?</legend><input type="range" name="gap" min="2" max="24" value="10" data-unit="px" data-set="--gap"></fieldset>
+<fieldset data-set="data-late"><legend>Late ones?</legend><label><input type="radio" name="late" value="edge">edge</label><label><input type="radio" name="late" value="card">whole card</label></fieldset>
+<fieldset><legend>What first?</legend><ol data-order="first"><li>price</li><li>name</li><li>time</li></ol></fieldset>`;
+const ASKED = '<!doctype html><style>:root { --gap: 10px } p { margin: var(--gap) } [data-late="card"] p { color: red }</style><p>row</p>';
 const dirs = [];
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -27,7 +31,7 @@ function boardDir() {
   const dir = mkdtempSync(join(tmpdir(), "board-page-"));
   dirs.push(dir);
   const phone = text => `<!doctype html><title>${text}</title><p>${text}</p>`;
-  for (const [name, body] of Object.entries({ "list.html": LIST, "list2.html": LIST.replace("16px", "18px"), "a.html": phone("one"), "b.html": phone("two") })) writeFileSync(join(dir, name), body);
+  for (const [name, body] of Object.entries({ "list.html": LIST, "list2.html": LIST.replace("16px", "18px"), "a.html": phone("one"), "b.html": phone("two"), "ask.html": ASK, "asked.html": ASKED })) writeFileSync(join(dir, name), body);
   return dir;
 }
 async function show(dir, args, view = { width: 1440, height: 900 }) {
@@ -126,6 +130,47 @@ test("nothing is made before a candidate is chosen, and the page says which", { 
   await page.locator(".tag").nth(0).click();
   await page.locator("#send").click();
   assert.deepEqual((await answerOf(dir, page)).looks.home, { whole: 0 });
+});
+
+test("answers show on the drawing, survive a reload and come back as data", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["home=a.html", "list=asked.html", "--ask", "ask.html"]);
+  const ask = page.frameLocator("#ask iframe"), root = page.frameLocator("#stage iframe[title=list]").locator("html");
+  assert.match(await page.locator("#send").textContent(), /모두 이대로/, "a question left alone is no answer");
+  await ask.locator("[type=range]").fill("16");
+  await page.locator('#screens [aria-current="true"]', { hasText: "list" }).waitFor();
+  await ask.locator("text=whole card").click();
+  await ask.locator("text=time").click();
+  await ask.locator("text=price").click();
+  await page.locator("#send", { hasText: "답한 대로" }).waitFor();
+  assert.equal(await root.getAttribute("data-late"), "card");
+  await page.waitForResponse(r => r.url().endsWith("/draft"));
+  await page.reload();
+  await ask.locator(".answered >> nth=2").waitFor();
+  assert.equal(await root.getAttribute("style"), "--gap: 16px;");
+  await ask.locator("[type=reset]").nth(1).click();
+  await page.frameLocator("#stage iframe[title=list]").locator("html:not([data-late])").waitFor();
+  await ask.locator("[type=range]").focus();
+  await page.keyboard.press("Control+Enter");
+  await page.locator("#sent").waitFor();
+  assert.equal(await page.locator("#says li").count(), 2);
+  assert.deepEqual((await answerOf(dir, page)).says, [
+    { n: 1, text: "16px", ask: "How far apart?", name: "gap", value: 16 },
+    { n: 2, text: "time > price", ask: "What first?", name: "first", value: ["time", "price"] },
+  ]);
+});
+
+test("every kind of input is an answer, and none of them is one untouched", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), kinds = '<input type="checkbox" name="c" value="1" checked><input type="checkbox" name="c" value="2"><select name="s"><option value="">-<option value="x">ex</select><input type="number" name="n"><input type="color" name="k"><input type="date" name="d"><input name="t"><textarea name="a"></textarea><input type="hidden" name="h">';
+  writeFileSync(join(dir, "ask.html"), `<fieldset><legend>All?</legend>${kinds}</fieldset>`);
+  const page = await show(dir, ["home=a.html", "--ask", "ask.html"]), ask = page.frameLocator("#ask iframe");
+  await ask.locator("[name=t]").fill("   ");
+  assert.match(await page.locator("#send").textContent(), /^이대로/);
+  await ask.locator("[name=c]").nth(1).check();
+  await ask.locator("[name=s]").selectOption("x");
+  for (const [name, value] of Object.entries({ n: "4", k: "#aa3355", d: "2027-01-08", t: "short", a: "long" })) await ask.locator(`[name=${name}]`).fill(value);
+  await ask.locator("[name=h]").evaluate(h => { h.value = "own"; h.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.locator("#none").click();
+  assert.deepEqual((await answerOf(dir, page)).says.map(s => s.value), [["1", "2"], "x", 4, "#aa3355", "2027-01-08", "short", "long", "own"]);
 });
 
 test("a list typed in one go becomes numbered remarks", { timeout: 60_000 }, async () => {
@@ -271,7 +316,7 @@ test("an exported file does not claim to have sent anything", { timeout: 60_000 
 
 test("an exported file answers a Discord web view with text", { timeout: 60_000 }, async () => {
   const dir = boardDir(), out = join(dir, "out.html");
-  assert.equal((await cli("show", dir, "list=list.html", "--no-open")).code, 0);
+  assert.equal((await cli("show", dir, "list=asked.html", "--ask", "ask.html", "--no-open")).code, 0);
   assert.equal((await cli("export", dir, out)).code, 0);
   const page = await browser.newPage(), html = JSON.stringify(readFileSync(out, "utf8")).replace(/</g, "\\u003c");
   // The web view frames the page without storage, links or forms, and talks over one port.
@@ -282,10 +327,12 @@ test("an exported file answers a Discord web view with text", { timeout: 60_000 
     frame.srcdoc = ${html};</script>`);
   const board = page.frameLocator("iframe");
   await page.waitForFunction(() => window.got.length === 1);
+  await board.frameLocator("#ask iframe").locator("[type=range]").fill("16");
+  await board.locator("#send", { hasText: "답한 대로" }).waitFor();
   await board.locator("#text").fill("rows touch");
   await board.locator("#send").click();
   await page.waitForFunction(() => window.got.length === 2);
   const [ready, { draft }] = await page.evaluate(() => window.got);
   assert.deepEqual(ready, { ready: true });
-  assert.match(draft, /1\) rows touch/);
+  assert.match(draft, /1\) rows touch\n2\) How far apart\? → 16px/);
 });

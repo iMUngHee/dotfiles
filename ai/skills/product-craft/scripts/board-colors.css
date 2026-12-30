@@ -1,0 +1,14 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e4e6ee, #1a1b26);
+  --deep: light-dark(#f6f7fa, #13141c);
+  --lift: light-dark(#ffffff, #24283b);
+  --line: light-dark(#cdd0de, #2f3549);
+  --edge: light-dark(#7d829d, #6b7394);
+  --text: light-dark(#262a3d, #c8d0f0);
+  --soft: light-dark(#545a76, #a3abd0);
+  --go: light-dark(#2959aa, #7aa2f7);
+  --say: light-dark(#8a5a12, #e0af68);
+  --ok: light-dark(#2f6b3a, #9ece6a);
+  --on: light-dark(#ffffff, #13141c);
+}

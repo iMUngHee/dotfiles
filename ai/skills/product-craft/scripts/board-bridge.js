@@ -1,7 +1,8 @@
 // Runs inside a shown screen. It swaps the parts and reports where things are; the board draws on top.
 (() => {
   const root = document.documentElement, still = root.hasAttribute("data-board-image");
-  let mode = "use", pins = [], fix = 0, step = -1, raf = 0, looks = {};
+  let mode = "use", pins = [], fix = 0, step = -1, raf = 0, looks = {}, sets = {};
+  const own = new Map();
   const post = message => parent.postMessage({ board: 1, ...message }, "*");
   const rectOf = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
   const textOf = el => (el.innerText ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
@@ -33,12 +34,28 @@
   }
   const stops = () => [...document.body.querySelectorAll("*")].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"
     && (/^(BUTTON|A|IMG|INPUT|SELECT|TEXTAREA|H[1-6])$/.test(el.tagName) || [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())));
+  // An answer may set a custom property or an attribute of the root; without it the screen is as drawn.
+  const readKey = key => (key.startsWith("--") ? root.style.getPropertyValue(key) || null : root.getAttribute(key));
+  function setKey(key, value) {
+    if (key.startsWith("--")) root.style.setProperty(key, value ?? "");
+    else if (value === null) root.removeAttribute(key);
+    else root.setAttribute(key, value);
+  }
+  function setAll(next) {
+    for (const key of new Set([...Object.keys(sets), ...Object.keys(next)])) {
+      if (next[key] === sets[key]) continue;
+      if (!own.has(key)) own.set(key, readKey(key));
+      setKey(key, next[key] ?? own.get(key));
+    }
+    sets = next;
+  }
   addEventListener("message", e => {
     const d = e.data;
     if (e.source !== parent || d?.board !== 1) return;
     if (d.type === "state") {
       const arrived = d.fix !== fix;
       ({ mode, pins, fix, looks } = d);
+      setAll(d.sets);
       root.style.cursor = mode === "point" ? "crosshair" : "";
       if (mode !== "point") { step = -1; post({ type: "hover", rect: null }); }
       for (const p of parts()) optionsOf(p).forEach((o, i) => { o.hidden = i !== (looks[p.dataset.part] ?? 0); });

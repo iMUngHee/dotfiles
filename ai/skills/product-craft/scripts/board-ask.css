@@ -1,0 +1,51 @@
+/* Ordinary form controls in the board's look, for the questions an agent writes as plain HTML. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 4px; color: var(--text); font: 0.875rem/1.55 Pretendard, "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; }
+fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+form { position: relative; }
+form + form { margin-top: 24px; }
+legend { margin-bottom: 8px; padding: 0 60px 0 0; font-weight: 600; }
+label { display: grid; gap: 4px; }
+p, ol { margin: 0; padding: 0; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+::placeholder { color: var(--soft); opacity: 1; }
+input, select, textarea, button { font: inherit; color: inherit; accent-color: var(--go); }
+textarea, select, input:not([type="radio"], [type="checkbox"], [type="range"], [type="color"]) { min-height: 36px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--lift); }
+textarea, select, input:is(:not([type]), [type="text"], [type="range"]) { width: 100%; }
+textarea { resize: none; field-sizing: content; }
+input[type="range"] { height: 28px; margin: 0; }
+input[type="range"] + p { display: flex; justify-content: space-between; width: 100%; margin-top: -8px; color: var(--soft); font-size: 0.8125rem; }
+input[type="color"] { width: 72px; height: 36px; padding: 3px; border: 1px solid var(--edge); border-radius: 8px; background: var(--lift); }
+output { margin-left: 8px; color: var(--go); font-variant-numeric: tabular-nums; }
+
+label:has(> :where([type="radio"], [type="checkbox"])), [data-order] button {
+  display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 12px 6px 10px; border: 1px solid var(--edge); border-radius: 8px; background: none; text-align: left; cursor: pointer;
+}
+label > :is([type="radio"], [type="checkbox"]) { flex: none; margin: 0; }
+label:has(> :is([type="radio"], [type="checkbox"])):hover, [data-order] button:hover { background: var(--lift); }
+label:has(> :checked), [data-order] [aria-pressed="true"] { border-color: var(--go); background: color-mix(in srgb, var(--go) 12%, transparent); box-shadow: inset 0 0 0 1px var(--go); }
+label:has(> :is([type="radio"], [type="checkbox"]):focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+label > :is([type="radio"], [type="checkbox"]):focus-visible { outline: 0; }
+
+/* Options with a picture stand two by two, or three in a row. */
+fieldset:has(> label > :is(img, svg)) { display: grid; grid-template-columns: 1fr 1fr; }
+fieldset:has(> label:nth-of-type(3) > :is(img, svg)):not(:has(> label:nth-of-type(4) > :is(img, svg))) { grid-template-columns: 1fr 1fr 1fr; }
+fieldset:has(> label > :is(img, svg)) > :not(label:has(> :is(img, svg))) { grid-column: 1 / -1; }
+label:has(> :is(img, svg)) { display: grid; grid-template-columns: auto 1fr; align-self: stretch; align-content: start; padding: 6px; }
+label > :is(img, svg) { order: -1; grid-column: 1 / -1; display: block; width: 100%; height: auto; border-radius: 4px; }
+
+[data-order] { display: grid; gap: 6px; width: 100%; list-style: none; }
+[data-order] button { width: 100%; }
+[data-order] i { flex: none; width: 22px; height: 22px; border: 1px solid var(--edge); border-radius: 50%; font-size: 0.8125rem; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; }
+[data-order] [aria-pressed="true"] i { border-color: var(--go); background: var(--go); color: var(--on); }
+.hint { width: 100%; margin-top: -8px; color: var(--soft); font-size: 0.8125rem; }
+
+/* Beside the question, so that answering one does not move the next. */
+[type="reset"] { visibility: hidden; position: absolute; top: 0; right: 0; padding: 0; border: 0; background: none; color: var(--soft); font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.answered [type="reset"] { visibility: visible; }
+
+@media (pointer: coarse) {
+  body { font-size: 1rem; }
+  label:has(> :is([type="radio"], [type="checkbox"])), [data-order] button, select, textarea, input:not([type="radio"], [type="checkbox"]) { min-height: 44px; }
+  [type="reset"] { top: -10px; min-height: 44px; }
+}

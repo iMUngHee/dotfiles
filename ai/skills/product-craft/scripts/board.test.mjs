@@ -126,6 +126,35 @@ test("what was said while rejecting a drawing is accounted for too, and marks na
   assert.deepEqual(configOf(dir, 2).past.map(p => p.at), [[1]]);
 });
 
+const GAP = '<fieldset><legend>How far apart?</legend><input type="range" name="gap" data-set="--gap"></fieldset>';
+
+test("questions that could not be answered, or would change nothing, are refused", () => {
+  const dir = boardDir({ "a.html": "<style>p { gap: var(--gap) }</style>" });
+  const ask = html => () => { writeFileSync(join(dir, "ask.html"), html); addRound(dir, { screens: ["a.html"], ask: "ask.html" }); };
+  assert.throws(ask("<p>What now?</p>"), /0 questions/);
+  assert.throws(ask(GAP.repeat(4)), /4 questions/);
+  assert.throws(ask(GAP + '<fieldset><input name="x"></fieldset>'), /question 2 needs a <legend>/);
+  assert.throws(ask("<fieldset><legend>Which?</legend><input></fieldset>"), /question 1 needs/);
+  assert.throws(ask(GAP.replace("--gap", "--gpa")), /no screen uses --gpa/);
+  assert.throws(ask(GAP.replace("--gap", "onclick")), /must name a custom property/);
+  assert.equal(existsSync(join(dir, ".board")), false);
+  ask(GAP)();
+  assert.equal(configOf(dir, 1).ask.count, 1);
+});
+
+test("an answer to a question is a remark that needs no other places", () => {
+  const dir = boardDir({ "a.html": "<p>--gap</p>", "b.html": "<p>b</p>", "ask.html": GAP });
+  addRound(dir, { screens: ["home=a.html"], ask: "ask.html" });
+  const reply = { ask: "How far apart?", name: "gap", value: 16, text: "16px", set: { "--gap": "16px" } };
+  const answer = saveAnswer(dir, 1, { kind: "fix", says: [say("too plain")], answers: [reply, { ask: "left alone", text: "" }, 7] });
+  assert.deepEqual(answer.says, [{ n: 1, text: "too plain", screen: "home" }, { n: 2, text: "16px", ask: "How far apart?", name: "gap", value: 16 }]);
+  addRound(dir, { screens: ["home=b.html"], fixes: [{ say: 1, did: "colour", also: "none" }, { say: 2, did: "16px now" }] });
+  assert.equal(load(dir, "round-2.json").past[1].ask, "How far apart?");
+  assert.throws(() => saveAnswer(dir, 2, { kind: "fix", answers: [reply] }), /contradicts/, "a round without questions has no answers to them");
+  saveAnswer(dir, 2, { kind: "fix", still: [2] });
+  assert.deepEqual(load(dir, "answer-2.json").says, [{ n: 1, text: "16px", ask: "How far apart?", again: true }]);
+});
+
 test("a rejected or criticised drawing cannot come back unchanged", () => {
   const dir = boardDir();
   addRound(dir, { screens: ["a.html"] });

@@ -2,7 +2,6 @@
 // kept, compared with later ones and sent as a single file.
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
 export class BoardError extends Error {
   constructor(message, code = 2) {
@@ -18,7 +17,10 @@ const TYPES = {
 };
 const IMAGE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const HTML = /\.html?$/i;
-const bridge = readFileSync(fileURLToPath(new URL("./board-bridge.js", import.meta.url)), "utf8");
+const asset = name => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
+const bridge = asset("board-bridge.js");
+// More questions than this in one round would make answering a task of its own.
+const MOST_QUESTIONS = 3;
 
 // Only what sits in the board directory may end up in the page, dotfiles excluded.
 export function fileInside(dir, path) {
@@ -95,16 +97,32 @@ export function withBridge(html) {
   return html.slice(0, at) + tag + html.slice(at);
 }
 
-/** One screen file as a self-contained document that carries the bridge. */
-export function packScreen(dir, path) {
+function inlined(dir, path) {
   const file = fileInside(dir, path);
   const { html, dataUri, missing } = inliner(realpathSync(dir));
   let page;
   if (HTML.test(file)) page = html(readFileSync(file, "utf8"), file);
   else if (IMAGE.test(file)) page = `<!doctype html><html data-board-image><body style="margin:0"><img alt="" src="${dataUri(basename(file), file)}" style="display:block;width:100%">`;
-  else throw new BoardError(`${path}: a screen is an HTML file or an image`);
+  else throw new BoardError(`${path}: neither an HTML file nor an image`);
   if (missing.size) throw new BoardError(`${path} refers to files that are not in ${dir}: ${[...missing].join(", ")}`);
-  return withBridge(page);
+  return page;
+}
+
+/** One screen file as a self-contained document that carries the bridge. */
+export const packScreen = (dir, path) => withBridge(inlined(dir, path));
+
+/** The agent's questions as a document of their own, checked against the screens they may change. */
+export function packAsk(dir, path, screens) {
+  const html = inlined(dir, path), questions = html.split(/<fieldset\b/i).slice(1);
+  if (!questions.length || questions.length > MOST_QUESTIONS) throw new BoardError(`${path} holds ${questions.length} questions; ask one to ${MOST_QUESTIONS}, each in a <fieldset> of its own`);
+  questions.forEach((question, i) => {
+    if (!/<legend\b/i.test(question) || !/\s(?:name|data-order)\s*=/i.test(question)) throw new BoardError(`${path}: question ${i + 1} needs a <legend> with its words and an input with a name`);
+  });
+  for (const [, key] of html.matchAll(/\sdata-set\s*=\s*["']?([^"'\s>]*)/gi)) {
+    if (!/^(?:--|data-)[\w-]+$/.test(key)) throw new BoardError(`${path}: data-set="${key}" must name a custom property (--gap) or a data attribute (data-density)`);
+    if (!screens.some(s => s.files.some(f => f.url || f.html.includes(key)))) throw new BoardError(`${path}: no screen uses ${key}, so answering would change nothing`);
+  }
+  return { count: questions.length, html: `<!doctype html><meta charset="utf-8"><style>${asset("board-colors.css")}${asset("board-ask.css")}</style>${html}<script>${asset("board-ask.js")}</script>` };
 }
 
 /** The numbers of the earlier remarks a screen says it acted upon: data-fix="1 3". */
