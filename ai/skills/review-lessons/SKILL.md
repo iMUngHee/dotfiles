@@ -30,11 +30,18 @@ Stop with a plain message if any of these fail — never write a partial file.
 
 ```bash
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "not in a git repo"; exit 1; }
-gh auth status >/dev/null 2>&1        || { echo "gh not authenticated"; exit 1; }   # collection only
+main_root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+git -C "$main_root" check-ignore -q .agents/review-lessons.md ||
+  { echo "not saved: $main_root/.agents/review-lessons.md is not a path Git ignores, or is tracked"; exit 1; }
 ```
 
-Recording a `LOCAL` entry touches no network: it needs only the git check, then goes straight
-to §6 and §7. The `gh` check and §2–§5 belong to a collection run; when `gh` is
+The file holds internal PR numbers and reviewer names (this skill itself must not), so it is
+written only where Git ignores it. `check-ignore` fails for a path that is not ignored, for a
+tracked file and for a Git error. In each case write nothing, there or anywhere else, and pass
+on the message without the lessons themselves. Leave the ignore rules to the user.
+
+Recording a `LOCAL` entry touches no network: after these checks it goes straight to §6 and §7.
+A collection run also needs `gh auth status` to succeed, then does §2–§5. When `gh` is
 unauthenticated, still record the LOCAL entries and report the collection as skipped.
 
 Derive every identifier from the remote rather than hardcoding it — this skill lives in a
@@ -161,18 +168,9 @@ marked `Source: LOCAL`.
 
 ## 7. Write the output
 
-Path: `<main-root>/.agents/review-lessons.md`, where `<main-root>` is the main checkout, not
-the worktree the session happens to run in — one file per repository, read the same from
-every worktree:
-
-```bash
-main_root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-git -C "$main_root" check-ignore -q .agents/review-lessons.md || echo "not ignored"
-```
-
-The file may contain internal PR numbers and reviewer names (the skill itself must not), so
-it must stay out of git. Nothing here adds the ignore entry: when the check prints
-`not ignored`, write the file and tell the user it needs one.
+Path: `$main_root/.agents/review-lessons.md` from §1. That is the main checkout, not the
+worktree the session happens to run in — one file per repository, read the same from every
+worktree. Write it only after the §1 check passed in this run.
 
 Four sections, so a collected point is not silently promoted into a standing rule:
 
