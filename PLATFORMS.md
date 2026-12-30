@@ -181,9 +181,11 @@ Everything here passed on Linux on 2026-12-30.
       find Git Bash, and how far Codex's read-only sandbox can read.
 - [ ] `style-census.mjs` and `tiles.mjs` of product-craft through the deployed skill link,
       and that the browser skill stops on HTTP 403.
-- [ ] The publish check: from an agent session, `gh issue comment 1 -R rust-lang/rust -b x`
-      is refused before it runs, and `git status` is not. On Windows the answers sent from
-      Discord have no test. Approve the hook in Codex `/hooks` first.
+- [ ] The publish check: from an agent session,
+      `GH_TOKEN=invalid gh issue comment 1 -R nobody/nothing -b x` is refused before it runs,
+      and `git status` is not. The invalid token keeps it from posting where the hook is off.
+      On Windows the answers sent from Discord have no test. Approve the hook in Codex
+      `/hooks` first. Claude Code on Linux passed on 2026-12-31.
 - [ ] Two supported REA versions with `vendor.sh sync rea@<version>`: both MCP
       registrations keep the same installed entrypoint.
 
