@@ -124,6 +124,9 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
   is refused: `complete` ends both.
 - **plan / reprioritize / reorder / depend / triage** — lower-level
   item transitions and escape hatches. Design/retro use the lifecycle commands above.
+  `plan <KEY> <id> <plan|->` links a plan, or with `-` clears the link and makes the item `open`
+  again. While the linked plan is draft or active, both are refused and `complete` ends item and
+  plan together; a link to a plan that has ended or is gone can be changed.
   `reorder <KEY> <id> <order|->` takes a positive integer, or `-` to **remove** the Order field
   (`0` stays rejected — absent already means "no position", and storing a literal `0` would give
   the same state two encodings). Removing it is how an item leaves a per-task Order chain, since

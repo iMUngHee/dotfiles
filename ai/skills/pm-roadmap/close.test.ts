@@ -1,6 +1,6 @@
 // `close` and `drop` end an item that has no plan; an item with one ends together with it.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -38,6 +38,47 @@ test("an item with a plan is closed only by complete", async (t) => {
   }
   assert.equal((await pm("complete", "TKA", "linked", "--plan", plan, "--status", "done")).code, 0);
   assert.equal((await pm("validate")).code, 0);
+});
+
+test("an item keeps the link to its plan until the plan ends", async (t) => {
+  const { root, pm, read, backlog } = await fixture(t);
+  const { plan } = await reservePlan(root, "linked");
+  assert.equal((await pm("persist", "TKA", "linked", plan)).code, 0);
+  let hint = "";
+  for (const status of ["draft", "active"]) {
+    if (status === "active") assert.equal((await pm("approve", "TKA", "linked")).code, 0);
+    const before = await read(backlog);
+    for (const target of ["-", ".agents/plans/other.md"]) {
+      const refused = await pm("plan", "TKA", "linked", target);
+      assert.equal(refused.code, 1, `${status} → ${target}`);
+      assert.match(refused.out, new RegExp(`still ${status}`));
+      assert.equal(await read(backlog), before, `${status} → ${target} wrote nothing`);
+      hint = refused.out;
+    }
+  }
+  const command = hint.match(/'pm (complete [^"]*)"/)?.[1].trim().split(" ") ?? [];
+  assert.equal((await pm(...command, "x")).code, 0, `the command in: ${hint}`);
+  assert.match(await read(plan), /^status: dropped$/m);
+  assert.equal((await pm("validate")).code, 0);
+});
+
+test("a link to a plan that is gone or has ended can be cleared, and the item planned again", async (t) => {
+  const { root, pm, read, backlog } = await fixture(t);
+  await pm("add", "planless", "--task", "TKA");
+  await pm("add", "broken", "Broken", "--task", "TKA");
+  const ended = ".agents/plans/2026-06-01-ended.md";
+  await mkdir(join(root, ".agents/plans"), { recursive: true });
+  await writeFile(join(root, ended), "---\nid: ended\nstatus: done\n---\n# ended\n");
+  for (const target of [".agents/plans/2026-06-01-gone.md", ended]) {
+    assert.equal((await pm("plan", "TKA", "broken", target)).code, 0);
+    const cleared = await pm("plan", "TKA", "broken", "-");
+    assert.equal(cleared.code, 0, cleared.out);
+    assert.match(await read(backlog), /\*\*broken\*\* — Broken\n  - Priority: P2\n  - Status: open\n  - Plan: -\n/);
+    assert.equal((await pm("validate")).code, 0);
+  }
+  const { plan } = await reservePlan(root, "broken");
+  const persisted = await pm("persist", "TKA", "broken", plan);
+  assert.equal(persisted.code, 0, persisted.out);
 });
 
 test("work finished without a plan is recorded as done with what was done", async (t) => {

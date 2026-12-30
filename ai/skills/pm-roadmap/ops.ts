@@ -319,14 +319,23 @@ async function _itemAdd(root: string, target: { task: string } | { inbox: true }
 
 function findItem(blocks: Block[], id: string): Block | undefined { return blocks.find((b) => b.id === id); }
 
+// '-' clears the link. An unfinished plan keeps its item: once the link is cleared or replaced,
+// closing the item would leave that plan draft or active.
 async function _itemSetPlan(root: string, key: string, id: string, planPath: string): Promise<void> {
   await assertActiveTask(root, key);
-  if (await planInUse(root, planPath)) throw new OpError(`plan '${planPath}' already linked (1:1)`);
+  const clear = planPath === "-";
+  if (!clear && (await planInUse(root, planPath))) throw new OpError(`plan '${planPath}' already linked (1:1)`);
   const f = await loadBlocks(taskFile(root, key, "backlog.md"));
   const it = findItem(f.blocks, id);
   if (!it) throw new OpError(`item '${id}' not in ${key} backlog`);
+  const linked = getField(it, "Plan") ?? "-";
+  const plan = linked === "-" ? null : await readStamped(pathJoin(root, linked));
+  const status = plan && getFmField(parseFrontmatter(plan.content).fields, "status");
+  if (status === "draft" || status === "active") {
+    throw new OpError(`item '${id}' keeps its plan ${linked}, which is still ${status}; end both with 'pm complete ${key} ${id} --plan ${linked} --status dropped --reason "<why it stopped>"', or with '--status done' when the work is finished`);
+  }
   setField(it, "Plan", planPath);
-  setField(it, "Status", "draft");
+  setField(it, "Status", clear ? "open" : "draft");
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
