@@ -43,13 +43,18 @@ async function fixture({ repoSettings, deployed, record }) {
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return JSON.parse(await readFile(settingsPath, "utf8"));
   };
+  const check = () => {
+    const r = spawnSync("bash", [join(root, "ai", "scripts", "sync-back.sh"), "--check"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  };
   const git = (...args) => execFileSync("git", args, { cwd: root, env, encoding: "utf8" }).trim();
   const gitOutput = (...args) => {
     const r = spawnSync("git", args, { cwd: root, env, encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return r.stdout + r.stderr;
   };
-  return { root, home, settingsPath, sync, git, gitOutput };
+  return { root, home, settingsPath, sync, check, git, gitOutput };
 }
 
 const record = (allow, deny = [], env = []) => ({ allow, deny, ask: [], env });
@@ -193,28 +198,28 @@ test("(14) nested keys keep the repo order, with keys added in the UI after them
   assert.equal(JSON.stringify(enabledPlugins), '{"a":true,"b":{"x":1,"y":2},"c":false,"ui":true}');
 });
 
-test("(C2) a commit and an amend through githooks/pre-commit keep an undeployed addition", async () => {
+test("--check names the keys a sync would change and writes nothing", async () => {
+  const repoSettings = { permissions: { allow: ["Bash(a*)"], deny: [] }, model: "repo", language: "ko" };
+  const f = await fixture({ repoSettings, deployed: { ...repoSettings, model: "ui", local: true }, record: record(["Bash(a*)"]) });
+  assert.match(f.check(), /differs from claude\/settings\.json in: model\n/);
+  assert.equal(await readFile(f.settingsPath, "utf8"), json(repoSettings));
+  await f.sync();
+  assert.equal(f.check(), "");
+});
+
+test("(C2) a commit through githooks/pre-commit reports a changed deployed setting and keeps the staged one", async () => {
   const f = await fixture({
-    repoSettings: { permissions: { allow: ["Bash(a*)"], deny: [] } },
-    deployed: { permissions: { allow: ["Bash(a*)"], deny: [] } },
-    record: record(["Bash(a*)"]),
+    repoSettings: { permissions: noPerms, model: "repo" },
+    deployed: { permissions: noPerms, model: "ui" },
+    record: record([]),
   });
   f.git("init", "-q", "-b", "main");
   f.git("config", "user.email", "fixture@example.com");
   f.git("config", "user.name", "Fixture");
   f.git("config", "core.hooksPath", "githooks");
   f.git("add", "-A");
-  f.git("commit", "-qm", "fixture");
-  await writeFile(f.settingsPath, json({ permissions: { allow: ["Bash(a*)", "Bash(new*)"], deny: [] } }));
-  f.git("add", "claude/settings.json");
-  f.git("commit", "-qm", "allow new");
-  const committed = () => JSON.parse(f.git("show", "HEAD:claude/settings.json")).permissions.allow;
-  assert.deepEqual(committed(), ["Bash(a*)", "Bash(new*)"], "the commit kept the addition");
-  // githooks/pre-commit only syncs when something under ai/, claude/ or codex/
-  // is staged, so the amend stages a claude/ file to make the hook run.
-  await writeFile(join(f.root, "claude", "note.md"), "amend\n");
-  f.git("add", "claude/note.md");
-  const amend = f.gitOutput("commit", "--amend", "--no-edit");
-  assert.match(amend, /Nothing to sync\.|Synced: settings\.json/, "sync-back ran during the amend");
-  assert.deepEqual(committed(), ["Bash(a*)", "Bash(new*)"], "the amend kept the addition");
+  const output = f.gitOutput("commit", "-qm", "fixture");
+  assert.match(output, /differs from claude\/settings\.json in: model/);
+  assert.equal(JSON.parse(f.git("show", "HEAD:claude/settings.json")).model, "repo");
+  assert.equal(f.git("status", "--porcelain", "--", "claude"), "");
 });

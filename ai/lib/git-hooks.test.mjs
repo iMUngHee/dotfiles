@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { env as processEnv } from "node:process";
@@ -11,8 +11,10 @@ const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
-// Do not inherit the repository a calling Git hook selected.
+// Do not inherit the repository a calling Git hook selected, nor the variables
+// by which pre-commit knows an agent's commit.
 const baseEnv = { ...processEnv };
+for (const key of ["CLAUDECODE", "CODEX_THREAD_ID"]) delete baseEnv[key];
 for (const key of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n")) delete baseEnv[key];
 
 // A repository with the real git hooks and stand-ins for the two scripts
@@ -100,3 +102,93 @@ for (const [label, env, expected] of [
     assert.deepEqual(results.map((line) => line.replace("[post-merge] ", "").replace(/:.*/, "")), expected, output);
   });
 }
+
+// ── pre-commit ─────────────────────────────────────────────────────────────────
+
+// A linked worktree with one skill, whose test passes while SKILL.md says "good".
+function commitFixture() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pre-commit-")));
+  roots.push(root);
+  const main = join(root, "main");
+  const linked = join(root, "linked");
+  const scratch = join(root, "tmp");
+  const skillDir = join(main, "ai/skills/demo");
+  for (const dir of ["githooks", "ai/lib", "ai/scripts"]) mkdirSync(join(main, dir), { recursive: true });
+  for (const dir of [skillDir, scratch]) mkdirSync(dir, { recursive: true });
+  for (const path of ["githooks/pre-commit", "ai/lib/repo-suites.sh"]) {
+    copyFileSync(join(repo, path), join(main, path));
+    chmodSync(join(main, path), 0o755);
+  }
+  writeFileSync(join(main, "ai/scripts/sync-back.sh"), "#!/bin/bash\n");
+  chmodSync(join(main, "ai/scripts/sync-back.sh"), 0o755);
+  writeFileSync(join(skillDir, "SKILL.md"), "good\n");
+  writeFileSync(join(skillDir, "skill.test.mjs"), `import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+test("the skill says good", () => assert.equal(readFileSync(new URL("SKILL.md", import.meta.url), "utf8").split("\\n")[0], "good"));
+`);
+  const git = (args, extra = {}) => spawnSync("git", args, { cwd: existsSync(linked) ? linked : main, env: { ...baseEnv, TMPDIR: scratch, ...extra }, encoding: "utf8" });
+  const run = (...args) => {
+    const result = git(args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout.trim();
+  };
+  run("init", "-q", "-b", "main");
+  run("config", "user.email", "fixture@example.com");
+  run("config", "user.name", "Fixture");
+  run("add", "-A");
+  run("commit", "-qm", "base");
+  run("config", "core.hooksPath", join(main, "githooks"));
+  run("worktree", "add", "-q", linked);
+  const skill = join(linked, "ai/skills/demo/SKILL.md");
+  // Commits what is staged and checks that nothing but HEAD may have moved.
+  const commit = (extra) => {
+    const [index, head] = [run("write-tree"), run("rev-parse", "HEAD")];
+    const result = git(["commit", "-qm", "change"], extra);
+    assert.equal(run("write-tree"), index, "the index is as it was");
+    assert.equal(run("worktree", "list", "--porcelain").match(/^worktree /gm).length, 2, "no worktree is left");
+    assert.deepEqual(readdirSync(scratch), [], "no scratch folder is left");
+    return { status: result.status, output: result.stdout + result.stderr, committed: run("rev-parse", "HEAD") !== head };
+  };
+  return { skill, run, commit };
+}
+
+for (const agent of [{ CLAUDECODE: "1" }, { CODEX_THREAD_ID: "019b" }]) {
+  const name = Object.keys(agent)[0];
+
+  test(`an agent's commit (${name}) runs the suites of the staged files and goes through`, () => {
+    const f = commitFixture();
+    writeFileSync(f.skill, "good\nand more\n");
+    f.run("add", "-A");
+    const result = f.commit(agent);
+    assert.deepEqual([result.status, result.committed], [0, true], result.output);
+    assert.match(result.output, /PASSED ai\/skills\/demo\/skill\.test\.mjs/);
+  });
+
+  test(`an agent's commit (${name}) is refused for what is staged, not for what is on disk`, () => {
+    const f = commitFixture();
+    writeFileSync(f.skill, "bad\n");
+    f.run("add", "-A");
+    writeFileSync(f.skill, "good\n");
+    const refused = f.commit(agent);
+    assert.equal(refused.committed, false);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.output, /FAILED ai\/skills\/demo\/skill\.test\.mjs/);
+    assert.match(refused.output, /the skill says good/);
+
+    f.run("add", "-A");
+    writeFileSync(f.skill, "good\nstaged\n");
+    f.run("add", "-A");
+    writeFileSync(f.skill, "bad\n");
+    assert.equal(f.commit(agent).committed, true, "an unstaged edit does not stop it");
+  });
+}
+
+test("a person's commit is not tested", () => {
+  const f = commitFixture();
+  writeFileSync(f.skill, "bad\n");
+  f.run("add", "-A");
+  const result = f.commit();
+  assert.equal(result.committed, true, result.output);
+  assert.doesNotMatch(result.output, /demo/);
+});
