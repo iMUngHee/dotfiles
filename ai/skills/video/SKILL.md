@@ -14,7 +14,7 @@ node "$HOME/.config/ai/skills/video/render.mjs" scene.html clip.mp4
 node "$HOME/.config/ai/skills/video/render.mjs" scene.html frame.png 2.5
 ```
 
-Use trusted, self-contained HTML. It runs in a fresh offline Chromium profile. Keep any interactive preview. At `#render`, hide controls and stop autoplay. Set these on `window` before page load completes:
+Use trusted HTML. It opens offline in a fresh Chromium profile. Files beside it load. A script error or a file that does not load, such as one from the network, stops the export. Keep any interactive preview. At `#render`, hide controls and stop autoplay. Set these on `window` before page load completes:
 
 - `duration`: positive seconds.
 - `size`: optional `[width, height]` in even pixels, default `[1920, 1080]`.

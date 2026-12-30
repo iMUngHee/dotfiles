@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { constants, existsSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { vendor } from "../browser/scripts/devtools.js";
@@ -22,8 +22,16 @@ async function openBrowser() {
   const { loadBrowser } = await import(pathToFileURL(entry).href);
   const { puppeteer } = await loadBrowser();
   const executablePath = executableFor(process.platform, process.env);
-  if (!existsSync(executablePath)) throw new Error("Install Chromium or set BROWSER_EXECUTABLE to its executable.");
-  return puppeteer.launch({ executablePath, headless: true, pipe: true, timeout: 15000, protocolTimeout: 15000 });
+  if (!executablePath || !existsSync(executablePath)) throw new Error("Install Chromium or set BROWSER_EXECUTABLE to its executable.");
+  const browser = await puppeteer.launch({
+    executablePath, headless: true, pipe: true, timeout: 15000, protocolTimeout: 15000,
+    // Page settings do not reach the browser's own component downloads.
+    args: ["--disable-component-update"],
+    handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+  });
+  // The export then fails like any other and removes its files.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => browser.close());
+  return browser;
 }
 
 async function encode(output, frames) {
@@ -57,7 +65,8 @@ async function render([source, output = "", at, extra]) {
     throw new Error("Usage: node render.mjs scene.html clip.mp4 | node render.mjs scene.html frame.png [seconds]");
   }
   if (existsSync(output)) throw new Error(`Already exists: ${output}`);
-  const html = await readFile(source, "utf8");
+  if (!existsSync(dirname(resolve(output)))) throw new Error(`No such folder: ${dirname(output)}`);
+  if (!existsSync(source)) throw new Error(`No such file: ${source}`);
   if (!still) {
     const encoders = spawnSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" });
     if (encoders.status !== 0 || !/\blibx264\b/.test(encoders.stdout)) {
@@ -68,18 +77,30 @@ async function render([source, output = "", at, extra]) {
   const browser = await openBrowser();
   try {
     const page = await browser.newPage();
+    // A scene draws on through a missing file or a failed script.
+    let fault;
+    page.on("pageerror", error => { fault ??= error; });
+    page.on("requestfailed", request => {
+      const reason = request.failure()?.errorText;
+      if (reason !== "net::ERR_ABORTED") fault ??= new Error(`${reason}: ${request.url()}`);
+    });
     await page.setOfflineMode(true);
-    await page.goto("about:blank#render");
-    await page.setContent(html, { timeout: 10000 });
+    await page.setViewport({ width: 1920, height: 1080 });
+    await page.goto(`${pathToFileURL(source)}#render`, { timeout: 10000 });
     const { size, duration, ready } = await page.evaluate(() => ({
       size: window.size ?? [1920, 1080], duration: window.duration, ready: typeof window.seek === "function",
     }));
+    if (fault) throw fault;
     if (!ready || !Number.isFinite(duration) || duration <= 0 || !Array.isArray(size) ||
         size.length !== 2 || size.some(n => !Number.isInteger(n) || n < 2 || n % 2)) {
       throw new Error("Expected window.seek(seconds), positive window.duration and even pixel dimensions in window.size.");
     }
     if (time > duration) throw new Error("Time exceeds scene duration.");
-    await page.setViewport({ width: size[0], height: size[1], deviceScaleFactor: 1 });
+    if (size[0] !== 1920 || size[1] !== 1080) {
+      // Scenes may measure the window once, while loading.
+      await page.setViewport({ width: size[0], height: size[1] });
+      await page.reload({ timeout: 10000 });
+    }
 
     async function shot(seconds) {
       await page.evaluate(async t => {
@@ -87,7 +108,9 @@ async function render([source, output = "", at, extra]) {
         document.body.getBoundingClientRect();
         await document.fonts.ready;
       }, seconds);
-      return page.screenshot({ type: "png", optimizeForSpeed: true });
+      const image = await page.screenshot({ type: "png", optimizeForSpeed: true });
+      if (fault) throw fault;
+      return image;
     }
 
     if (still) {
@@ -95,7 +118,8 @@ async function render([source, output = "", at, extra]) {
       return;
     }
     async function* frames() {
-      const count = Math.ceil(duration * fps);
+      // 8.3 * 30 is a little over 249.
+      const count = Math.ceil(duration * fps - 1e-6);
       for (let i = 0; i < count; i++) yield await shot(i / fps);
     }
     await encode(output, frames());
