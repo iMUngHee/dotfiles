@@ -23,15 +23,6 @@ import { OwnerLockError, withOwnerLock } from "./owner-lock.mjs";
 
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SESSION_TOOLS = new Set(["claude", "codex"]);
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-class AutoAdoptionError extends Error {
-  constructor(code, message, details = {}) {
-    super(message);
-    this.code = code;
-    this.details = details;
-  }
-}
 
 class SessionBindingStoreError extends Error {
   constructor(code, message) {
@@ -172,19 +163,8 @@ async function atomicWritePrivate(path, content) {
   }
 }
 
-// deadlineMs has to be forwarded, not just accepted by the caller: the two
-// automatic-adoption paths below ask for a 20s deadline, and dropping it here
-// left them on the default retries x retryMs budget of 2.5s instead. A
-// contender that waited longer than that for the reservation lock gave up with
-// owner_lock_timeout and reported legacy_unmapped, so a legacy plan whose
-// candidate appeared while it waited was never adopted.
-//
-// retries stays the fallback for callers that pass no deadline.
-// acquireOwnerLock already treats the two as alternatives rather than layering
-// them: once a deadline is set, the live-owner wait sleeps against the
-// remaining time and continues, never reaching the retries check.
-async function withExclusiveFileLock(path, fn, { operation = "worktree", retries = 100, retryMs = 25, deadlineMs } = {}) {
-  return withOwnerLock(path, operation, fn, { retries, retryMs, deadlineMs });
+async function withExclusiveFileLock(path, fn, { operation = "worktree", retries = 100, retryMs = 25 } = {}) {
+  return withOwnerLock(path, operation, fn, { retries, retryMs });
 }
 
 export function parseFrontmatter(markdown) {
@@ -196,22 +176,6 @@ export function parseFrontmatter(markdown) {
     if (match) result[match[1]] = match[2].trim();
   }
   return result;
-}
-
-export function setFrontmatterFields(markdown, updates) {
-  const lines = markdown.split(/\r?\n/);
-  if (lines[0] !== "---") throw new Error("plan has no YAML frontmatter");
-  const end = lines.indexOf("---", 1);
-  if (end < 0) throw new Error("plan frontmatter is not closed");
-  const pending = new Map(Object.entries(updates));
-  for (let i = 1; i < end; i++) {
-    const match = lines[i].match(/^([A-Za-z_][\w-]*):/);
-    if (!match || !pending.has(match[1])) continue;
-    lines[i] = `${match[1]}: ${pending.get(match[1])}`;
-    pending.delete(match[1]);
-  }
-  lines.splice(end, 0, ...[...pending].map(([key, value]) => `${key}: ${value}`));
-  return lines.join("\n");
 }
 
 export function mainCheckout(root = process.cwd()) {
@@ -505,12 +469,11 @@ function executionRootFor(main, fields) {
   return assertManagedTarget(main, target);
 }
 
-async function findNonterminalPlanOwner(main, worktree, { excludePlan = null } = {}) {
+async function findNonterminalPlanOwner(main, worktree) {
   const target = resolve(main, worktree);
   const plansDir = join(main, ".agents", "plans");
   for (const file of (await readdir(plansDir).catch(() => [])).filter((name) => name.endsWith(".md"))) {
     const rel = `.agents/plans/${file}`;
-    if (rel === excludePlan) continue;
     const fields = parseFrontmatter(await readText(join(plansDir, file)));
     if (["draft", "active"].includes(fields.status) && fields.worktree && samePath(resolve(main, fields.worktree), target)) {
       return rel;
@@ -534,21 +497,13 @@ async function resolvePlanReference({ checkout, main, plan: pointer }) {
     return { status: "invalid_plan_status", plan: pointer, plan_status: fields.status || null, checkout_root: checkout, main_root: main };
   }
   if (!fields.base_branch || !/^[0-9a-f]{40}$/i.test(fields.base_commit || "") || !fields.branch || !fields.worktree) {
-    const candidates = await adoptionCandidates(main, pointer);
     return {
       status: "legacy_unmapped",
       plan: pointer,
       plan_status: fields.status,
       checkout_root: checkout,
       main_root: main,
-      recovery: {
-        action: "worktree_adopt",
-        plan: pointer,
-        required_options: ["base"],
-        optional_options: candidates.length === 0 ? ["base_commit", "start", "branch", "path", "select"] : ["base_commit", "branch", "path", "select"],
-        candidate_count: candidates.length,
-        candidates: candidates.map((entry) => ({ execution_root: entry.path, branch: entry.branch, head: entry.head })),
-      },
+      message: "the plan records no worktree, so no checkout can run it; save it again through /design or close it with `pm complete`",
     };
   }
   let executionRoot;
@@ -666,15 +621,6 @@ export async function ensureCurrent({ root = process.cwd() } = {}) {
   const result = await resolveCurrent(root);
   if (result.status === "ok") {
     return ensureMappedCurrent({ root, result });
-  } else if (result.status === "legacy_unmapped") {
-    const adoption = await autoAdoptLegacy({ root, legacy: result });
-    if (adoption.status === "legacy_unmapped") return adoption;
-    const resolved = await resolveCurrent(root);
-    if (resolved.status !== "ok") return resolved;
-    const ensured = await ensureMappedCurrent({ root, result: resolved });
-    if (ensured.status !== "ok") return ensured;
-    if (adoption.auto_adoption) ensured.auto_adoption = adoption.auto_adoption;
-    return ensured;
   } else if (result.status === "terminal") {
     const cleared = await writeCurrentCAS(result.checkout_root, result.plan, "");
     if (!cleared.updated && cleared.current) {
@@ -908,12 +854,12 @@ export async function ensureSession({ root = process.cwd(), tool, sessionId, sto
   }
 
   if (state.result.status === "unbound" && !samePath(state.result.checkout_root, state.result.main_root)) {
-    const adoption = await ensureCurrent({ root: state.result.checkout_root });
+    const local = await ensureCurrent({ root: state.result.checkout_root });
     state = await resolveSessionState({ root: state.result.checkout_root, tool, sessionId, storeRoot });
-    // A refused adoption must reach the prompt adapter as its typed failure; resolving again
-    // would report the same checkout as plainly unbound.
-    if (adoption.status === "legacy_unmapped" && state.result.status === "unbound") {
-      return { ...adoption, tool, session_id: sessionId, binding_status: "unbound" };
+    // The prompt adapter must see why this checkout's plan cannot run; resolving again would
+    // report the checkout as plainly unbound.
+    if (local.status === "legacy_unmapped" && state.result.status === "unbound") {
+      return { ...local, tool, session_id: sessionId, binding_status: "unbound" };
     }
   }
   return state.result;
@@ -944,513 +890,33 @@ export async function assertReservationRoot({ root = process.cwd(), id }) {
   return { ok: true, execution_root: actual, branch };
 }
 
-async function adoptionCandidates(main, plan) {
-  const candidates = [];
-  for (const entry of listGitWorktrees(main)) {
-    if (samePath(entry.path, main)) continue;
-    const pointer = (await readText(join(entry.path, ".agents", "state", "current.txt"))).trim();
-    if (pointer === plan) candidates.push(entry);
-  }
-  return candidates;
-}
-
-function hasOwnField(fields, key) {
-  return Object.prototype.hasOwnProperty.call(fields, key);
-}
-
-function mappedFieldsComplete(fields) {
-  return Boolean(fields.base_branch && /^[0-9a-f]{40}$/i.test(fields.base_commit || "") && fields.branch && fields.worktree);
-}
-
-function autoFailure(legacy, code, message, candidates = legacy.recovery?.candidates || [], details = {}) {
-  const candidateDetails = candidates.map((entry) => ({
-    execution_root: entry.path || entry.execution_root,
-    branch: entry.branch,
-    head: entry.head,
-  }));
-  const manualCommand = `pm worktree adopt --plan ${legacy.plan} --base <base-ref>`;
-  return {
-    ...legacy,
-    status: "legacy_unmapped",
-    failure_code: code,
-    message,
-    manual_command: manualCommand,
-    candidate_count: candidateDetails.length,
-    candidates: candidateDetails,
-    ...details,
-    recovery: {
-      ...(legacy.recovery || {}),
-      plan: legacy.plan,
-      candidate_count: candidateDetails.length,
-      candidates: candidateDetails,
-      manual_command: manualCommand,
-    },
-  };
-}
-
-function ownerLockFailureCode(error, main) {
-  const message = error?.message || "";
-  let scope = "reservation";
-  if (message.includes(`${join(main, ".agents", "tasks", ".lock")}`)) scope = "pm_store";
-  else if (message.includes("current.lock")) {
-    scope = message.includes(join(main, ".agents", "state", "current.lock")) ? "main" : "target";
-  }
-  return `${scope}_lock_${error.code === "owner_lock_timeout" ? "timeout" : "blocked"}`;
-}
-
-function resolveExactCommit(main, value, code, label) {
-  if (!value || !/^[0-9a-f]{40}$/i.test(value)) throw new AutoAdoptionError(code, `${label} must be a 40-character OID`);
-  const resolvedCommit = runGit(main, ["rev-parse", "--verify", `${value}^{commit}`], { allowFailure: true });
-  if (!resolvedCommit || resolvedCommit.toLowerCase() !== value.toLowerCase()) {
-    throw new AutoAdoptionError(code, `${label} does not resolve exactly: ${value}`);
-  }
-  return resolvedCommit;
-}
-
-function assertAutomaticAncestor(main, ancestor, descendant) {
-  if (runGit(main, ["merge-base", "--is-ancestor", ancestor, descendant], { allowFailure: true }) === null) {
-    throw new AutoAdoptionError("base_ancestry_invalid", `${ancestor} is not an ancestor of ${descendant}`);
-  }
-}
-
-function defaultBaseRef(main) {
-  const origin = runGit(main, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { allowFailure: true });
-  if (origin) return origin;
-  const raw = runGit(main, ["for-each-ref", "--format=%(refname:short)%09%(symref:short)", "refs/remotes"], { allowFailure: true }) || "";
-  const defaults = raw.split("\n")
-    .map((line) => line.split("\t"))
-    .filter(([name, target]) => name?.endsWith("/HEAD") && target)
-    .map(([, target]) => target);
-  const distinct = [...new Set(defaults)];
-  if (distinct.length > 1) throw new AutoAdoptionError("default_ref_ambiguous", `multiple symbolic remote defaults: ${distinct.join(", ")}`);
-  if (distinct.length === 1) return distinct[0];
-  const branch = runGit(main, ["branch", "--show-current"], { allowFailure: true });
-  if (!branch) throw new AutoAdoptionError("default_ref_missing", "no symbolic remote default or main checkout branch");
-  return branch;
-}
-
-function uniqueMergeBase(main, baseTip, sourceHead) {
-  const raw = runGit(main, ["merge-base", "--all", baseTip, sourceHead], { allowFailure: true });
-  const commits = [...new Set((raw || "").split(/\s+/).filter(Boolean))];
-  if (commits.length === 0) throw new AutoAdoptionError("merge_base_missing", `no merge base for ${baseTip} and ${sourceHead}`);
-  if (commits.length > 1 || !/^[0-9a-f]{40}$/i.test(commits[0])) {
-    throw new AutoAdoptionError("merge_base_ambiguous", `merge base is not one exact OID for ${baseTip} and ${sourceHead}`);
-  }
-  return commits[0];
-}
-
-function inferAutomaticBase(main, fields, sourceHead) {
-  const hasBranch = hasOwnField(fields, "base_branch");
-  const hasCommit = hasOwnField(fields, "base_commit");
-  if (hasBranch && !fields.base_branch) throw new AutoAdoptionError("invalid_mapping_fields", "base_branch is present but empty");
-  if (hasCommit && !fields.base_commit) throw new AutoAdoptionError("invalid_mapping_fields", "base_commit is present but empty");
-  const baseRef = hasBranch ? fields.base_branch : defaultBaseRef(main);
-  const baseTip = runGit(main, ["rev-parse", "--verify", `${baseRef}^{commit}`], { allowFailure: true });
-  if (!baseTip) throw new AutoAdoptionError("base_ref_invalid", `base ref does not resolve: ${baseRef}`);
-  const baseCommit = hasCommit
-    ? resolveExactCommit(main, fields.base_commit, "base_commit_invalid", "base_commit")
-    : uniqueMergeBase(main, baseTip, sourceHead);
-  assertAutomaticAncestor(main, baseCommit, baseTip);
-  assertAutomaticAncestor(main, baseCommit, sourceHead);
-  return { baseRef, baseTip, baseCommit };
-}
-
-function normalizeAutomaticTopology(main, id, fields, candidate) {
-  const conventional = requestedAdoptionTarget(main, id);
-  const hasBranch = hasOwnField(fields, "branch");
-  const hasWorktree = hasOwnField(fields, "worktree");
-  if (hasBranch) {
-    if (!fields.branch || runGit(main, ["check-ref-format", "--branch", fields.branch], { allowFailure: true }) === null) {
-      throw new AutoAdoptionError("invalid_mapping_fields", `invalid branch constraint: ${fields.branch || "(empty)"}`);
-    }
-  }
-  let worktreeConstraint = null;
-  if (hasWorktree) {
-    if (!fields.worktree || isAbsolute(fields.worktree)) {
-      throw new AutoAdoptionError("invalid_mapping_fields", "worktree constraint must be a non-empty relative managed path");
-    }
-    try {
-      const absolute = assertManagedTarget(main, resolve(main, fields.worktree));
-      worktreeConstraint = relativeManagedPath(main, absolute);
-    } catch (error) {
-      throw new AutoAdoptionError("invalid_mapping_fields", error.message);
-    }
-  }
-  if (candidate) {
-    if (!candidate.branch) throw new AutoAdoptionError("candidate_detached", "the sole adoption candidate is detached");
-    const candidateWorktree = relativeManagedPath(main, assertManagedTarget(main, candidate.path));
-    if ((hasBranch && fields.branch !== candidate.branch) || (hasWorktree && worktreeConstraint !== candidateWorktree)) {
-      throw new AutoAdoptionError("topology_constraint_mismatch", "legacy topology fields do not match the sole candidate");
-    }
-    return { branch: candidate.branch, worktree: candidate.path };
-  }
-  if ((hasBranch && fields.branch !== conventional.targetBranch) || (hasWorktree && worktreeConstraint !== conventional.managedRel)) {
-    throw new AutoAdoptionError("topology_constraint_mismatch", "legacy topology fields do not match the conventional managed target");
-  }
-  return { branch: conventional.targetBranch, worktree: conventional.targetAbs };
-}
-
-function requestedAdoptionTarget(main, id, branch, worktree) {
-  const targetBranch = branch || `agent/${id}`;
-  const targetAbs = worktree
-    ? (isAbsolute(worktree) ? worktree : resolve(main, worktree))
-    : join(main, ".agents", "worktrees", id);
-  if (samePath(targetAbs, main)) throw new Error("main checkout cannot be a plan execution worktree");
-  assertManagedTarget(main, targetAbs);
-  return { targetBranch, targetAbs, managedRel: relativeManagedPath(main, targetAbs) };
-}
-
-async function reserveAdoptionCandidate({ main, root, id, base, baseCommit, candidate, paths }) {
-  if (!candidate.branch) throw new Error("detached worktree cannot be an adoption candidate");
-  const refs = resolveBaseAndStart(main, { base, baseCommit });
-  const head = runGit(candidate.path, ["rev-parse", "HEAD"]);
-  assertAncestor(main, refs.baseCommit, head, "candidate base mismatch");
-  const expected = {
-    id,
-    base_branch: base,
-    base_commit: refs.baseCommit,
-    start_commit: head,
-    branch: candidate.branch,
-    worktree: relativeManagedPath(main, candidate.path),
-    source_checkout: relativeManagedPath(main, runGit(root, ["rev-parse", "--show-toplevel"])),
-    expected_main_current: (await readText(join(main, ".agents", "state", "current.txt"))).trim(),
-    created_at: new Date().toISOString(),
-  };
-  const raw = await readText(paths.json);
-  const reservation = raw ? assertReservationIdentity(JSON.parse(raw), expected) : expected;
-  if (!raw) {
-    await mkdir(paths.dir, { recursive: true });
-    await atomicWrite(paths.json, `${JSON.stringify(expected, null, 2)}\n`);
-  }
-  return {
-    status: "reused",
-    main_root: main,
-    execution_root: candidate.path,
-    base_branch: base,
-    base_commit: refs.baseCommit,
-    start_commit: reservation.start_commit,
-    branch: candidate.branch,
-    worktree: expected.worktree,
-    reservation: relativeManagedPath(main, paths.json),
-  };
-}
-
-async function cleanupAdoptionReservation(paths) {
-  await unlink(paths.stage).catch((error) => {
-    if (error?.code !== "ENOENT") throw error;
-  });
-  await unlink(paths.json).catch((error) => {
-    if (error?.code !== "ENOENT") throw error;
-  });
-}
-
-async function withPmStoreLock(main, operation, fn, options = {}) {
-  return withOwnerLock(join(main, ".agents", "tasks", ".lock"), operation, fn, options);
-}
-
-async function adoptPlanLocked({
-  main,
-  root,
-  plan,
-  id,
-  base,
-  baseCommit,
-  start,
-  branch,
-  worktree,
-  select,
-  automatic = false,
-  automaticOutcome = "adopted_parked",
-  paths,
-  candidates: classifiedCandidates,
-}) {
-    const candidates = classifiedCandidates || await adoptionCandidates(main, plan);
-    if (candidates.length > 1) throw new Error(`multiple adoption candidates for ${plan}`);
-
-    let topology;
-    if (candidates.length === 1) {
-      if (start) throw new Error("--start cannot be used when reusing an adoption candidate");
-      const candidate = candidates[0];
-      assertManagedTarget(main, candidate.path);
-      if (branch && branch !== candidate.branch) throw new Error(`adoption candidate branch mismatch: ${candidate.branch}`);
-      if (worktree) {
-        const requested = isAbsolute(worktree) ? worktree : resolve(main, worktree);
-        if (!samePath(requested, candidate.path)) throw new Error(`adoption candidate path mismatch: ${candidate.path}`);
+// Removes the reservation of a plan that is already saved. `ensure` leaves one without staged
+// content when it brings back the plan's worktree, and the plan holds everything in it. Staged
+// content means `persist` stopped before its last step, which only `persist` can finish.
+async function settleMappedReservation(result) {
+  const { json, stage } = reservationPaths(result.main_root, result.id);
+  if (!await exists(json) && !await exists(stage)) return result;
+  const pending = (message) => ({ ...result, status: "reservation_pending", message });
+  try {
+    return await withReservationLock(result.main_root, result.id, async () => {
+      const raw = await readText(json);
+      const reservation = raw ? JSON.parse(raw) : null;
+      if (await exists(stage) || reservation?.stage_sha256) return pending("persist stopped before its last step; run the same `pm persist` again");
+      if (!reservation) return result;
+      if (reservation.worktree !== result.worktree) {
+        return pending(`the reservation is for ${reservation.worktree}, not for the plan's worktree; remove it with \`worktree.mjs cancel-provisional --id ${result.id}\``);
       }
-      const owner = await findNonterminalPlanOwner(main, relativeManagedPath(main, candidate.path), { excludePlan: plan });
-      if (owner) throw new Error(`target already owned by plan ${owner}`);
-      topology = await reserveAdoptionCandidate({ main, root, id, base, baseCommit, candidate, paths });
-    } else {
-      const requested = requestedAdoptionTarget(main, id, branch, worktree);
-      const existingRaw = await readText(paths.json);
-      if (!existingRaw) {
-        const worktrees = listGitWorktrees(main);
-        const occupiedPath = worktrees.some((entry) => samePath(entry.path, requested.targetAbs));
-        const occupiedBranch = worktrees.some((entry) => entry.branch === requested.targetBranch)
-          || Boolean(runGit(main, ["rev-parse", "--verify", `refs/heads/${requested.targetBranch}^{commit}`], { allowFailure: true }));
-        if (occupiedPath || occupiedBranch || await exists(requested.targetAbs)) {
-          throw new Error("occupied topology has no exact adoption reservation");
-        }
-        const dirty = runGit(main, ["status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).agents/**"]);
-        if (dirty) throw new Error("dirty main checkout: commit or stash project changes before legacy adoption");
-      }
-      topology = await ensureManagedWorktreeLocked({
-        main,
-        root,
-        id,
-        base,
-        baseCommit,
-        start,
-        branch: requested.targetBranch,
-        worktree: requested.targetAbs,
-        paths,
-      });
-    }
-
-    return withPmStoreLock(main, `adopt:${id}`, async () => {
-      const loaded = await loadPlan(main, plan);
-      if (!["draft", "active"].includes(loaded.fields.status)) throw new Error(`cannot adopt ${loaded.fields.status || "statusless"} plan`);
-      const owner = await findNonterminalPlanOwner(main, topology.worktree, { excludePlan: plan });
-      if (owner) throw new Error(`target already owned by plan ${owner}`);
-      const entry = listGitWorktrees(main).find((item) => samePath(item.path, topology.execution_root));
-      if (!entry) throw new Error(`adoption target is no longer registered: ${topology.execution_root}`);
-      if (entry.branch !== topology.branch) throw new Error(`adoption target branch changed: ${entry.branch}`);
-      const head = runGit(topology.execution_root, ["rev-parse", "HEAD"]);
-      assertAncestor(main, topology.base_commit, head, "adoption target base mismatch");
-
-      for (const [key, expected] of Object.entries({
-        base_branch: topology.base_branch,
-        base_commit: topology.base_commit,
-        branch: topology.branch,
-        worktree: topology.worktree,
-      })) {
-        if (loaded.fields[key] && loaded.fields[key] !== expected) throw new Error(`plan already has a different ${key} mapping`);
-      }
-
-      return withCurrentLock(topology.execution_root, async (targetCurrent) => {
-        if (targetCurrent && targetCurrent !== plan) throw new Error(`target current conflict: ${targetCurrent}`);
-        if (!targetCurrent) {
-          await atomicWrite(join(topology.execution_root, ".agents", "state", "current.txt"), `${plan}\n`);
-        }
-        const updated = setFrontmatterFields(loaded.markdown, {
-          base_branch: topology.base_branch,
-          base_commit: topology.base_commit,
-          branch: topology.branch,
-          worktree: topology.worktree,
-        });
-        if (updated !== loaded.markdown) await atomicWrite(loaded.path, updated);
-
-        let outcome = "adopted_parked";
-        if (automatic) {
-          outcome = automaticOutcome;
-        } else if (select) {
-          const reservation = normalizeReservation(JSON.parse(await readText(paths.json)));
-          outcome = await withCurrentLock(main, async (mainCurrent) => {
-            if (mainCurrent === plan) return "adopted_selected";
-            if (mainCurrent !== (reservation.expected_main_current || "")) return "adopted_parked";
-            await atomicWrite(join(main, ".agents", "state", "current.txt"), `${plan}\n`);
-            return "adopted_selected";
-          });
-        }
-        await cleanupAdoptionReservation(paths);
-        return { ...topology, outcome };
-      });
+      await unlink(json);
+      return result;
     });
-}
-
-export async function adoptPlan({ root = process.cwd(), plan, base, baseCommit, start, branch, worktree, select = false }) {
-  const main = mainCheckout(root);
-  const initial = await loadPlan(main, plan);
-  const id = initial.fields.id;
-  if (!ID_RE.test(id || "")) throw new Error(`invalid plan id '${id ?? ""}'`);
-  return withReservationLock(main, id, async (paths) => adoptPlanLocked({
-    main,
-    root,
-    plan,
-    id,
-    base,
-    baseCommit,
-    start,
-    branch,
-    worktree,
-    select,
-    paths,
-  }));
-}
-
-function automaticDomainError(error) {
-  if (error instanceof AutoAdoptionError) return error;
-  const message = error?.message || String(error);
-  if (message.includes("multiple adoption candidates")) return new AutoAdoptionError("candidate_ambiguous", message);
-  if (message.includes("detached worktree")) return new AutoAdoptionError("candidate_detached", message);
-  if (message.includes("reservation conflict")) return new AutoAdoptionError("reservation_identity_mismatch", message);
-  if (message.includes("occupied topology")) return new AutoAdoptionError("topology_occupied", message);
-  if (message.includes("dirty main checkout")) return new AutoAdoptionError("main_dirty", message);
-  if (message.includes("target current conflict")) return new AutoAdoptionError("foreign_pointer", message);
-  if (message.includes("target already owned")) return new AutoAdoptionError("foreign_owner", message);
-  if (message.includes("candidate branch mismatch") || message.includes("candidate path mismatch")) {
-    return new AutoAdoptionError("topology_constraint_mismatch", message);
-  }
-  if (message.includes("different base_") || message.includes("different branch") || message.includes("different worktree")) {
-    return new AutoAdoptionError("invalid_mapping_fields", message);
-  }
-  return null;
-}
-
-async function autoAdoptLegacy({ root, legacy }) {
-  const main = mainCheckout(root);
-  const initial = await loadPlan(main, legacy.plan);
-  const id = initial.fields.id;
-  if (!ID_RE.test(id || "")) return autoFailure(legacy, "invalid_mapping_fields", `invalid plan id '${id ?? ""}'`);
-  let candidates = [];
-  try {
-    const result = await withReservationLock(main, id, async (paths) => {
-      const loaded = await loadPlan(main, legacy.plan);
-      if (loaded.fields.id !== id) throw new AutoAdoptionError("invalid_mapping_fields", "plan id changed during automatic adoption");
-      if (!["draft", "active"].includes(loaded.fields.status)) {
-        throw new AutoAdoptionError("invalid_mapping_fields", `automatic adoption requires draft/active status, found ${loaded.fields.status || "unknown"}`);
-      }
-      if (mappedFieldsComplete(loaded.fields)) return { converged: true };
-
-      candidates = await adoptionCandidates(main, legacy.plan);
-      if (candidates.length > 1) throw new AutoAdoptionError("candidate_ambiguous", `multiple adoption candidates for ${legacy.plan}`);
-      const candidate = candidates[0] || null;
-      const reservationRaw = await readText(paths.json);
-      const existingReservation = reservationRaw ? normalizeReservation(JSON.parse(reservationRaw)) : null;
-      const sourceKind = candidate ? "candidate" : existingReservation ? "reservation" : "main_checkout";
-      const sourceHead = candidate
-        ? runGit(candidate.path, ["rev-parse", "--verify", "HEAD^{commit}"], { allowFailure: true })
-        : existingReservation
-          ? runGit(main, ["rev-parse", "--verify", `${existingReservation.start_commit}^{commit}`], { allowFailure: true })
-          : runGit(main, ["rev-parse", "--verify", "HEAD^{commit}"], { allowFailure: true });
-      if (!sourceHead || !/^[0-9a-f]{40}$/i.test(sourceHead)) {
-        throw new AutoAdoptionError("source_invalid", "automatic adoption source does not resolve to one commit");
-      }
-      const inferenceFields = { ...loaded.fields };
-      if (existingReservation && !hasOwnField(inferenceFields, "base_branch")) inferenceFields.base_branch = existingReservation.base_branch;
-      if (existingReservation && !hasOwnField(inferenceFields, "base_commit")) inferenceFields.base_commit = existingReservation.base_commit;
-      const inferred = inferAutomaticBase(main, inferenceFields, sourceHead);
-      let target;
-      if (!candidate && existingReservation) {
-        if (existingReservation.id !== id) throw new AutoAdoptionError("reservation_identity_mismatch", "reservation id differs from the plan");
-        const reserved = requestedAdoptionTarget(main, id, existingReservation.branch, existingReservation.worktree);
-        if ((hasOwnField(loaded.fields, "branch") && loaded.fields.branch !== reserved.targetBranch)
-          || (hasOwnField(loaded.fields, "worktree") && !samePath(resolve(main, loaded.fields.worktree), reserved.targetAbs))) {
-          throw new AutoAdoptionError("reservation_identity_mismatch", "legacy topology fields differ from the existing reservation");
-        }
-        target = { branch: reserved.targetBranch, worktree: reserved.targetAbs };
-      } else target = normalizeAutomaticTopology(main, id, loaded.fields, candidate);
-      const automaticOutcome = await withCurrentLock(main, async (mainCurrent) => mainCurrent === legacy.plan ? "adopted_selected" : "adopted_parked");
-      const topology = await adoptPlanLocked({
-        main,
-        root,
-        plan: legacy.plan,
-        id,
-        base: inferred.baseRef,
-        baseCommit: inferred.baseCommit,
-        start: candidate ? undefined : sourceHead,
-        branch: target.branch,
-        worktree: target.worktree,
-        select: false,
-        automatic: true,
-        automaticOutcome,
-        paths,
-        candidates,
-      });
-      return {
-        auto_adoption: {
-          source_kind: sourceKind,
-          source_head: sourceHead,
-          base_ref: inferred.baseRef,
-          base_tip: inferred.baseTip,
-          base_commit: inferred.baseCommit,
-          topology: topology.status,
-          outcome: topology.outcome,
-        },
-      };
-    }, { deadlineMs: 20_000, retryMs: 25 });
-    return { status: "adopted", ...result };
   } catch (error) {
-    if (error instanceof OwnerLockError) {
-      return autoFailure(legacy, ownerLockFailureCode(error, main), error.message, candidates);
-    }
-    const domain = automaticDomainError(error);
-    if (domain) return autoFailure(legacy, domain.code, domain.message, candidates, domain.details);
-    throw error;
-  }
-}
-
-async function reconcileMappedReservation(result) {
-  const paths = reservationPaths(result.main_root, result.id);
-  if (!await exists(paths.json) && !await exists(paths.stage)) return result;
-  const legacy = {
-    ...result,
-    status: "legacy_unmapped",
-    recovery: { action: "worktree_adopt", plan: result.plan, candidate_count: 0, candidates: [] },
-  };
-  try {
-    return await withReservationLock(result.main_root, result.id, async (locked) => {
-      const raw = await readText(locked.json);
-      const stagePresent = await exists(locked.stage);
-      if (!raw) {
-        if (stagePresent) throw new AutoAdoptionError("residual_stage_pending", "residual staged content requires the manual PM lifecycle path");
-        return result;
-      }
-      const reservation = normalizeReservation(JSON.parse(raw));
-      if (reservation.stage_sha256 !== undefined || stagePresent) {
-        throw new AutoAdoptionError("residual_stage_pending", "residual staged content requires the manual PM lifecycle path");
-      }
-      for (const [key, expected] of Object.entries({
-        id: result.id,
-        base_branch: result.base_branch,
-        base_commit: result.base_commit,
-        branch: result.branch,
-        worktree: result.worktree,
-      })) {
-        if (reservation[key] !== expected) {
-          throw new AutoAdoptionError("residual_reservation_mismatch", `residual reservation differs at ${key}`);
-        }
-      }
-      const startCommit = resolveExactCommit(result.main_root, reservation.start_commit, "residual_reservation_mismatch", "reservation start_commit");
-      const entry = listGitWorktrees(result.main_root).find((item) => samePath(item.path, result.execution_root));
-      if (!entry || entry.branch !== result.branch) {
-        throw new AutoAdoptionError("residual_reservation_mismatch", "residual target registration or branch differs from the mapped plan");
-      }
-      const head = runGit(result.execution_root, ["rev-parse", "--verify", "HEAD^{commit}"], { allowFailure: true });
-      if (!head || runGit(result.main_root, ["merge-base", "--is-ancestor", startCommit, head], { allowFailure: true }) === null) {
-        throw new AutoAdoptionError("residual_reservation_mismatch", "target HEAD is not a descendant of reservation start_commit");
-      }
-      const pointer = (await readText(join(result.execution_root, ".agents", "state", "current.txt"))).trim();
-      if (pointer !== result.plan) throw new AutoAdoptionError("residual_reservation_mismatch", "target pointer differs from the mapped plan");
-      const baseTip = runGit(result.main_root, ["rev-parse", "--verify", `${result.base_branch}^{commit}`], { allowFailure: true }) || result.base_commit;
-
-      return withPmStoreLock(result.main_root, `reconcile:${result.id}`, async () => withCurrentLock(result.execution_root, async (targetCurrent) => {
-        if (targetCurrent !== result.plan) throw new AutoAdoptionError("residual_reservation_mismatch", "target pointer changed during reconciliation");
-        const outcome = await withCurrentLock(result.main_root, async (mainCurrent) => mainCurrent === result.plan ? "adopted_selected" : "adopted_parked");
-        await unlink(locked.json);
-        return {
-          ...result,
-          auto_adoption: {
-            source_kind: "reservation",
-            source_head: startCommit,
-            base_ref: result.base_branch,
-            base_tip: baseTip,
-            base_commit: result.base_commit,
-            topology: "reconciled",
-            outcome,
-          },
-        };
-      }));
-    }, { deadlineMs: 20_000, retryMs: 25 });
-  } catch (error) {
-    if (error instanceof OwnerLockError) return autoFailure(legacy, ownerLockFailureCode(error, result.main_root), error.message);
-    if (error instanceof AutoAdoptionError) return autoFailure(legacy, error.code, error.message);
+    if (error instanceof OwnerLockError) return pending(error.message);
     throw error;
   }
 }
 
 async function ensureMappedCurrent({ result }) {
-  const reconciled = await reconcileMappedReservation(result);
+  const reconciled = await settleMappedReservation(result);
   if (reconciled.status !== "ok") return reconciled;
   const targetPointer = (await readText(join(reconciled.execution_root, ".agents", "state", "current.txt"))).trim();
   if (targetPointer !== reconciled.plan) {
@@ -1682,7 +1148,6 @@ export async function main(argv = process.argv.slice(2)) {
   else if (command === "unbind-session") result = await unbindSession({ root, tool: sessionTool, sessionId, storeRoot: options.store_root });
   else if (command === "ensure") result = await ensureManagedWorktree({ root, id: options.id, base: options.base, baseCommit: options.base_commit, start: options.start, branch: options.branch, worktree: options.path });
   else if (command === "ensure-current") result = await ensureCurrent({ root });
-  else if (command === "adopt") result = await adoptPlan({ root, plan: options.plan, base: options.base, baseCommit: options.base_commit, start: options.start, branch: options.branch, worktree: options.path, select: Boolean(options.select) });
   else if (command === "assert-root") result = await assertPlanRoot({ root, plan: options.plan });
   else if (command === "sync-state") result = await syncPlanState({ root, plan: options.plan });
   else if (command === "cancel-provisional") result = await cancelProvisional({ root, id: options.id });

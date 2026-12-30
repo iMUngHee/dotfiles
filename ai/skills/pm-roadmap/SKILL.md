@@ -1,7 +1,7 @@
 ---
 name: pm-roadmap
 description: "Manage a project's per-task backlog under .agents/tasks/ and generate the next-task kickoff prompt: show what to work on next, add or close items. Reads are model-invocable; writes also fire from design and retro lifecycle gates. Skip planning a specific task (design) and closing a landed plan (retro)."
-argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree adopt --plan P --base R [--base-commit OID] [--start R] [--select] | worktree <resolve|ensure|validate|prune> | expunge <KEY> <id> [--force] | triage ... | memory ..."
+argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree <resolve|ensure|validate|prune> | expunge <KEY> <id> [--force] | triage ... | memory ..."
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false
 ---
@@ -104,11 +104,7 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
   `pm_loop: true`; `dropped` requires a non-empty reason, while `done` rejects a reason
   and removes any stale one. Reports `reclassified` or an idempotent `unchanged`.
 - **select / worktree** — explicit launcher selection and thin wrappers around the shared
-  resolve/ensure/adopt/validate/prune engine. `worktree adopt` forwards `--base-commit`
-  (immutable historical diff base) and `--start` (new-branch source only). It discovers
-  exact current-bearing candidates with zero/create, one/reuse, many/stop semantics,
-  rejects unowned occupied topology, and preserves `adopted_selected|adopted_parked`
-  JSON outcomes. Terminal cleanup is
+  resolve/ensure/validate/prune engine. Terminal cleanup is
   `worktree prune --plan <done-or-dropped-plan>`; the engine derives and revalidates its
   mapping. Main is never an execution mapping.
 - **note `<KEY> <id> <text|->`** / **retitle `<KEY> <id> <title|->`** — edit an open item's

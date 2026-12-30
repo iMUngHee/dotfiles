@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { bindSession, ensureManagedWorktree, resolveCurrent } from "./worktree.mjs";
+import { bindSession, ensureManagedWorktree } from "./worktree.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = dirname(dirname(here));
@@ -120,9 +120,9 @@ for (const kind of ["claude", "codex"]) {
         payload: {
           status: "legacy_unmapped",
           plan: ".agents/plans/legacy.md",
-          recovery: { plan: ".agents/plans/legacy.md", candidate_count: 0 },
+          message: "no worktree",
         },
-        marker: /session plan routing error: legacy_unmapped/,
+        marker: /session plan routing error: legacy_unmapped — \.agents\/plans\/legacy\.md — no worktree\n/,
       },
       {
         name: "malformed ok",
@@ -132,7 +132,7 @@ for (const kind of ["claude", "codex"]) {
       {
         name: "unexpected status",
         payload: { status: "mystery_status" },
-        marker: /session plan routing error: mystery_status/,
+        marker: /session plan routing error: mystery_status\n/,
       },
     ];
 
@@ -183,7 +183,7 @@ for (const kind of ["claude", "codex"]) {
     assert.match(rooted, /route: already at the execution root/);
   });
 
-  test(`${kind} adapter keeps unbound main plan-free and preserves local legacy normalization`, async (t) => {
+  test(`${kind} adapter keeps unbound main plan-free and reports a plan without a worktree`, async (t) => {
     const { root, planA, ensured, plan } = await legacyFixture();
     const storeRoot = await mkdtemp(join(tmpdir(), "inject-context-bindings-"));
     t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(storeRoot, { recursive: true, force: true })]));
@@ -195,15 +195,12 @@ for (const kind of ["claude", "codex"]) {
     assert.doesNotMatch(unbound, /Hook plan A|execution root:|branch:|base:|recovery:/);
     assert.equal((await readFile(join(root, ".agents", "state", "current.txt"), "utf8")).trim(), planA.plan, "unbound main launcher is not normalized or consumed");
 
-    const resolved = await resolveCurrent(ensured.execution_root);
-    assert.equal(resolved.status, "legacy_unmapped");
+    const before = [await readFile(join(root, plan), "utf8"), git(root, "worktree", "list", "--porcelain")];
     const context = runHook(kind, ensured.execution_root, { sessionId: "local", storeRoot });
-    assert.match(context, /draft: Legacy/);
-    assert.doesNotMatch(context, /legacy_unmapped|recovery: pm worktree adopt/);
-    const mapped = await resolveCurrent(ensured.execution_root);
-    assert.equal(mapped.status, "ok");
-    assert.equal(mapped.id, "legacy");
-    assert.equal(mapped.plan, plan);
+    assert.ok(context.includes(`session plan routing error: legacy_unmapped — ${plan} — `), context);
+    assert.match(context, /pm complete/);
+    assertCanonicalGuard(context, `${kind} legacy_unmapped`);
+    assert.deepEqual([await readFile(join(root, plan), "utf8"), git(root, "worktree", "list", "--porcelain")], before);
   });
 }
 
@@ -212,7 +209,6 @@ test("hook adapters contain no topology or lifecycle mutation commands", async (
     const source = await readFile(path, "utf8");
     assert.doesNotMatch(source, /\b(?:git\s+worktree\s+(?:add|remove|move)|ln\s+-s|mkdir|rm|mv|cp)\b/);
     assert.doesNotMatch(source, /pm-roadmap\.ts\s+(?:persist|approve|complete|plan-step|select)/);
-    assert.doesNotMatch(source, /^\s*(?:node\s+[^\n]*\s+adopt|[^#\n]*pm-roadmap\.ts\s+worktree\s+adopt)(?:\s|$)/m);
     assert.match(source, /ensure-session --root/);
     assert.doesNotMatch(source, /ensure-current --root/);
     assert.doesNotMatch(source, /(?:\bdefault\b|\$PPID)/);

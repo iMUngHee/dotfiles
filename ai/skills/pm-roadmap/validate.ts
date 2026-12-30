@@ -221,7 +221,7 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
     const status = getFmField(fm, "status") ?? "";
     if (status !== "draft" && status !== "active") continue;
     const worktree = getFmField(fm, "worktree");
-    if (!worktree) continue; // legacy unmapped plans remain adoptable
+    if (!worktree) continue;
     const normalized = resolve(ownershipRoot, worktree);
     const canonical = await canonicalExistingPath(normalized);
     if (!canonicalManagedRoot || !canonical) {

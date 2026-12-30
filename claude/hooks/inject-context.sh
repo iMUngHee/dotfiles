@@ -104,22 +104,14 @@ $SESSION_META
 binding: unbound"
     fi
     ;;
-  legacy_unmapped)
-    PLAN=$(printf '%s' "$RESOLVED" | jq -r '.recovery.plan // .plan // "(unknown)"')
-    CANDIDATE_COUNT=$(printf '%s' "$RESOLVED" | jq -r '.recovery.candidate_count // 0')
-    [[ "$CANDIDATE_COUNT" == "0" ]] && SOURCE_OPTION=" [--start <ref-or-oid>]" || SOURCE_OPTION=""
-    CONTEXT="⚠️ session plan routing error: legacy_unmapped — $PLAN
-$SESSION_META
-recovery: pm worktree adopt --plan $PLAN --base <base-ref> [--base-commit <40-char-oid>]$SOURCE_OPTION
-candidate worktrees: $CANDIDATE_COUNT"
-    ;;
   internal_error)
     CONTEXT="⚠️ session plan routing error: ensure-session failed
 $SESSION_META
 recovery: PM_SESSION_TOOL=claude PM_SESSION_ID=<session-id> node $ENGINE resolve-session --root $PROJECT_DIR --tool claude"
     ;;
   *)
-    CONTEXT="⚠️ session plan routing error: $STATUS
+    DETAIL=$(printf '%s' "$RESOLVED" | jq -r '[.plan, .message] | map(strings | " — " + .) | add // ""')
+    CONTEXT="⚠️ session plan routing error: $STATUS$DETAIL
 $SESSION_META
 binding: unbound"
     ;;
