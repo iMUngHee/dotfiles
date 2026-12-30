@@ -43,7 +43,7 @@ test("the pre-commit agent's assignment pattern skips arrow functions and compar
 });
 
 test("the pre-commit agent's last-commit fallback leaves out uncommitted edits", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "claude-agents-"));
+  const root = await mkdtemp(join(tmpdir(), "agent-definitions-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q", "-b", "main");
