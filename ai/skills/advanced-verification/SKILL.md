@@ -6,38 +6,33 @@ disable-model-invocation: false
 
 # Advanced verification
 
-A method earns its place by catching a break that the code's structure, its static checks and its existing tests let through, at a cost the repository will keep paying. Start from the risk, never from the method.
-
 ## When a check already exists
 
-Read the repository's verification commands and run the smallest affected case first. Keep the existing toolchain. Stop here once the check covers the promise again.
+Use the repository's commands and tools. Run the smallest affected case first.
 
-- **A mutant survived.** Reproduce it with the same test selection. Identify one observable difference between the original and the mutant. If there is one, add a test that passes on the original and fails on that mutant, then rerun the affected selection. Report equivalent changes separately from untested behavior and from runs that never built or timed out.
-- **A generated case failed.** Replay the seed or saved input. Minimize it while preserving the failing property and its preconditions. Keep the case in the regression suite and rerun it before and after the fix. If the generator violated the contract, repair it and show that the relevant inputs still run.
-- **A model, proof or covered path changed.** Follow [formal check maintenance](references/formal.md#bringing-a-formal-check-back-in-step). For a standalone check use its documented command and last verified revision. If the revision is unknown, report that gap.
+- **Surviving mutant.** Reproduce with the same test selection. For an observable difference, add a test that passes on the original and fails on the mutant. Rerun the selection. Separate equivalent changes, untested behavior, build failures and timeouts.
+- **Generated failure.** Replay the seed or input. Minimize it without losing the failure or its preconditions. Keep it as a regression and run before and after the fix. If the generator broke the contract, fix it and show the relevant inputs still run.
+- **Changed model, proof or covered path.** [Check for drift](references/formal.md#bringing-a-formal-check-back-in-step). For standalone checks use the documented command and last verified revision. Flag an unknown revision.
 
-Report the command, affected scope, failing case, outcome and remaining uncertainty. If the existing method cannot express the missing guarantee, continue below.
+Report command, scope, case, result and uncertainty. Stop once coverage is restored. Continue if the method cannot express the guarantee.
 
 ## When choosing a method
 
-1. **Name the promise and the gap.** State the observable promise, the harm if it breaks, and why structure, static checks and the current suite miss it. If a type, an API change or a cheaper test closes the gap, do that instead and stop.
-2. **Pick the method that answers the question.**
+1. Name the observable promise, the harm and what structure, static checks and tests miss. If a type, API change or cheaper test closes it, use that and stop.
+2. Rank risks by harm. Choose a method the repository can sustain. Propose a warranted model or proof even unasked. Show a failure current checks could miss, bounds or assumptions, run cost and upkeep.
 
-   | Risk | Question | Method |
-   | --- | --- | --- |
-   | Pure logic with a large input space | Does the property hold for every input? | property-based tests (proptest, fast-check, Hypothesis) |
-   | Parsers and decoders of untrusted input, unsafe or FFI code | Does a strange input crash it or corrupt memory? | coverage-guided fuzzing, with every crash input kept as a regression fixture |
-   | Code with a reference implementation | Does it agree with the reference? | differential tests |
-   | The tests themselves | Do they catch a broken implementation? | mutation testing, limited to the files a change touches |
-   | Several actors, concurrency, distributed state | Does an invariant hold in every order of steps? | model checking of the design (TLA+, Quint) or of the code itself where the stack allows (loom for Rust threads, Stateright for Rust code written as its actors) |
-   | Recovery and escape paths that must stay open | From every state, can the system still reach the state it needs? | branching-time model checking (CTL in nuXmv) |
-   | Timeouts, retries, failure rates, latency budgets | How likely is a bad outcome, or how long does it take on average? | probabilistic model checking (PRISM, Storm) fed with measured distributions |
-   | A core algorithm whose failure is costly | Is it correct for every case? | proof on the code where the stack has a verifier (Kani or Verus for Rust, Gobra for Go, Dafny for code written in it), otherwise a proof of a model (Lean, or Veil for state machines beyond a model checker's bound) tied to the code by a differential test |
+   | Question | Method |
+   | --- | --- |
+   | Pure logic over many inputs | Property tests with proptest, fast-check or Hypothesis |
+   | Crashes or memory damage in untrusted parsers, decoders, unsafe code or FFI | Coverage-guided fuzzing. Keep each crash as a regression. |
+   | Agreement with a reference | Differential tests |
+   | Can broken code pass? | Mutation tests on changed files |
+   | Invariants across actor, thread or distributed step orders | Check the design with TLA+ or Quint, or Rust code with loom (threads) or Stateright (its actors) |
+   | Can every state still reach recovery or escape? | Branching-time checking with CTL in nuXmv |
+   | Failure odds or mean latency under retries and timeouts | PRISM or Storm with measured distributions |
+   | Algorithm whose failure is costly | Verify code with Kani or Verus (Rust), Gobra (Go) or Dafny. Otherwise tie a model proof to code by differential tests. Use Lean or, beyond state-machine bounds, Veil. |
 
-   Rank candidates by the harm a break does. When the gap warrants a model or proof, propose it even if nobody asked for one. Give a concrete failure that could escape, the bound or assumption, and the cost of running and maintaining the check.
-3. **Get the maintainer's decision** before adding anything that brings a toolchain, a model or a check that must stay in step with the code. Property-based tests and fuzz targets in the stack's own test tooling need only the usual review. After a no, record the number that reopens the question ([growth](../project-bootstrap/references/growth.md#record)).
-4. **Install it so the repository owns it.** Pin the tool through the stack's toolchain files or one setup command, run it from the repository's gate or a documented command, and place it in the gate's fast or full tier by its measured cost. Keep mutation testing focused on the changed code and make expensive runs available on demand. Generate inputs valid enough to reach the risky state and check that the run actually exercises each property's preconditions. For a model or proof follow [formal](references/formal.md). For Lean, include the axiom check for every protected theorem in each gate run.
-5. **Show what it adds.** In an isolated copy, reproduce a break the existing tests still pass and confirm the new method fails for the intended reason. If you cannot demonstrate added coverage, report that uncertainty before proposing adoption.
-6. **Hand over the upkeep.** Write the command, its prerequisites, the property it protects, how to read a failure and how to bring it back in step into the repository's development guidance, so it can be maintained without this skill.
-
-Report the promise, the method chosen and the ones rejected with why, the toolchain pin, the tier, the break it caught, and what it still cannot see; a proof covers its model or stated bound, and the integrated behavior still needs runtime verification.
+3. Get the maintainer's decision before adding a toolchain, model or check requiring ongoing synchronization. Native property tests and fuzz targets need ordinary review. After refusal, [record the number for reconsideration](../project-bootstrap/references/growth.md#record).
+4. Pin tools in stack files or one setup command. Use the repository gate or a documented command. Time checks to choose fast or full. Offer expensive runs on demand. Generate valid inputs and verify each property's preconditions occur. Follow [formal checks](references/formal.md) for models and proofs.
+5. In an isolated copy, break code so existing tests pass and the new check fails for the intended reason. Disclose unproved gains before proposing adoption.
+6. Document prerequisites, command, property, failure interpretation and upkeep in the development guide. Report the promise, choice, rejected methods and reasons, pin, tier, break caught and limits. State proof bounds and verify integration at runtime.
