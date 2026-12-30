@@ -29,6 +29,9 @@ function req(v: string | undefined, name: string): string {
   return v;
 }
 
+// These take no value, so the argument after one is a positional.
+const SWITCHES = new Set(["all", "force", "inbox", "json", "standalone"]);
+
 interface Parsed { pos: (string | undefined)[]; opts: Record<string, string | true>; }
 function parseArgs(rest: string[]): Parsed {
   const pos: (string | undefined)[] = [], opts: Record<string, string | true> = {};
@@ -37,7 +40,7 @@ function parseArgs(rest: string[]): Parsed {
     if (a.startsWith("--") || (a.startsWith("-") && a.length === 2 && !/^-\d/.test(a))) {
       const key = a.replace(/^-+/, "");
       const next = rest[i + 1];
-      if (next === undefined || next.startsWith("--")) opts[key] = true;
+      if (SWITCHES.has(key) || next === undefined || next.startsWith("--")) opts[key] = true;
       else { opts[key] = next; i++; }
     } else pos.push(a);
   }
