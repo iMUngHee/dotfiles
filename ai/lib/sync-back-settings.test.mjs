@@ -198,6 +198,16 @@ test("(14) nested keys keep the repo order, with keys added in the UI after them
   assert.equal(JSON.stringify(enabledPlugins), '{"a":true,"b":{"x":1,"y":2},"c":false,"ui":true}');
 });
 
+test("(15) a key the repo added is kept until deployed, and dropped once removed after a deploy", async () => {
+  const repoSettings = { permissions: { ...noPerms, ask: ["Bash(git push*)"] }, enabledPlugins: { a: true, b: true }, added: 1 };
+  const deployed = { permissions: noPerms, enabledPlugins: { a: false } };
+  const before = { permissions: noPerms, enabledPlugins: { a: true } };
+  const undeployed = await fixture({ repoSettings, deployed, record: { ...record([]), repo: before } });
+  assert.deepEqual(await undeployed.sync(), { ...repoSettings, enabledPlugins: { a: false, b: true } });
+  const removed = await fixture({ repoSettings, deployed, record: { ...record([]), repo: repoSettings } });
+  assert.deepEqual(await removed.sync(), deployed);
+});
+
 test("--check names the keys a sync would change and writes nothing", async () => {
   const repoSettings = { permissions: { allow: ["Bash(a*)"], deny: [] }, model: "repo", language: "ko" };
   const f = await fixture({ repoSettings, deployed: { ...repoSettings, model: "ui", local: true }, record: record(["Bash(a*)"]) });

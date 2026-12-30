@@ -70,6 +70,7 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
       .[0] as $repo |
       ((.[2] // {}) | with_entries(.value |= (if type == "array" then . else [] end))) as $was |
       ((.[2] // {}) | .hooks | if type == "object" then . else null end) as $was_hooks |
+      (.[2] // {} | .repo) as $was_repo |
       # kept: deployed entries the repo tracks, in deployed order. added: repo
       # entries neither deployed nor recorded. Sorted only when something was
       # added, which is the order bootstrap deploys in, so nothing reflows.
@@ -77,6 +78,14 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
         [(.permissions[$k] // [])[] | select(IN(($repo.permissions[$k] // [])[]))] as $kept |
         ((($repo.permissions[$k] // []) - (.permissions[$k] // [])) - ($was[$k] // [])) as $added |
         if $added == [] then $kept else ($kept + $added | unique) end;
+      # The same rule for object keys, at every level.
+      def with_added($ref; $was):
+        if type == "object" and ($ref | type) == "object" then
+          reduce ($ref | keys_unsorted[]) as $k (.;
+            if has($k) then .[$k] |= with_added($ref[$k]; $was | if type == "object" then .[$k] else null end)
+            elif ($was | type) == "object" and ($was | has($k)) then .
+            else .[$k] = $ref[$k] end)
+        else . end;
       # A deploy appends a key this machine did not have yet, so the deployed order
       # differs between machines and a commit on each would reorder the file again.
       # Keys the repo does not have come last, in deployed order.
@@ -89,6 +98,8 @@ if [ -f "$CLAUDE_DIR/settings.json" ]; then
         else . end;
       .[1] |
       with_entries(select(.key | IN($repo | keys[]))) |
+      # hooks, env and the two lists follow their own rules below.
+      with_added($repo | del(.hooks, .env, .permissions.allow, .permissions.deny); $was_repo) |
       .permissions.allow = keep("allow") |
       .permissions.deny  = keep("deny") |
       # hooks is copied back as a whole, so a hook added in the repo and not
