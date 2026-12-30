@@ -16,6 +16,13 @@ including heredocs. Replace only `PROMPT_DIR` with the returned path. Stop if
 it contains a single quote or newline. Use GNU `timeout` or, on macOS with
 Homebrew coreutils, replace the first word with `gtimeout`.
 
+Set the Bash tool's `timeout` to `720000` ms so its default 5-minute limit
+does not interrupt the inner 600-second command.
+
+On Windows, read-only file access can fail with `UnauthorizedAccessException`.
+Include the needed plan text, excerpts and command output in the stdin file
+alongside the question and tell Codex to use only that material.
+
 ```sh
 timeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check - < 'PROMPT_DIR/prompt.txt'
 ```
