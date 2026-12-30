@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 
@@ -110,93 +110,4 @@ test('intent overrides, hidden subtrees and associated labels avoid false positi
   const report = await evaluate(measureSource);
   assert.deepEqual(report.findings.map(item => [item.kind, item.element]), [['target-size', '#tiny']]);
   assert.deepEqual(await evaluate('measureDOM({minTargetSize:0}).findings'), []);
-});
-test('viewer keeps full-size isolated frames and switches with keys, including iframe focus', { skip, timeout: 30000 }, async () => {
-  const viewer = new URL('../../../references/candidate-viewer.html', import.meta.url);
-  await navigate(viewer.href);
-  const state = await evaluate(`({index:document.documentElement.dataset.candidate,
-    width:document.querySelector('iframe').getBoundingClientRect().width,
-    height:document.querySelector('iframe').getBoundingClientRect().height,
-    sandbox:document.querySelector('iframe').getAttribute('sandbox')})`);
-  assert.equal(state.index, '1');
-  assert.equal(state.width, 1280);
-  assert.equal(state.height, 752);
-  assert.equal(state.sandbox, 'allow-scripts');
-  if (process.env.MEASURE_CAPTURE_DIR) {
-    const { data } = await call('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MEASURE_CAPTURE_DIR, 'viewer-1.actual.png'), Buffer.from(data, 'base64'));
-  }
-  for (const [key, expected] of [['ArrowRight', '2'], ['1', '1'], ['ArrowLeft', '2']]) {
-    await call('Input.dispatchKeyEvent', { type: 'keyDown', key });
-    assert.equal(await evaluate('document.documentElement.dataset.candidate'), expected);
-  }
-  if (process.env.MEASURE_CAPTURE_DIR) {
-    const { data } = await call('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MEASURE_CAPTURE_DIR, 'viewer-2.actual.png'), Buffer.from(data, 'base64'));
-  }
-  await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 600, y: 300, button: 'left', clickCount: 1 });
-  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 600, y: 300, button: 'left', clickCount: 1 });
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: '1' });
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (await evaluate('document.documentElement.dataset.candidate') === '1') break;
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-  assert.equal(await evaluate('document.documentElement.dataset.candidate'), '1');
-  const reference = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="coral"/></svg>');
-  viewer.searchParams.set('reference', reference);
-  await navigate(viewer.href);
-  await evaluate("document.querySelector('#compare').click()");
-  assert.equal(await evaluate("document.querySelector('iframe').getBoundingClientRect().width"), 640);
-  await evaluate("new Promise(resolve => { const image = document.querySelector('aside img'); image.onload = resolve; image.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2880\" height=\"1800\"/>'); })");
-  assert.ok(await evaluate("document.querySelector('aside').scrollWidth === document.querySelector('aside').clientWidth && document.querySelector('aside img').width <= 640"), 'a reference wider than its pane is scaled down to it');
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight' });
-  assert.equal(await evaluate("document.querySelector('aside').hidden"), false, 'a single reference stays beside every candidate');
-  console.log('viewer: 1280x752 isolated frame; arrows, digits, iframe-focus keys and reference split passed');
-});
-test('relative PNG and HTML candidates open without edits; F toggles native image size', { skip, timeout: 30000 }, async () => {
-  const viewer = new URL('../../../references/candidate-viewer.html', import.meta.url);
-  const { data } = await call('Page.captureScreenshot', { format: 'png' });
-  const png = join(profile, 'candidate.png');
-  await writeFile(png, Buffer.from(data, 'base64'));
-  viewer.searchParams.append('c', relative(fileURLToPath(new URL('.', viewer)), png).replaceAll('\\', '/'));
-  viewer.searchParams.append('c', '../scripts/fixtures/measure/clean.html');
-  viewer.searchParams.append('reference', '../scripts/fixtures/measure/candidate.svg');
-  viewer.searchParams.append('reference', 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"/>'));
-  viewer.searchParams.append('c', '../scripts/fixtures/measure/defects.html');
-  await navigate(viewer.href);
-  const native = await evaluate(`({width:document.querySelector('#image img').width,
-    height:document.querySelector('#image img').height,
-    scrollHeight:document.querySelector('#image').scrollHeight,
-    viewportHeight:document.querySelector('#image').clientHeight})`);
-  assert.equal(native.width, 1280);
-  assert.equal(native.height, 800);
-  assert.ok(native.scrollHeight > native.viewportHeight);
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f' });
-  assert.equal(await evaluate("document.querySelector('#fit').getAttribute('aria-pressed')"), 'true');
-  assert.ok(await evaluate("document.querySelector('aside').classList.contains('fit')"));
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r' });
-  assert.ok(await evaluate("document.querySelector('aside').scrollWidth === document.querySelector('aside').clientWidth && document.querySelector('aside').scrollHeight === document.querySelector('aside').clientHeight"));
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r' });
-  assert.ok(await evaluate("document.querySelector('#image').scrollHeight === document.querySelector('#image').clientHeight"));
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f' });
-  assert.equal(await evaluate("document.querySelector('aside').classList.contains('fit')"), false);
-  assert.equal(await evaluate("document.querySelector('#image img').width"), 1280);
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: '2' });
-  assert.ok(await evaluate("document.querySelector('iframe').src.endsWith('/clean.html')"));
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r' });
-  assert.ok(await evaluate("document.querySelector('aside img').src.startsWith('data:image/svg+xml') && !document.querySelector('aside').hidden"), 'the second candidate shows the second reference');
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: '3' });
-  assert.ok(await evaluate("document.querySelector('#compare').disabled && document.querySelector('aside').hidden"), 'a candidate without its own reference shows none');
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: '2' });
-  assert.equal(await evaluate("document.querySelector('aside').hidden"), false);
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r' });
-  await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 600, y: 300, button: 'left', clickCount: 1 });
-  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 600, y: 300, button: 'left', clickCount: 1 });
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (await evaluate("document.activeElement.tagName !== 'IFRAME'")) break;
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: '1' });
-  assert.equal(await evaluate('document.documentElement.dataset.candidate'), '1');
-  console.log('file candidates: native PNG 1280x800 scrolls; F fits/restores; relative HTML and reference paths resolve; each candidate shows its own reference; URL frame keeps chooser shortcuts');
 });

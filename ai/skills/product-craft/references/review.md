@@ -7,8 +7,7 @@ exists to get around one of those two limits.
 
 Scripts are in `../scripts/` relative to this file. The review `.mjs` scripts have no
 dependencies beyond Node; `measure-dom.js` runs inside the page, and `measure-uia.ps1` needs
-PowerShell (`pwsh`) on Windows. The candidate board (`board.mjs`, `board-panel.jsx`) is not
-a review script; it needs `npm install` in the skill directory (`interface.md`).
+PowerShell (`pwsh`) on Windows.
 
 ## 0. Capture
 

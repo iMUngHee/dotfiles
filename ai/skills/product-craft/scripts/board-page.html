@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안</title>
+<style>/*CSS*/</style>
+<header id="top">
+  <h1 id="title"></h1>
+  <nav id="screens" aria-label="화면"></nav>
+  <button id="flip" type="button" hidden></button>
+</header>
+<p id="lead" hidden></p>
+<p id="news" hidden></p>
+<main id="canvas">
+  <div id="stage"></div>
+  <div id="all" hidden></div>
+</main>
+<section id="looks" aria-label="모양 고르기"></section>
+<aside id="side">
+  <div id="answer">
+    <h2>어떠세요?</h2>
+    <div id="box">
+      <textarea id="text" rows="2" aria-label="하실 말" placeholder="어디가 걸리세요? 그림을 붙여 넣으셔도 됩니다"></textarea>
+      <button id="point" type="button"></button>
+    </div>
+    <p id="promise" role="status"></p>
+    <p id="failed" role="alert"></p>
+    <button id="send" type="button"></button>
+    <button id="none" type="button">전체적으로 별로</button>
+  </div>
+  <div id="sent" role="status" hidden></div>
+  <div role="status"><h2 id="saysHead" hidden></h2></div>
+  <ol id="says" aria-labelledby="saysHead"></ol>
+  <div id="past"></div>
+</aside>
+<div id="bubble" role="group" aria-label="이 자리에 하실 말" hidden>
+  <textarea id="bubbleText" rows="2" aria-label="이 자리에 하실 말" placeholder="여기가 어떤가요?"></textarea>
+  <div class="row"><button type="button" id="bubbleDelete">지우기</button><button type="button" id="bubbleOk">남기기 <kbd>Enter</kbd></button></div>
+</div>
+<div id="toast" role="status"></div>
+<script>window.BOARD = "CONFIG";</script>
+<script>/*JS*/</script>
+</html>

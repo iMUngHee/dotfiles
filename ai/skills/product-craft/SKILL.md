@@ -99,9 +99,9 @@ rhythm, density, icon style, motion) taken from the chosen reference, each with 
 Use the journeys to decide which screens, controls, messages, and transitions the UI needs.
 Check the design against every recorded path before building.
 
-- **Owner present** → show two or three candidates in `references/candidate-viewer.html` and
-  let them answer with a number — on the board, which returns their answer to you as data,
-  when Node can run here (`references/interface.md`).
+- **Owner present** → critique and fix two or three candidates yourself, then show them on
+  the board, which brings the owner's answer back as data. One remark from them stands for
+  every place with the same problem (`references/interface.md`).
 - **Owner away** → see *When the owner is away*.
 
 ### 5. Build — `references/build.md`
@@ -134,7 +134,7 @@ picks, nothing else.
    point nowhere, pick the most accomplished reference, not the safest one. "Conservative
    because nobody was there to object" is the failure this rule exists to stop.
 3. Build that one direction properly rather than several mocks nobody will look at.
-4. Leave the reference board — the captured references and the built result — in the viewer,
+4. Leave the captured references and the built result on the board (`references/interface.md`),
    so the owner can redirect with one sentence.
 5. Record one line in the contract's Decision Log: what you chose, from which reference, and
    why. Include that choice in **Decided for you** (see Reporting).

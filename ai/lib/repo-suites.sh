@@ -52,7 +52,7 @@ ai/lib/vendor.test.mjs <- ai/scripts/vendor.sh ai/scripts/vendor.manifest
 ai/lib/worktree.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/pm-roadmap/package.json
 ai/skills/code-review/commits.test.mjs <- ai/skills/pr-body/*
 ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/pm-roadmap/*.ts ai/skills/retro/SKILL.md
-ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/* ai/skills/product-craft/references/candidate-viewer.html
+ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 codex/hooks/pager-session-name.test.mjs <- codex/hooks/pager-session-name.mjs codex/hooks/pager-hook.sh codex/config.toml.template
 codex/scripts/pre-commit-sensitive-scan.test.mjs <- codex/scripts/pre-commit-sensitive-scan.sh
 go:ai/skills/config-audit/scripts <- ai/skills/config-audit/* claude/mods/* ai/*.md claude/*.md codex/*.md

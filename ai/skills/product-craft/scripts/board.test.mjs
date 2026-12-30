@@ -1,405 +1,267 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-import {
-  readBoard, prepareSurface, viewerQuery, startBoard, waitForAnswer, stopRound, SURFACE_ID,
-} from "./board-core.mjs";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { openLive } from "./board-live.mjs";
+import { packScreen } from "./board-pack.mjs";
+import { addRound, load, pageOf, parseScreen, save, saveAnswer } from "./board-rounds.mjs";
 
-const surface = [{
-  version: "1.0",
-  createSurface: {
-    surfaceId: SURFACE_ID,
-    catalogId: "product-craft/board/v1",
-    components: [
-      { id: "root", component: "Column", children: ["choice", "comment", "gap", "decide", "none"] },
-      { id: "choice", component: "CandidatePicker", label: "채택할 시안", value: { "@path": "/feedback/choice" } },
-      { id: "comment", component: "CommentField", label: "코멘트", value: { "@path": "/feedback/comment" } },
-      { id: "gap", component: "SizeNudge", token: "gap", label: "간격", initial: 16, min: 0, max: 64, step: 4, value: { "@path": "/adjust/gap" } },
-      { id: "decide", component: "SubmitButton", label: "보내기", action: { event: { name: "candidate.decide" } } },
-      { id: "none", component: "SubmitButton", label: "다시 그려 주세요", action: { event: { name: "candidate.none" } } },
-    ],
-  },
-}];
+const BOARD = fileURLToPath(new URL("./board.mjs", import.meta.url));
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==", "base64");
+const dirs = [];
+after(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); });
 
-async function board(candidates = [{ path: "one.html" }, { path: "two.html" }], extra = {}, html = {}) {
-  const dir = await mkdtemp(join(tmpdir(), "board-test-"));
-  for (const c of candidates) await writeFile(join(dir, c.path), html[c.path] ?? `<p>${c.path}</p>`);
-  await writeFile(join(dir, "surface.json"), JSON.stringify(surface));
-  await writeFile(join(dir, "board.json"), JSON.stringify({ candidates, surface: "surface.json", ...extra }));
+function boardDir(files = { "a.html": "<p>a</p>", "b.html": "<p>b</p>" }) {
+  const dir = mkdtempSync(join(tmpdir(), "board-"));
+  dirs.push(dir);
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
   return dir;
 }
+const cli = (...args) => new Promise(resolve => {
+  execFile(process.execPath, [BOARD, ...args], (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+});
+const say = (text, more) => ({ text, screen: 0, ...more });
+const configOf = (dir, n) => JSON.parse(/window\.BOARD = (.*);<\/script>/.exec(pageOf(dir, n))[1]);
 
-async function serve(dir, options = {}) {
-  const config = readBoard(dir);
-  const messages = prepareSurface(JSON.parse(await readFile(join(dir, config.surface), "utf8")));
-  return startBoard({ dir, board: config, messages, panel: async () => "/* panel */", afterAnswerMs: 50, idleMs: 60_000, ...options });
-}
+test("a screen argument carries a name, alternatives, a size or a local address", () => {
+  assert.deepEqual(parseScreen("home=a.html,b.html@390x844"), { name: "home", live: false, sources: ["a.html", "b.html"], size: { w: 390, h: 844 } });
+  assert.deepEqual(parseScreen("shots/a@2x.png"), { name: undefined, live: false, sources: ["shots/a@2x.png"], size: undefined });
+  assert.deepEqual(parseScreen("http://localhost:3000/list?tab=new"), { name: undefined, live: true, sources: ["http://localhost:3000/list?tab=new"], size: undefined });
+  assert.equal(parseScreen("app=http://localhost:3000/?a=b").name, "app");
+});
 
-function post(running, body, headers = {}) {
-  return fetch(`${running.url}__action`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: running.origin, "x-board-token": running.token, ...headers },
-    body: typeof body === "string" ? body : JSON.stringify(body),
+test("a packed screen holds its styles, scripts and pictures and names what is missing", () => {
+  const dir = boardDir({
+    "a.html": '<!doctype html><head><link rel="stylesheet" href="a.css"><script src="a.js"></script></head><img src="a.png"><a href="b.html">b</a>',
+    "a.css": "body { background: url(a.png) }", "a.js": 'const end = "</script>";', "a.png": PNG, "bad.html": '<img src="gone.png">',
   });
-}
-
-const decide = (choice, comment = "", more = {}) => ({
-  name: "candidate.decide", surfaceId: SURFACE_ID, sourceComponentId: "decide",
-  timestamp: new Date().toISOString(), context: { choice, comment, extra: {}, adjust: {}, pins: [], ...more },
-});
-const none = comment => ({
-  name: "candidate.none", surfaceId: SURFACE_ID, sourceComponentId: "none",
-  timestamp: new Date().toISOString(), context: { comment },
+  const page = packScreen(dir, "a.html");
+  assert.equal(page.match(/data:image\/png;base64/g).length, 2);
+  assert.match(page, /const end = "<\\\/script>"/);
+  assert.match(page, /<a href="b\.html">/, "links are left alone");
+  assert.ok(page.indexOf("data-part") < page.indexOf("const end"), "the bridge runs before the screen's own scripts");
+  assert.throws(() => packScreen(dir, "bad.html"), /gone\.png/);
 });
 
-test("board.json maps candidates to viewer parameters and keeps empty reference slots", async t => {
-  const dir = await board([{ path: "one.html", reference: "one.png" }, { path: "two.html" }]);
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const query = new URLSearchParams(viewerQuery(readBoard(dir)));
-  assert.deepEqual(query.getAll("c"), ["/one.html", "/two.html"]);
-  assert.deepEqual(query.getAll("reference"), ["/one.png", ""]);
+test("only files of the board directory are shown", () => {
+  const dir = boardDir({ "a.html": '<img src="../outside.png">', ".hidden.html": "x" });
+  const outside = join(boardDir({ "outside.png": PNG }), "outside.png");
+  symlinkSync(outside, join(dir, "link.png"));
+  for (const path of [outside, "link.png", "../outside.png", ".hidden.html"]) assert.throws(() => packScreen(dir, path), /copy it into|no such file/, path);
+  assert.throws(() => packScreen(dir, "a.html"), /not in/);
 });
 
-test("a shared reference is passed once; mixing shared and per-candidate references is rejected", async t => {
-  const shared = await board([{ path: "one.html" }, { path: "two.html" }], { reference: "ref.png" });
-  const mixed = await board([{ path: "one.html", reference: "a.png" }, { path: "two.html" }], { reference: "ref.png" });
-  t.after(() => Promise.all([shared, mixed].map(d => rm(d, { recursive: true, force: true }))));
-  assert.deepEqual(new URLSearchParams(viewerQuery(readBoard(shared))).getAll("reference"), ["/ref.png"]);
-  assert.throws(() => readBoard(mixed), { code: 2 });
+test("a picture is shown at its own size", () => {
+  const dir = boardDir({ "shot.png": PNG });
+  addRound(dir, { screens: ["shot.png"] });
+  const [screen] = load(dir, "round-1.json").screens;
+  assert.deepEqual([screen.name, screen.w, screen.h], ["shot", 2, 3]);
+  assert.match(screen.files[0].html, /data-board-image/);
 });
 
-test("prepareSurface requires the reserved ids and a CandidatePicker for the choice", () => {
-  prepareSurface(structuredClone(surface));
-  const missing = structuredClone(surface);
-  missing[0].createSurface.components = missing[0].createSurface.components.filter(c => c.id !== "none");
-  assert.throws(() => prepareSurface(missing), { code: 2 });
-  const chips = structuredClone(surface);
-  chips[0].createSurface.components.find(c => c.id === "choice").component = "ChoicePicker";
-  assert.throws(() => prepareSurface(chips), { code: 2 });
+test("rejecting the drawings keeps no chosen looks, even when some were selected", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: ["home=a.html,b.html"] });
+  const answer = saveAnswer(dir, 1, { kind: "none", looks: { home: { whole: 1, parts: { menu: 2 } } }, says: [say("too plain")] });
+  assert.equal("looks" in answer, false);
+  assert.equal("looks" in load(dir, "answer-1.json"), false);
+  assert.deepEqual(answer.says, [{ n: 1, text: "too plain", screen: "home" }]);
 });
 
-test("the first valid answer closes the round; later posts get 409; wait returns it", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  assert.equal((await post(running, decide("2", "리스트는 1처럼"))).status, 200);
-  assert.equal((await post(running, decide("1"))).status, 409);
-  const result = await waitForAnswer({ dir, round: running.round, timeoutMs: 1000 });
-  assert.equal(result.code, 0);
-  assert.equal(result.answer.context.choice, "2");
-  assert.equal(result.answer.context.comment, "리스트는 1처럼");
+test("an answer that contradicts itself is refused, and a round has one answer", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: ["a.html"] });
+  for (const body of [{ kind: "go", says: [say("but move this")] }, { kind: "fix", says: [say("   ")] }, { kind: "maybe" }, null, []]) {
+    assert.throws(() => saveAnswer(dir, 1, body), /contradicts|not an answer/, JSON.stringify(body));
+  }
+  saveAnswer(dir, 1, { kind: "go", says: 3, still: "x", looks: 4 });
+  assert.throws(() => saveAnswer(dir, 1, { kind: "go" }), { code: 409 });
 });
 
-test("two concurrent valid posts: exactly one is accepted and it is the stored answer", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const responses = await Promise.all([post(running, decide("1", "a")), post(running, decide("2", "b"))]);
-  const statuses = responses.map(r => r.status).sort();
-  assert.deepEqual(statuses, [200, 409]);
-  const winner = responses.findIndex(r => r.status === 200) === 0 ? "1" : "2";
-  const { answer } = await waitForAnswer({ dir, round: running.round, timeoutMs: 1000 });
-  assert.equal(answer.context.choice, winner);
-});
-
-test("the state file holding the token is readable only by its owner", { skip: process.platform === "win32" && "no mode bits on Windows" }, async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const { mode } = await (await import("node:fs/promises")).stat(join(dir, ".board", `state-${running.round}.json`));
-  assert.equal(mode & 0o777, 0o600);
-});
-
-test("an answer submitted before wait starts is returned at once, and again after the server exits", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  await post(running, decide("1"));
-  await running.closed;
-  assert.equal(existsSync(join(dir, ".board", `state-${running.round}.json`)), false);
-  const again = await waitForAnswer({ dir, round: running.round, timeoutMs: 1000 });
-  assert.equal(again.code, 0);
-  const next = await serve(dir);
-  t.after(() => next.close());
-  assert.notEqual(next.round, running.round);
-  assert.equal((await waitForAnswer({ dir, round: running.round, timeoutMs: 500 })).answer.context.choice, "1");
-  assert.equal((await waitForAnswer({ dir, round: next.round, timeoutMs: 300 })).code, 3);
-});
-
-test("two boards in one directory keep separate rounds; stop touches only its own", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  let release;
-  const paused = new Promise(resolve => { release = resolve; });
-  const slowStart = serve(dir, { beforeListen: () => paused });
-  const fast = await serve(dir, { afterAnswerMs: 60_000 });
-  t.after(() => fast.close());
-  release();
-  const slow = await slowStart;
-  t.after(() => slow.close());
-  assert.notEqual(slow.round, fast.round);
-  await post(fast, decide("2"));
-  assert.equal((await waitForAnswer({ dir, round: slow.round, timeoutMs: 200 })).code, 3);
-  assert.deepEqual(await stopRound({ dir, round: fast.round }), { stopped: true });
-  await fast.closed;
-  assert.deepEqual(await stopRound({ dir, round: fast.round }), { stopped: false }, "a stopped round has no state left");
-  assert.equal((await fetch(`${slow.url}__ping`, { headers: { "x-board-token": slow.token } })).status, 200);
-});
-
-test("wait times out with 3, and ends with 5 when the round closed without an answer", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  assert.equal((await waitForAnswer({ dir, round: running.round, timeoutMs: 200 })).code, 3);
-  await running.close();
-  assert.equal((await waitForAnswer({ dir, round: running.round, timeoutMs: 1000 })).code, 5);
-});
-
-test("a dead server whose state file remains ends wait with 5 and removes the stale state", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await mkdir(join(dir, ".board"), { recursive: true });
-  const statePath = join(dir, ".board", "state-dead.json");
-  await writeFile(statePath, JSON.stringify({ pid: 1, port: 9, url: "http://127.0.0.1:9/", round: "dead", token: "x" }));
-  assert.equal((await waitForAnswer({ dir, round: "dead", timeoutMs: 2000 })).code, 5);
-  assert.equal(existsSync(statePath), false);
-});
-
-test("an answer saved between the miss and the liveness check is returned, not reported as closed", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  const result = await waitForAnswer({
-    dir, round: running.round, timeoutMs: 2000,
-    afterMiss: async () => { await post(running, decide("2")); await running.closed; },
+test("what the page sends is cut to what the round has", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: ["home=a.html,b.html"] });
+  const png = `data:image/png;base64,${PNG.toString("base64")}`;
+  const answer = saveAnswer(dir, 1, {
+    kind: "fix", looks: { home: { whole: 7, parts: { menu: 1, bad: "x" } }, other: { whole: 1 } },
+    says: [say("here", { shots: [png, "data:text/html;base64,AAAA", "../x.png"], place: { selector: "#a", element: "A", file: 1, ox: 9, oy: "x", evil: 1 } }), say("no screen", { screen: 9, place: { selector: "p" } }), 7],
   });
-  assert.equal(result.code, 0);
-  assert.equal(result.answer.context.choice, "2");
+  assert.deepEqual(answer.looks, { home: { parts: { menu: 1 } } });
+  assert.deepEqual(answer.says[0].place, { selector: "#a", element: "A", whole: 1, ox: 1, oy: 0.5 });
+  assert.equal(answer.says[0].shots.length, 1);
+  assert.deepEqual(readFileSync(answer.says[0].shots[0]), PNG);
+  assert.deepEqual(answer.says[1], { n: 2, text: "no screen" });
+  assert.equal(answer.says.length, 2);
 });
 
-test("a ping that never answers cannot hold wait past its timeout", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const silent = createServer(() => {});
-  await new Promise(resolve => silent.listen(0, "127.0.0.1", resolve));
-  t.after(() => silent.close());
-  const { port } = silent.address();
-  await mkdir(join(dir, ".board"), { recursive: true });
-  await writeFile(join(dir, ".board", "state-hang.json"),
-    JSON.stringify({ pid: process.pid, port, url: `http://127.0.0.1:${port}/`, round: "hang", token: "x" }));
-  const started = Date.now();
-  const result = await waitForAnswer({ dir, round: "hang", timeoutMs: 1200 });
-  assert.ok(Date.now() - started < 2500, `wait took ${Date.now() - started}ms`);
-  assert.equal(result.code, 3, "a ping cut short by the deadline leaves the round open");
-  const long = await waitForAnswer({ dir, round: "hang", timeoutMs: 5000 });
-  assert.equal(long.code, 5, "two seconds without a reply before the deadline means the server is gone");
+test("the next round accounts for every remark and shows the screen as it was", () => {
+  const dir = boardDir();
+  addRound(dir, { title: "Shop", screens: ["home=a.html,b.html", "list=a.html"] });
+  saveAnswer(dir, 1, { kind: "fix", looks: { home: { whole: 1 } }, says: [say("too tight"), say("price is off")] });
+  writeFileSync(join(dir, "c.html"), "<p>c</p>");
+  const screens = ["home=c.html", "list=a.html"];
+  assert.throws(() => addRound(dir, { screens }), /2 thing/);
+  assert.throws(() => addRound(dir, { screens, fixes: [{ say: 1, did: "wider" }] }), error => /1\) "too tight".*also/s.test(error.message) && /2\) "price is off".*did/s.test(error.message));
+  addRound(dir, { screens, fixes: [{ say: 1, did: "wider", also: "the table" }, { say: 2, skip: "the font decides it" }] });
+  const round = load(dir, "round-2.json");
+  assert.equal(round.title, "Shop");
+  assert.deepEqual(round.past, [{ n: 1, text: "too tight", screen: "home", did: "wider", also: "the table" }, { n: 2, text: "price is off", screen: "home", skip: "the font decides it" }]);
+  assert.match(round.screens[0].before.html, /<p>b<\/p>/, "the look the owner had chosen");
+  assert.equal(round.screens[1].before, undefined, "an unchanged screen has no earlier one");
+  const again = saveAnswer(dir, 2, { kind: "fix", still: [1, 9], says: [say("new")] });
+  assert.deepEqual(again.says.map(({ n, text, again: repeated }) => [n, text, repeated]), [[1, "too tight", true], [2, "new", undefined]]);
 });
 
-test("the server stops on its own after an answer and after the idle limit", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const answered = await serve(dir, { afterAnswerMs: 30 });
-  await post(answered, decide("1"));
-  await answered.closed;
-  const idle = await serve(dir, { idleMs: 50 });
-  await idle.closed;
-  assert.equal(existsSync(join(dir, ".board", `state-${idle.round}.json`)), false);
-  assert.equal(existsSync(join(dir, ".board", `answer-${answered.round}.json`)), true);
+test("what was said while rejecting a drawing is accounted for too, and marks name their screens", () => {
+  const dir = boardDir({ "a.html": "<p>a</p>", "b.html": "<p>b</p>", "marked.html": '<p class=x data-fix="2 1">m</p>' });
+  addRound(dir, { screens: ["home=a.html"] });
+  saveAnswer(dir, 1, { kind: "none", says: [say("too plain")] });
+  assert.throws(() => addRound(dir, { screens: ["home=b.html"] }), /1 thing/);
+  addRound(dir, { screens: ["home=b.html", "list=marked.html"], fixes: [{ say: 1, did: "a new layout", also: "both screens" }] });
+  assert.deepEqual(configOf(dir, 2).past.map(p => p.at), [[1]]);
 });
 
-test("/__action requires the round token, the board origin and a body under 64KB", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  assert.equal((await post(running, decide("1"), { "x-board-token": "wrong" })).status, 403);
-  assert.equal((await post(running, decide("1"), { origin: "http://evil.example" })).status, 403);
-  assert.equal((await post(running, "x".repeat(70_000))).status, 413);
+test("a rejected or criticised drawing cannot come back unchanged", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: ["a.html"] });
+  saveAnswer(dir, 1, { kind: "none" });
+  assert.throws(() => addRound(dir, { screens: ["a.html"] }), /nothing on these screens has changed/);
+  addRound(dir, { screens: ["b.html"] });
+  assert.deepEqual(load(dir, "round-2.json").past, []);
 });
 
-test("the server validates the action before closing the round", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  assert.equal((await post(running, decide("3"))).status, 400);
-  for (const loose of ["0x2", "2e0", " 2 ", "02", "0"]) assert.equal((await post(running, decide(loose))).status, 400, loose);
-  assert.equal((await post(running, none("   "))).status, 400);
-  assert.equal((await post(running, { ...decide("1"), name: "candidate.other" })).status, 400);
-  assert.equal((await post(running, { ...decide("1"), surfaceId: "elsewhere" })).status, 400);
-  assert.equal((await post(running, "not json")).status, 400);
-  assert.equal((await post(running, none("둘 다 너무 차가움"))).status, 200);
+test("replacing an unanswered round keeps the account and what was typed", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: ["a.html"] });
+  saveAnswer(dir, 1, { kind: "fix", says: [say("x")] });
+  addRound(dir, { screens: ["b.html"], fixes: [{ say: 1, did: "y", also: "none on the other 3" }] });
+  save(dir, "draft.json", { text: "half a sentence" });
+  addRound(dir, { screens: ["b.html"] });
+  assert.equal(load(dir, "round-3.json").past.length, 1);
+  assert.match(pageOf(dir, 3, { token: "t", addresses: {} }), /half a sentence/);
+  assert.doesNotMatch(pageOf(dir, 3), /half a sentence/, "an exported file starts empty");
 });
 
-test("reject all may carry only pins, since a pin is a located complaint", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const pin = { candidate: "1", selector: "h1", ox: 0.5, oy: 0.5, x: 0.2, y: 0.1, text: "t", note: "" };
-  assert.equal((await post(running, { ...none(""), context: { comment: "", pins: [] } })).status, 400);
-  assert.equal((await post(running, { ...none(""), context: { comment: "", pins: [pin] } })).status, 200);
+test("many screens open on the first few", () => {
+  const dir = boardDir();
+  addRound(dir, { screens: Array.from({ length: 4 }, (_, i) => `s${i}=a.html`) });
+  addRound(dir, { screens: Array.from({ length: 20 }, (_, i) => `s${i}=a.html`) });
+  assert.deepEqual([configOf(dir, 1).lead, configOf(dir, 2).lead, configOf(dir, 2).screens.length], [4, 3, 20]);
 });
 
-test("static files stay inside the board directory and never expose internal files", async t => {
-  const dir = await board();
-  const outside = await mkdtemp(join(tmpdir(), "board-outside-"));
-  t.after(() => Promise.all([dir, outside].map(d => rm(d, { recursive: true, force: true }))));
-  await writeFile(join(outside, "secret.txt"), "secret");
-  await mkdir(join(dir, "assets"));
-  await writeFile(join(dir, "assets", "style.css"), "p{color:red}");
-  await writeFile(join(dir, ".hidden"), "hidden");
-  await symlink(join(outside, "secret.txt"), join(dir, "escape.txt"));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  await symlink(join(dir, ".board", `state-${running.round}.json`), join(dir, "peek.json"));
-  const get = path => fetch(`${running.url}${path}`);
-  // fetch normalises dot segments before sending, so traversal goes out byte for byte.
-  const { request } = await import("node:http");
-  const raw = path => new Promise((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port: running.port, path }, res => { res.resume(); resolve(res.statusCode); });
-    req.on("error", reject);
-    req.end();
+test("a screen cannot break out of the page it is packed into", () => {
+  const dir = boardDir({ "a.html": "</script><script>alert(1)</script>" });
+  addRound(dir, { screens: ["a.html"] });
+  assert.doesNotMatch(pageOf(dir, 1), /<script>alert/);
+});
+
+test("the served board answers only its own page", async () => {
+  const dir = boardDir();
+  const shown = await cli("show", dir, "a.html", "--no-open");
+  assert.equal(shown.code, 0, shown.stderr);
+  const url = new URL(/http\S+/.exec(shown.stdout)[0]), token = url.searchParams.get("t");
+  try {
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await fetch(url.origin)).status, 403, "no token");
+    const post = (path, headers, body = "{}") => fetch(url.origin + path, { method: "POST", headers, body }).then(r => r.status);
+    assert.equal(await post("/answer", { "x-board": token, origin: "http://evil.example" }), 403, "another site");
+    assert.equal(await post("/answer", { "x-board": token, origin: "null" }), 403, "a shown screen");
+    const host = await new Promise(done => request({ host: url.hostname, port: url.port, path: `/?t=${token}`, headers: { host: "evil.example" } }, r => { r.resume(); done(r.statusCode); }).end());
+    assert.equal(host, 403, "another name for this computer");
+    assert.equal(await post("/draft", { "x-board": token, origin: url.origin }, '{"text":"kept"}'), 204);
+    assert.match(await (await fetch(url)).text(), /kept/);
+    assert.equal(await post("/answer", { "x-board": token, origin: url.origin }, "not json"), 400);
+    assert.equal((await cli("wait", dir, "--timeout", "0")).code, 3);
+    assert.equal(await post("/answer", { "x-board": token, origin: url.origin }, '{"round":1,"kind":"none"}'), 204);
+    const waited = await cli("wait", dir);
+    assert.deepEqual([waited.code, JSON.parse(waited.stdout)], [0, { round: 1, kind: "none", says: [] }]);
+    if (process.platform !== "win32") for (const name of readdirSync(join(dir, ".board"))) assert.equal(statSync(join(dir, ".board", name)).mode & 0o077, 0, `${name} is readable by others`);
+  } finally {
+    await cli("stop", dir);
+  }
+  await assert.rejects(fetch(url));
+});
+
+test("show reuses the running board, and a closed one is not waited for", async () => {
+  const dir = boardDir();
+  const address = result => /http\S+/.exec(result.stdout)?.[0];
+  const first = await cli("show", dir, "a.html", "--no-open"), second = await cli("show", dir, "b.html", "--no-open"), same = await cli("show", dir, "--no-open");
+  assert.match(second.stdout, /round 2/);
+  assert.equal(address(first), address(second));
+  assert.match(same.stdout, /round 2/);
+  await cli("stop", dir);
+  assert.equal((await cli("wait", dir)).code, 5);
+  const reopened = await cli("show", dir, "--no-open");
+  assert.equal(reopened.code, 0, reopened.stderr);
+  assert.notEqual(address(reopened), address(first));
+  await cli("stop", dir);
+  assert.equal(existsSync(join(dir, ".board", "server.json")), false);
+});
+
+test("usage mistakes end with 2 and leave nothing behind", async () => {
+  const dir = boardDir();
+  for (const args of [[], ["draw"], ["show"], ["show", dir], ["show", dir, "gone.html"], ["show", dir, "a.html", "--colour", "red"], ["show", dir, "x=a.html", "x=b.html"], ["show", dir, "http://example.com/"], ["export", dir, "out.html"], ["wait", dir]]) {
+    assert.equal((await cli(...args)).code, 2, args.join(" "));
+  }
+  assert.equal(existsSync(join(dir, ".board")), false);
+});
+
+test("export writes one file that needs no server and says when it is too large for Discord", async () => {
+  const dir = boardDir({ "a.html": "<p>a</p>", "big.html": `<p>${"x".repeat(1024 * 1024)}</p>` }), out = join(dir, "out.html");
+  addRound(dir, { screens: ["a.html"] });
+  const small = await cli("export", dir, out);
+  assert.equal(small.code, 0, small.stderr);
+  assert.doesNotMatch(small.stdout, /too large/);
+  assert.doesNotMatch(readFileSync(out, "utf8"), /127\.0\.0\.1/);
+  addRound(dir, { screens: ["big.html"] });
+  assert.match((await cli("export", dir, out)).stdout, /too large/);
+});
+
+test("a running app is shown with the bridge, and only an app of this computer", async t => {
+  await assert.rejects(openLive("http://example.com/"), /this computer/);
+  await assert.rejects(openLive("https://localhost/"), /this computer/);
+  const app = createServer((req, res) => {
+    if (req.url === "/data") return res.writeHead(200, { "content-type": "application/json", "x-origin": String(req.headers.origin) }).end("{}");
+    res.writeHead(200, { "content-type": "text/html", "content-security-policy": "default-src 'none'", "x-frame-options": "DENY" }).end("<!doctype html><head></head><p>app</p>");
   });
-  assert.equal((await get("assets/style.css")).status, 200);
-  assert.equal((await get("one.html")).status, 200);
-  assert.equal(await raw("/../secret.txt"), 403);
-  assert.equal(await raw("/%2e%2e/secret.txt"), 403);
-  assert.equal((await get("escape.txt")).status, 403);
-  assert.equal((await get(`.board/state-${running.round}.json`)).status, 404);
-  assert.equal((await get(".hidden")).status, 404);
-  assert.equal((await get("peek.json")).status, 404);
-});
-
-test("requests for another host name are refused", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const { request } = await import("node:http");
-  const status = await new Promise((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port: running.port, path: "/", headers: { host: "attacker.example" } },
-      res => { res.resume(); resolve(res.statusCode); });
-    req.on("error", reject);
-    req.end();
+  app.on("upgrade", (req, socket) => socket.end("HTTP/1.1 101 Switching Protocols\r\n\r\nhello"));
+  await new Promise(done => app.listen(0, "127.0.0.1", done));
+  const target = `http://127.0.0.1:${app.address().port}`, live = await openLive(`${target}/start?x=1`);
+  t.after(() => { live.close(); app.close(); app.closeAllConnections(); });
+  assert.equal(new URL(live.url).pathname, "/start");
+  const page = await fetch(live.url);
+  assert.equal(page.headers.get("content-security-policy"), null);
+  assert.equal(page.headers.get("x-frame-options"), null);
+  assert.match(await page.text(), /<head><script>[\s\S]*<p>app<\/p>/);
+  const own = new URL(live.url).origin;
+  assert.equal((await fetch(`${own}/data`, { headers: { origin: own } })).headers.get("x-origin"), target, "the app sees its own origin");
+  const upgraded = await new Promise(done => {
+    const socket = connect(Number(new URL(own).port), "127.0.0.1", () => socket.write(`GET /ws HTTP/1.1\r\nHost: ${new URL(own).host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`));
+    let text = "";
+    socket.on("data", chunk => { text += chunk; }).on("end", () => done(text));
   });
-  assert.equal(status, 403);
+  assert.match(upgraded, /hello/);
 });
 
-test("the wrapper page carries the round token and the viewer address", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const html = await (await fetch(running.url)).text();
-  assert.match(html, new RegExp(running.token));
-  assert.match(html, /__viewer\/candidate-viewer\.html\?c=%2Fone\.html&amp;c=%2Ftwo\.html|__viewer\/candidate-viewer\.html\?c=%2Fone\.html&c=%2Ftwo\.html/);
-  assert.equal((await fetch(`${running.url}__viewer/candidate-viewer.html`)).status, 200);
-  // Focus is white everywhere on the panel; the accent blue means selection only.
-  assert.doesNotMatch(html, /focus[^;{}]*#80c8ff|focus-within\s*\{[^}]*#80c8ff/);
-});
-
-const rawGet = (running, path) => new Promise((resolve, reject) => {
-  import("node:http").then(({ request }) => {
-    const req = request({ host: "127.0.0.1", port: running.port, path }, res => {
-      const chunks = [];
-      res.on("data", c => chunks.push(c));
-      res.on("end", () => resolve({ status: res.statusCode, type: res.headers["content-type"], body: Buffer.concat(chunks).toString("utf8") }));
-    });
-    req.on("error", reject);
-    req.end();
-  });
-});
-const BRIDGE = /<script src="\/__candidate-bridge\.js" data-candidate="(\d)"><\/script>/;
-
-test("listed HTML candidates get the bridge after <head>, or after the doctype, as text/html", async t => {
-  const html = {
-    "one.HTML": "<!doctype html><html><head><title>a</title></head><body>one</body></html>",
-    "two.htm": "<!DOCTYPE html><p>two</p>",
-    "three.html": "<p>three</p>",
-  };
-  const dir = await board([{ path: "one.HTML" }, { path: "two.htm" }, { path: "three.html" }], {}, html);
-  await writeFile(join(dir, "extra.html"), "<p>not a candidate</p>");
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const one = await rawGet(running, "/one.HTML");
-  assert.match(one.type, /^text\/html/);
-  assert.match(one.body, /^<!doctype html><html><head><script src="\/__candidate-bridge\.js" data-candidate="1"><\/script><title>/);
-  const two = await rawGet(running, "/two.htm");
-  assert.match(two.type, /^text\/html/);
-  assert.match(two.body, /^<!DOCTYPE html><script src="\/__candidate-bridge\.js" data-candidate="2"><\/script><p>two/);
-  assert.match((await rawGet(running, "/three.html")).body, /^<script src="\/__candidate-bridge\.js" data-candidate="3"><\/script><p>three/);
-  assert.equal((await rawGet(running, "/extra.html")).body, "<p>not a candidate</p>");
-});
-
-test("a candidate with a CSP meta is served untouched and marked csp", async t => {
-  const csp = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'"><style>:root{--gap:8px}</style>';
-  const dir = await board(undefined, {}, { "one.html": csp });
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  assert.equal((await rawGet(running, "/one.html")).body, csp);
-  assert.deepEqual(running.support.gap, { 1: "csp", 2: "missing" });
-  assert.deepEqual(running.csp, ["1"], "reported without depending on token controls");
-});
-
-test("the bridge script is served as JavaScript with the shared limits", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const bridge = await rawGet(running, "/__candidate-bridge.js");
-  assert.equal(bridge.status, 200);
-  assert.match(bridge.type, /^text\/javascript/);
-  assert.match(bridge.body, /"pins":20/);
-});
-
-test("the wrapper config carries candidates, thumbnails, controls and the support table", async t => {
-  const dir = await board([{ path: "one.html", thumbnail: "one.png" }, { path: "two.html" }], {},
-    { "one.html": "<style>:root{--gap:16px}</style>" });
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const html = await (await fetch(running.url)).text();
-  const config = JSON.parse(html.match(/window\.BOARD = (\{.*\});/)[1]);
-  assert.deepEqual(config.candidates, [{ n: "1", path: "/one.html", thumbnail: "/one.png" }, { n: "2", path: "/two.html" }]);
-  assert.deepEqual(config.support.gap, { 1: "ok", 2: "missing" });
-  assert.deepEqual(config.controls.gap, { kind: "size", label: "간격", initial: 16, min: 0, max: 64, step: 4 });
-  assert.equal(config.limits.pins, 20);
-});
-
-test("a thumbnail path must stay inside the board directory", async t => {
-  const dir = await board([{ path: "one.html", thumbnail: "../x.png" }, { path: "two.html" }]);
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  assert.throws(() => readBoard(dir), { code: 2 });
-});
-
-test("adjust and pins are validated against the surface's controls before the round closes", async t => {
-  const dir = await board();
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const running = await serve(dir);
-  t.after(() => running.close());
-  const pin = { candidate: "1", selector: "h1", ox: 0.5, oy: 0.5, x: 0.2, y: 0.1, text: "t", note: "n" };
-  assert.equal((await post(running, decide("1", "", { adjust: { gap: 22 } }))).status, 400);
-  assert.equal((await post(running, decide("1", "", { adjust: { accent: "#ffffff" } }))).status, 400);
-  assert.equal((await post(running, decide("1", "", { pins: Array.from({ length: 21 }, () => pin) }))).status, 400);
-  assert.equal((await post(running, { ...none("이유"), context: { comment: "이유", adjust: { gap: 24 } } })).status, 400);
-  const ok = await post(running, decide("2", "", { adjust: { gap: 24 }, pins: [pin] }));
-  assert.equal(ok.status, 200);
-  const summary = JSON.stringify(await ok.json());
-  assert.match(summary, /간격: 16px → 24px/);
-  assert.match(summary, /위치 A · 시안 1 · “t”: “n”/);
-  assert.match(summary, /"조정"/);
-  assert.doesNotMatch(summary, /swatches/, "a size change carries no colour chips");
-  const { answer } = await waitForAnswer({ dir, round: running.round, timeoutMs: 1000 });
-  assert.deepEqual(answer.context.adjust, { gap: 24 });
-  assert.equal(answer.context.pins.length, 1);
+test("a board can hold a running app but not export it", async t => {
+  const app = createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end("<p>app</p>"));
+  await new Promise(done => app.listen(0, "127.0.0.1", done));
+  t.after(() => { app.close(); app.closeAllConnections(); });
+  const dir = boardDir();
+  mkdirSync(join(dir, "sub"));
+  const shown = await cli("show", dir, `app=http://127.0.0.1:${app.address().port}/`, "--no-open");
+  try {
+    assert.equal(shown.code, 0, shown.stderr);
+    const page = await (await fetch(/http\S+/.exec(shown.stdout)[0])).text(), config = JSON.parse(/window\.BOARD = (.*);<\/script>/.exec(page)[1]);
+    const framed = config.live.addresses[config.screens[0].files[0].url];
+    assert.match(await (await fetch(framed)).text(), /<p>app<\/p>/);
+    assert.match((await cli("export", dir, join(dir, "out.html"))).stderr, /running app/);
+  } finally {
+    await cli("stop", dir);
+  }
 });

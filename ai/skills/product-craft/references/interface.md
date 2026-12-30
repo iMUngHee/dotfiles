@@ -59,107 +59,73 @@ get there. Same screen, same realistic content in each.
 
 - Produce each in the medium's own substrate where that is cheap, or as a faithful mock
   clearly marked as a mock (see `media.md`).
-- Render each and look at it before showing it. Fix what is broken first; a candidate with
-  clipped text is not a candidate.
-- Put them in `candidate-viewer.html`: one per screen at full size, the reference available
-  beside it, no descriptions. Copy the viewer next to the candidate files and open it with
-  one `c` parameter per candidate, in order — screenshots or HTML files, by relative path —
-  and one `reference` per candidate in the same order, since candidates usually have
-  their own:
-  `candidate-viewer.html?c=one.png&c=two.html&reference=one-ref.png&reference=two-ref.png`.
-  A single `reference` is shown beside every candidate; a reference wider than its pane is
-  scaled down to fit it. The file itself is not edited. Number keys and arrows switch, `F`
-  toggles fit and actual size, `R` shows the reference beside the candidate. Save that
-  address as a one-line `board.html` beside it that redirects there, so the board opens
-  with a double-click.
-- Say which you would pick, in one sentence, in the conversation — not on the page.
-- The owner answers with a number. "2, but with the list from 1" is a request to redraw 2,
-  not to splice.
+- Say which you would pick, in one sentence, in the conversation, not on the page.
+- "2, but with the list from 1" is a request to redraw 2, not to splice.
 
-If the owner says none of them is right, ask what is wrong in their words, find a different
-reference, and redraw. Do not adjust the same three.
+The owner is there for what only they can decide. Two things make a round of candidates
+tiring: flaws you could have found yourself, and too much to look at.
 
-### The board, when Node can run here
+- **Critique first.** Render each screen, run the checks of `review.md` on it, and the
+  `impeccable` skill's critique when it is installed. Fix what they find before the owner
+  sees anything. A candidate with clipped text is not a candidate.
+- **Show little.** Two or three screens that differ in kind settle the direction. Draw the
+  rest afterwards. When there are more than four anyway, put the ones that settle the most
+  first: the board opens on the first three.
 
-The board puts the viewer beside an A2UI panel and hands the owner's answer back to you as
-data. The owner picks a candidate, tunes the tokens you expose with a live preview, and pins
-places to change. It is served by `../scripts/board.mjs` (relative to this file); its look
-and journeys are in `../design-contract.md`.
+### The board
 
-Before the first catalog lookup, run `npm install --prefix <skill>` once in the skill
-directory. If Node is unavailable or installation fails, use the viewer and ask for
-a number in the conversation.
+`node <skill>/scripts/board.mjs` shows screens in one window and brings the owner's answer
+back as data. It needs Node and nothing installed. How it looks and behaves is in
+`../design-contract.md`.
 
-Compose the panel for each round from the board catalog.
-`node <skill>/scripts/board.mjs catalog` prints the basic A2UI
-components plus CandidatePicker, Heading, Hint, SubmitButton, CommentField, ColorToken,
-SizeNudge, AlignPicker, RegionNotes, and the function `showCandidate`.
+1. Put the screens and what they refer to in a directory of their own, such as
+   `.agents/design/board/`.
+2. Show them. A screen is an HTML file, a picture, or the address of an app running on this
+   computer, with a name in the owner's language and the size it is meant for:
+   `board.mjs show <dir> 목록=list.html@390x844 상세=detail.png 앱=http://localhost:3000/`
+   - Candidates for a whole screen are files in one argument: `홈=a.html,b.html,c.html@390x844`.
+   - Candidates for one part go in the page, and the owner swaps them in place:
+     `<div data-part="목록"><div data-option>…</div><div data-option>…</div></div>`.
+3. Run `board.mjs wait <dir>` in the foreground. It prints the answer as one JSON line and
+   exits 0. Exit 3 means no answer yet: run it again. Exit 5 means the board was closed: ask
+   in the conversation.
 
-1. Put the candidates, their assets and their references in a directory of their own, such as
-   `.agents/design/board/`. Everything in it except dotfiles and `.board/` is served.
-2. Write `board.json` there: `{"candidates": [{"path": "one.html", "reference": "one-ref.png",
-   "thumbnail": "one-thumb.png"}, ...], "surface": "surface.json"}`. The order is the
-   numbering. Give either a reference per candidate or one shared `"reference"` at the top,
-   not both. Thumbnails are optional and show on the picker cards.
-3. For live preview, write each tunable value of an HTML candidate as a custom property on
-   `:root` in an inline `<style>`, and use it through `var()`: `:root { --accent: #03c75a;
-   --gap: 16px; --align: start; } .price { color: var(--accent); }`. Declaring a token again on
-   another rule, or only in an external stylesheet, leaves the control without a preview there.
-   A candidate with a Content-Security-Policy meta is served as written, with no preview or
-   pins.
-4. Compose `surface.json` starting from `feedback-surface.json`, which is the minimal surface:
-   - Keep the ids `choice` (a CandidatePicker), `comment`, `decide` and `none`, and the
-     bindings their actions carry.
-   - Add a ColorToken, SizeNudge or AlignPicker only for a token the candidates declare and
-     this round is deciding. Bind each to `/adjust/<token>` with the candidates' own value as
-     `initial`. Use one control per token, at most 20 per surface. A ColorToken warns when the text
-     it colours falls below 4.5:1 on the chosen candidate. On a gradient the
-     worst colour stop counts. Text on a background image is reported as unmeasured, so keep a
-     token's text off images when its contrast matters.
-   - Add RegionNotes, bound to `/pins`, when placement matters this round.
-   - Questions of your own go in components bound to `/extra/<key>`.
-   - Leave out controls nobody is deciding, and never describe or rank the candidates on the
-     page.
-   - serve refuses a surface that breaks the catalog or the control contract (exit 2), and
-     warns about a token no candidate can preview.
-5. Start `node <skill>/scripts/board.mjs serve <dir>` as a background process, read its line
-   `board: ready <url> round=<round>`, and give the owner the url.
-6. Run `node <skill>/scripts/board.mjs wait <dir> --round <round>` in the foreground.
-   - It prints the answer as one JSON line and exits 0.
-   - Exit 3 means no answer yet: run it again. Waiting is not delegation.
-   - Exit 5 means the round ended without an answer: say so and ask in the conversation.
+What the answer means, by `kind`:
 
-Read the answer by the rules above:
-- **Choice.** `candidate.decide` with an empty comment takes that number as it is.
-- **Comment.** A comment that asks for a change — "2, with the list from 1" — is a request to
-  redraw that candidate, not to splice. A comment that only remarks is recorded.
-- **Adjustments.** `adjust` holds only the tokens the owner changed, with values their control
-  allowed. Apply them to the chosen candidate, and record each in the contract's Visual System
-  as `departure: owner adjusted on board`.
-- **Pins.** Each pin names its candidate, a selector, the position inside that element
-  (`ox`, `oy`) and the page (`x`, `y`), the element's text and the owner's note. The board
-  letters pins A, B, C… in array order; the sent summary uses those letters. Pins on the
-  chosen candidate are located change requests. Pins on another candidate are notes for
-  redrawing the chosen one, not parts to splice in.
-- **Reject all.** For `candidate.none`, the comment and any pins are the owner's account of
-  what is wrong; either may be empty, but not both. When they do not say, ask before
-  redrawing.
-- **Decision Log.** Put the comment and the notes into the Decision Log in the owner's words.
+- **`go`**: build it. `looks` holds the chosen candidate of each screen (`whole`) and part,
+  counted from 0; what is not listed keeps its first one.
+- **`fix`**: `says` holds numbered remarks. The board has promised the owner that each stands
+  for every place with the same problem, so look for it on every screen, including those the
+  board did not open on, and fix them all. A remark without `screen` was made about all of
+  them. `place` says where a remark was pointed at, and `shots` are pictures the owner pasted:
+  look at them.
+- **`none`**: the owner rejected it all and owes no reason. Do not ask for one. Find different
+  references and draw two or three that are far from the rejected one and from each other.
+  `says` may still hold remarks.
 
-Fall back to the viewer and a number in the conversation when any of these happens:
-- Node is missing, or `npm install` fails.
-- serve ends before printing its ready line, with any exit code or signal. A sandbox that
-  forbids listening on a port ends it with exit 2.
-- No ready line appears within ten seconds.
+When there were remarks, show the next round with an account of every one:
+`board.mjs show <dir> … --fixes fixes.json`, where the file is
+`[{"say": 1, "did": "카드 사이를 3px에서 10px로 넓혔습니다", "also": "표와 시간표의 줄 간격"},
+{"say": 2, "skip": "why not"}]`. `also` names where else you found and fixed the same problem,
+or what you searched when there was none. Mark every changed place in the pages with
+`data-fix="1"` (several numbers with spaces) and take out the marks of the round before: the
+board lists the marked screens under the remark and shows the places when it is pressed. That
+is how the owner checks the promise. The round is refused while a remark is missing or nothing
+has changed.
 
-Each answer closes its round; to ask again, start a new serve. If the owner answers in the
-conversation instead, use that answer and run `board.mjs stop <dir> --round <round>`.
+When the owner is on a phone or away from this computer, `board.mjs export <dir> board.html`
+writes the same page as one file: send it through a channel they use. Their answer is then
+text they paste or confirm there. Use it too when a sandbox forbids listening on a port, and
+fall back to pictures and a question in the conversation when Node is missing.
+
+Record the answer in the Decision Log in the owner's words. When they answer in the
+conversation instead, use that and run `board.mjs stop <dir>`.
 
 ## When the owner is away
 
 Build one direction from the reference that best fits what the owner has said, as
 `SKILL.md` describes. Still record the references you did not choose and why, and leave them
-in the viewer beside the built result.
+on the board beside the built result.
 
 ## Writing it into the contract
 

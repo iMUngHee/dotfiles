@@ -1,103 +1,103 @@
 #!/usr/bin/env node
-// Candidate board CLI. See references/interface.md, "Candidates, when the owner is choosing".
-//
-//   board.mjs serve <dir>                         prints "board: ready <url> round=<round>"
-//   board.mjs wait  <dir> --round <r> [--timeout <seconds>]
-//   board.mjs stop  <dir> --round <r>
-//   board.mjs catalog                             prints the board catalog document (JSON)
-//
-// Exit codes: 0 done (wait prints the answer as one JSON line), 2 usage, board or surface
-// error, 3 no answer yet (run wait again), 5 the round ended without an answer.
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { BoardError, prepareSurface, readBoard, startBoard, stopRound, waitForAnswer } from "./board-core.mjs";
-import { ContractError } from "./board-controls.mjs";
+// Shows screens to the owner and brings back what they say. See references/interface.md, "The board".
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { BoardError } from "./board-pack.mjs";
+import { addRound, lastRound, load, pageOf, statePath } from "./board-rounds.mjs";
+import { addressOf, ask, serve, start } from "./board-server.mjs";
 
-const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const USAGE = `board.mjs show <dir> <screen>… [--title <text>] [--fixes <file>] [--no-open]
+    a screen is [name=]file[,file…][@WxH] or [name=]http://localhost:<port>/…[@WxH]
+    several files are alternatives for the same screen; without a screen the last round opens again
+board.mjs wait <dir> [--timeout <seconds>]
+board.mjs export <dir> <out.html>
+board.mjs stop <dir>
 
-function fail(message, code = 2) {
-  console.error(`board: ${message}`);
-  process.exit(code);
+Exit codes: 0 done (wait prints the answer as one JSON line), 2 usage or a refused round,
+3 no answer yet (run wait again), 5 the board is closed and there is no answer`;
+// Discord web views opened through meolli take one file of at most this size.
+const ONE_FILE = 1024 * 1024;
+
+function read(args, valued, flags = []) {
+  const plain = [], options = {};
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("--")) { plain.push(args[i]); continue; }
+    const name = args[i].slice(2);
+    if (flags.includes(name)) options[name] = true;
+    else if (valued.includes(name) && args[i + 1] !== undefined) options[name] = args[++i];
+    else throw new BoardError(`unknown or incomplete option --${name}\n\n${USAGE}`);
+  }
+  if (!plain[0]) throw new BoardError(USAGE);
+  return { dir: resolve(plain[0]), rest: plain.slice(1), options };
 }
 
-function option(args, name, fallback) {
-  const index = args.indexOf(`--${name}`);
-  if (index === -1) return fallback;
-  const value = args[index + 1];
-  if (value === undefined || value.startsWith("--")) fail(`--${name} needs a value`);
-  return value;
+function openWindow(url) {
+  if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false;
+  const [command, ...args] = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref();
+  return true;
 }
 
-async function dependencies() {
+function readFixes(path) {
   try {
-    const [core, catalog, esbuild] = await Promise.all([import("@a2ui/web_core"), import("./board-catalog.mjs"), import("esbuild")]);
-    return { MessageProcessor: core.MessageProcessor, STRICT_VALIDATION: core.STRICT_VALIDATION, boardCatalog: catalog.boardCatalog, esbuild };
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    fail(`dependencies missing (${error.code ?? error.message}); run: npm install --prefix "${SKILL}"`);
+    throw new BoardError(`${path}: ${error.message}`);
   }
 }
 
-async function serve(dir) {
-  const board = readBoard(dir);
-  let messages;
-  try {
-    messages = JSON.parse(readFileSync(join(dir, board.surface), "utf8"));
-  } catch (error) {
-    throw new BoardError(`${board.surface}: ${error.message}`);
-  }
-  prepareSurface(messages);
-  const { MessageProcessor, STRICT_VALIDATION, boardCatalog, esbuild } = await dependencies();
-  try {
-    // Strict: the default config renders unknown component types as placeholders instead of failing.
-    new MessageProcessor([boardCatalog], undefined, { validationConfig: STRICT_VALIDATION }).processMessages(structuredClone(messages));
-  } catch (error) {
-    throw new BoardError(`${board.surface} is not a valid A2UI v1.0 surface for ${boardCatalog.id}: ${error.message}`);
-  }
-  const panel = async () => {
-    const result = await esbuild.build({
-      entryPoints: [join(SKILL, "scripts", "board-panel.jsx")],
-      absWorkingDir: SKILL, bundle: true, write: false, format: "esm", minify: true,
-      jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent",
-    });
-    return result.outputFiles[0].text;
-  };
-  const running = await startBoard({ dir, board, messages, panel });
-  for (const [token, byCandidate] of Object.entries(running.support)) {
-    if (!Object.values(byCandidate).includes("ok")) console.error(`board: warning: no candidate declares --${token} on :root, so its control cannot preview`);
-  }
-  if (running.csp.length) console.error(`board: warning: candidate ${running.csp.join(", ")} carries a Content-Security-Policy meta; it is served without the bridge, so no live preview or pins there`);
-  console.log(`board: ready ${running.url} round=${running.round}`);
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => running.close());
-  await running.closed;
-}
+const commands = {
+  async show(args) {
+    const { dir, rest, options } = read(args, ["title", "fixes"], ["no-open"]);
+    if (rest.length) addRound(dir, { title: options.title, screens: rest, fixes: options.fixes && readFixes(options.fixes) });
+    else if (!lastRound(dir)) throw new BoardError(`${dir} has no round yet\n\n${USAGE}`);
+    let running = await ask(dir, "/round");
+    if (!running) {
+      await start(dir);
+      running = { windows: 0 };
+    }
+    const url = addressOf(dir);
+    const where = running.windows ? "updated the open window" : options["no-open"] ? "not opened" : openWindow(url) ? "opened" : "no display here; give the owner the address, or export";
+    console.log(`board: round ${lastRound(dir)} ${where}\n${url}`);
+  },
+  async wait(args) {
+    const { dir, options } = read(args, ["timeout"]);
+    const n = lastRound(dir), until = Date.now() + Number(options.timeout ?? 540) * 1000;
+    if (!n) throw new BoardError(`${dir} has no round yet`);
+    if (Number.isNaN(until)) throw new BoardError("--timeout needs a number of seconds");
+    for (;;) {
+      const answer = load(dir, `answer-${n}.json`);
+      if (answer) return console.log(JSON.stringify(answer));
+      if (!existsSync(statePath(dir, "server.json"))) throw new BoardError(`round ${n} is closed without an answer; ask in the conversation, or run show again without a screen`, 5);
+      if (Date.now() > until) throw new BoardError("no answer yet; run wait again", 3);
+      await new Promise(done => setTimeout(done, 300));
+    }
+  },
+  export(args) {
+    const { dir, rest: [out] } = read(args, []);
+    const n = lastRound(dir);
+    if (!n || !out) throw new BoardError(USAGE);
+    if (load(dir, `round-${n}.json`).screens.some(s => s.files.some(f => f.url))) throw new BoardError("a running app cannot be put in a file; show a saved page or a picture of it");
+    const page = pageOf(dir, n), bytes = Buffer.byteLength(page);
+    writeFileSync(out, page);
+    console.log(`board: ${out} ${Math.ceil(bytes / 1024)}KB${bytes > ONE_FILE ? ", too large for a Discord web view (1024KB); use fewer screens or smaller pictures" : ""}`);
+  },
+  async stop(args) {
+    const { dir } = read(args, []);
+    console.log((await ask(dir, "/stop")) ? "board: stopped" : "board: was not running");
+  },
+  async _serve(args) {
+    await serve(read(args, []).dir);
+  },
+};
 
-const [command, target, ...rest] = process.argv.slice(2);
-if (command === "catalog") {
-  const { boardCatalog } = await dependencies();
-  console.log(JSON.stringify(boardCatalog.toJson(), null, 2));
-  process.exit(0);
-}
-if (!["serve", "wait", "stop"].includes(command) || !target) {
-  fail("usage: board.mjs serve <dir> | wait <dir> --round <r> [--timeout <seconds>] | stop <dir> --round <r> | catalog");
-}
-const dir = resolve(target);
+const [name, ...args] = process.argv.slice(2);
 try {
-  if (command === "serve") {
-    await serve(dir);
-  } else if (command === "wait") {
-    const seconds = Number(option(rest, "timeout", "540"));
-    if (!Number.isFinite(seconds) || seconds <= 0) fail("--timeout must be a positive number of seconds");
-    const result = await waitForAnswer({ dir, round: option(rest, "round"), timeoutMs: seconds * 1000 });
-    if (result.code === 0) console.log(JSON.stringify(result.answer));
-    else if (result.code === 3) console.error("board: no answer yet; run wait again");
-    else console.error("board: the round ended without an answer; ask in the conversation");
-    process.exit(result.code);
-  } else {
-    const { stopped } = await stopRound({ dir, round: option(rest, "round") });
-    console.log(stopped ? "board: stopped" : "board: not running");
-  }
+  if (!Object.hasOwn(commands, name ?? "")) throw new BoardError(USAGE);
+  await commands[name](args);
 } catch (error) {
-  if (error instanceof BoardError || error instanceof ContractError) fail(error.message, error.code);
-  throw error;
+  if (!(error instanceof BoardError)) throw error;
+  console.error(`board: ${error.message}`);
+  process.exitCode = error.code > 99 ? 2 : error.code;
 }
