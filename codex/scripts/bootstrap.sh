@@ -41,7 +41,8 @@ strip_frontmatter() {
 # ── 3. Build AGENTS.md ──
 MANIFEST="$AI_DIR/AGENTS.manifest"
 TARGET="$HOME/.codex/AGENTS.md"
-TMP="$TARGET.tmp"
+TMP=$(mktemp "$TARGET.XXXXXX")
+trap 'rm -f "$TMP"' EXIT
 
 [ -f "$MANIFEST" ] || { echo "ERROR: $MANIFEST missing"; exit 1; }
 
@@ -92,6 +93,8 @@ TEMPLATE="$CODEX_DIR/config.toml.template"
 # Conditional MCP entries also edit this copy, never the source template.
 TEMPLATE_EXPANDED="$(mktemp)"
 trap 'rm -f "$TEMPLATE_EXPANDED"' EXIT
+CFG_TMP=$(mktemp "$TARGET_CFG.XXXXXX")
+trap 'rm -f "$TEMPLATE_EXPANDED" "$CFG_TMP"' EXIT
 sed "s|tmux-__UID__|tmux-$(id -u)|g" "$TEMPLATE" > "$TEMPLATE_EXPANDED"
 TEMPLATE="$TEMPLATE_EXPANDED"
 
@@ -125,7 +128,8 @@ if ! command -v gaebu &>/dev/null; then
 fi
 
 if [ ! -f "$TARGET_CFG" ]; then
-    cp "$TEMPLATE" "$TARGET_CFG"
+    cat "$TEMPLATE" > "$CFG_TMP"
+    mv "$CFG_TMP" "$TARGET_CFG"
     echo "Wrote ~/.codex/config.toml from template (first deploy)"
 else
     if ! command -v yq &>/dev/null; then
@@ -134,10 +138,9 @@ else
     fi
     if yq eval-all -p toml -o toml \
         "select(fileIndex == 0) * select(fileIndex == 1) | del($DEL_KEYS)" \
-        "$TARGET_CFG" "$TEMPLATE" > "$TARGET_CFG.tmp"; then
-        mv "$TARGET_CFG.tmp" "$TARGET_CFG"
+        "$TARGET_CFG" "$TEMPLATE" > "$CFG_TMP"; then
+        mv "$CFG_TMP" "$TARGET_CFG"
     else
-        rm -f "$TARGET_CFG.tmp"
         echo "ERROR: failed to merge config.toml with template" >&2
         exit 1
     fi

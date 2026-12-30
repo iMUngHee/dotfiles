@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,14 +15,19 @@ after(async () => {
 });
 
 async function fixture(tool) {
-  const root = await mkdtemp(join(tmpdir(), "bootstrap-deploy-"));
-  tempDirs.push(root);
-  const home = join(root, "home");
+  const home = await mkdtemp(join(tmpdir(), "bootstrap-deploy-"));
+  tempDirs.push(home);
+  const root = join(home, ".config");
+  execFileSync("git", ["clone", "--quiet", "--no-checkout", repo, root]);
   const skillHome = join(home, tool === "codex" ? ".agents" : ".claude");
   const put = async (path, text) => {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
   };
+  for (const path of ["bin/systemctl", "notifier/linux/build.sh", "notifier/macos/build.sh"]) {
+    await put(path, path === "bin/systemctl" ? "#!/bin/bash\nexit 1\n" : "#!/bin/bash\nexit 0\n");
+    await chmod(join(root, path), 0o755);
+  }
   await put("ai/AGENTS.manifest", "PERSONAL.md\n");
   await put("ai/PERSONAL.md", "Fixture instructions\n");
   await put("ai/skills/demo/SKILL.md", "---\nname: demo\n---\nCurrent skill\n");
@@ -30,7 +35,7 @@ async function fixture(tool) {
   await copyFile(join(repo, tool, "scripts", "bootstrap.sh"), join(root, tool, "scripts", "bootstrap.sh"));
   if (tool === "codex") {
     await copyFile(join(repo, "codex", "config.toml.template"), join(root, "codex", "config.toml.template"));
-    await put("home/.codex/config.toml", 'model = "local-choice"\nmodel_reasoning_effort = "high"\n[experimental_network.unix_sockets]\n"/tmp/old.sock" = "allow"\n[mcp_servers.local_fixture]\ncommand = "fixture-server"\n');
+    await put("../.codex/config.toml", 'model = "local-choice"\nmodel_reasoning_effort = "high"\n[experimental_network.unix_sockets]\n"/tmp/old.sock" = "allow"\n[mcp_servers.local_fixture]\ncommand = "fixture-server"\n');
   } else {
     await put("claude/CLAUDE.md", "Fixture\n");
     await put("claude/settings.json", '{"permissions":{"allow":[],"deny":[]},"env":{"CLAUDE_CODE_PLUGIN_DIRS":""}}\n');
@@ -46,16 +51,22 @@ async function fixture(tool) {
   await writeFile(join(skillHome, "skills", "removed.stale.456", "SKILL.md"), "Removed skill backup\n");
   await mkdir(join(skillHome, "skills", "user-added"));
   await writeFile(join(skillHome, "skills", "user-added", "SKILL.md"), "Keep user skill\n");
-  const run = (prelude = "", extraEnv = {}) => {
+  const invoke = (prelude = "", extraEnv = {}) => {
     // Direct bootstrap calls must create native symlinks without a Windows wrapper.
-    const result = spawnSync("bash", ["-c", `${prelude}\nexec bash "$1"`, "_", join(root, tool, "scripts", "bootstrap.sh")], {
-      encoding: "utf8",
-      env: { ...process.env, HOME: home, CODEX_DISABLE_SYSTEM_SKILLS: "0", MSYS: "", PATH: `${join(root, "bin")}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`, ...extraEnv },
+    return spawnSync("bash", ["-c", `${prelude}\nexec bash "$1"`, "_", join(root, tool, "scripts", "bootstrap.sh")], {
+      encoding: "utf8", cwd: root,
+      env: { ...process.env, HOME: home, CODEX_DISABLE_SYSTEM_SKILLS: "0", MSYS: "", PATH: `${join(root, "bin")}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`,
+        CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"),
+        XDG_CONFIG_HOME: root, XDG_DATA_HOME: join(home, ".local/share"),
+        XDG_STATE_HOME: join(home, ".local/state"), XDG_CACHE_HOME: join(home, ".cache"), ...extraEnv },
     });
+  };
+  const run = (...args) => {
+    const result = invoke(...args);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     return result;
   };
-  return { root, home, skillHome, run };
+  return { root, home, skillHome, run, invoke, put };
 }
 
 for (const tool of ["codex", "claude"]) {
@@ -214,4 +225,21 @@ test("claude deploy records the repo's env keys in the settings manifest", async
   assert.deepEqual(record.env, ["CLAUDE_CODE_PLUGIN_DIRS"]);
   assert.deepEqual(record.allow, []);
   assert.deepEqual(record.deny, []);
+});
+
+test("Codex publishes private instructions and config even with a permissive umask", {
+  skip: process.platform === "win32",
+}, async () => {
+  const f = await fixture("codex");
+  for (const name of ["AGENTS.md", "config.toml"]) {
+    await f.put("../.codex/" + name + ".tmp", "not ours");
+  }
+  for (let i = 0; i < 2; i++) {
+    f.run("umask 022");
+    for (const name of ["AGENTS.md", "config.toml"]) {
+      const path = join(f.home, ".codex", name);
+      assert.equal((await lstat(path)).mode & 0o777, 0o600);
+      assert.equal(await readFile(path + ".tmp", "utf8"), "not ours");
+    }
+  }
 });
