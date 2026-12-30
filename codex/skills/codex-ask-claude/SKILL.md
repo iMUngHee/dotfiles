@@ -17,7 +17,7 @@ Include the following in one prompt.
 1. The exact delegated question from `$ARGUMENTS` and expected output.
 2. Only relevant facts from the visible conversation.
 3. cwd, repository if known, files, symbols, commands run, failures and output. Supply Git output yourself.
-4. Paths to inspect (absolute or relative to stated cwd). Give the review focus for broad work.
+4. Paths to inspect (prefer absolute, otherwise relative to stated cwd). Give the review focus for broad work.
    Supply exact diffs or excerpts for narrow questions or where paths fall short.
    Include whole files only when the smallest reliable choice.
 5. Applicable restrictions. Forbid edits and shell commands.
