@@ -27,12 +27,13 @@ if (!rules.owner) throw new Error("publish-rules.txt names no owner");
 
 // With a question, 대협 can agree: the same command then goes through behind the
 // answer. Returns only in that case.
-function refuse(why, question) {
+function refuse(why, question, { orderCounts = false } = {}) {
   const answer = (quote ?? quoted ?? "").trim(), asked = question && askedAt(why);
-  // "ㅇㅇ" comes many times a day, so a short answer has to be newer than the refusal.
-  // A longer one says what it is about and may be the order that led to the command.
-  if (question && answer && wordsSince(answer.length < 8 ? asked : Date.now() - DAY).includes(answer)) return;
-  const no = prefix && question ? ` 대협 has not written the line "${answer}" ${answer.length < 8 ? "since this was refused" : "in the last day"}.` : "";
+  // The answer has to be newer than the refusal. Where orderCounts, a line long enough to
+  // say what it is about may also be the order that led to the command.
+  const mustBeNewer = !orderCounts || answer.length < 8;
+  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY).includes(answer)) return;
+  const no = prefix && question ? ` 대협 has not written the line "${answer}" ${mustBeNewer ? "since this was refused" : "in the last day"}.` : "";
   const next = question ? ` Do not work around this. Ask 대협 in plain text or on Discord, since a picked option is not recorded, and show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>` : "";
   console.error(`[publish-guard] Blocked: ${why}${no}${next}`);
   process.exit(2);
@@ -109,7 +110,7 @@ function judge(action, targets, destroys, advice) {
   const published = targets.filter(Boolean), names = published.join(", ");
   const foreign = published.some((target) => target.split("/")[0].toLowerCase() !== rules.owner);
   if (published.length && destroys) refuse(`\`${action}\` ${destroys} on ${names}, which cannot be undone.`, `되돌릴 수 없는 명령인데 실행해도 될까요? ${action} (${names}${foreign ? ", 대협의 저장소가 아님" : ""})`);
-  else if (foreign) refuse(`\`${action}\` writes to ${names}, which 대협 does not own.`, `대협의 저장소가 아닌 곳에 쓰는 명령인데 실행해도 될까요? ${action} (${names})`);
+  else if (foreign) refuse(`\`${action}\` writes to ${names}, which 대협 does not own.`, `대협의 저장소가 아닌 곳에 쓰는 명령인데 실행해도 될까요? ${action} (${names})`, { orderCounts: true });
   const held = action === "git push" && published.find((target) => rules.holds.has(target.toLowerCase()));
   if (held) refuse(`pushes to ${held} are on hold (대협, ${rules.holds.get(held.toLowerCase())}). Leave the commits local and go on.`);
 }

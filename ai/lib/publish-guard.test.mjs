@@ -170,11 +170,23 @@ test("a refused command goes through behind the answer of 대협", async () => {
 });
 
 test("a longer answer may be the order that came before the command", async () => {
-  const text = "PUBLISH_OK='그 릴리스는 지워줘'; gh release delete v1 -y";
-  wrote({ claude: [claude("그 릴리스는 지워줘", -3600)] });
+  const text = "PUBLISH_OK='거기 3번에 답을 달아줘'; gh issue comment 3 -R upstream/engine -b hi";
+  wrote({ claude: [claude("거기 3번에 답을 달아줘", -3600)] });
   assert.equal((await guard(text)).status, 0);
-  wrote({ claude: [claude("그 릴리스는 지워줘", -90000)] });
+  wrote({ claude: [claude("거기 3번에 답을 달아줘", -90000)] });
   assert.equal((await guard(text)).status, 2);
+});
+
+test("what cannot be taken back takes only an answer newer than the refusal", async () => {
+  for (const command of ["gh release delete v1 -y", "npm publish", "gh repo edit owner/mine --visibility public"]) {
+    const text = `PUBLISH_OK='그건 그렇게 해줘'; ${command}`;
+    wrote({ claude: [claude("그건 그렇게 해줘", -3600)] });
+    const { status, stderr } = await guard(text);
+    assert.equal(status, 2, command);
+    assert.match(stderr, /since this was refused/, command);
+    wrote({ claude: [claude("그건 그렇게 해줘", 60)] });
+    assert.equal((await guard(text)).status, 0, command);
+  }
 });
 
 test("an answer does not lift a hold or make a place clear", async () => {
@@ -185,13 +197,13 @@ test("an answer does not lift a hold or make a place clear", async () => {
 
 // Node starts no shell script by its bare name on Windows.
 test("an answer on Discord counts and one an agent wrote does not", { skip: process.platform === "win32" }, async () => {
-  const text = "PUBLISH_OK='그 릴리스는 지워줘'; gh release delete v2 -y", message = "meolli message from x (Discord) in #c; read in full\n> 어\n> 그 릴리스는 지워줘";
+  const text = "PUBLISH_OK='거기 3번에 답을 달아줘'; gh issue comment 3 -R upstream/engine -b hello", message = "meolli message from x (Discord) in #c; read in full\n> 어\n> 거기 3번에 답을 달아줘";
   const status = async (mail) => { wrote({ pager: [mail] }); return (await guard(text)).status; };
   assert.equal(await status(pager(message, -60)), 0);
-  assert.equal(await status(pager(button({ choice: "comment", text: "그 릴리스는 지워줘" }), -60)), 0);
+  assert.equal(await status(pager(button({ choice: "comment", text: "거기 3번에 답을 달아줘" }), -60)), 0);
   assert.equal(await status(pager(message, -60, { src_peer: null })), 2);
-  assert.equal(await status(pager("그 릴리스는 지워줘", -60, { src_peer: null })), 2);
-  assert.equal(await status(pager("meolli error X on surface s\n> 그 릴리스는 지워줘", -60)), 2);
+  assert.equal(await status(pager("거기 3번에 답을 달아줘", -60, { src_peer: null })), 2);
+  assert.equal(await status(pager("meolli error X on surface s\n> 거기 3번에 답을 달아줘", -60)), 2);
 });
 
 test("the hook of Codex runs the check with the rules of this repository", () => {
