@@ -212,7 +212,7 @@ export class LockError extends Error {}
 export async function acquireLock(
   root: string,
   op: string,
-  opts: { staleMs?: number; nowMs?: number; retries?: number; retryMs?: number } = {},
+  opts: { retries?: number; retryMs?: number } = {},
 ): Promise<LockHandle> {
   await mkdir(tasksDir(root), { recursive: true });
   try {
@@ -235,7 +235,7 @@ export async function withLock<T>(
   root: string,
   op: string,
   fn: () => Promise<T>,
-  opts: { staleMs?: number; nowMs?: number; retries?: number; retryMs?: number } = {},
+  opts: { retries?: number; retryMs?: number } = {},
 ): Promise<T> {
   const owner = await acquireLock(root, op, opts);
   try {

@@ -9,7 +9,7 @@ import { archivePlans } from "./archive.ts";
 import { initRepo } from "./test-repo.ts";
 import { acquireLock, releaseLock, taskFile, readStamped, parseBlocks, getField } from "./store.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 const exists = (p: string) => stat(p).then(() => true).catch(() => false);
 async function planField(root: string, key: string, id: string): Promise<string | null> {
   const s = await readStamped(taskFile(root, key, "closed.md"));

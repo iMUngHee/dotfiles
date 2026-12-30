@@ -9,7 +9,7 @@ import { validateRoadmap } from "./validate.ts";
 import { taskFile } from "./store.ts";
 import { runCli } from "./pm-roadmap.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 const has = (r: { errors: { check: string }[] }, c: string) => r.errors.some((e) => e.check === c);
 
 async function makePlan(root: string, rel: string, status = "draft", pmLoop = true): Promise<void> {

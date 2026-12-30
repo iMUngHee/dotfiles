@@ -9,7 +9,7 @@ import { listTransactions, makeTarget, regularDescriptor } from "./transaction.t
 import { ensureManagedWorktree, reservationPaths, stagePlan } from "../../lib/worktree.mjs";
 import { initRepo } from "./test-repo.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 
 async function ids(path: string): Promise<string[]> {
   const s = await readStamped(path);
@@ -263,18 +263,6 @@ async function main() {
       await rm(mappedRoot, { recursive: true, force: true });
     }
 
-    // ── harvest preflight: one colliding deferred id aborts the WHOLE harvest ──
-    const before = await ids(BL("ALPHA"));
-    await assert.rejects(
-      () => ops.harvest(root, "ALPHA", [{ id: "fresh-1", title: "F1" }, { id: "a-one", title: "collide" }], O),
-      ops.OpError,
-    );
-    assert.deepEqual(await ids(BL("ALPHA")), before, "no deferred item written when one collides");
-
-    // good harvest applies all
-    await ops.harvest(root, "ALPHA", [{ id: "fresh-1", title: "F1" }, { id: "fresh-2", title: "F2" }], O);
-    assert.ok((await ids(BL("ALPHA"))).includes("fresh-1") && (await ids(BL("ALPHA"))).includes("fresh-2"));
-
     // ── add: Order is a positive-int-string (shared assertOrder); malformed rejected; note forwarded ──
     await ops.itemAdd(root, { task: "ALPHA" }, { id: "a-ord", title: "Ord", order: "2", note: "hi" }, O);
     assert.equal(await field(BL("ALPHA"), "a-ord", "Order"), "2");
@@ -282,13 +270,18 @@ async function main() {
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-b1", title: "X", order: "1.5" }, O), ops.OpError); // lossy non-integer
     await assert.rejects(() => ops.itemAdd(root, { task: "ALPHA" }, { id: "a-b2", title: "X", order: "0" }, O), ops.OpError); // non-positive
 
-    // ── harvest: a malformed deferred Order aborts the WHOLE harvest before any write (all-or-nothing) ──
-    const beforeOrd = await ids(BL("ALPHA"));
-    await assert.rejects(
-      () => ops.harvest(root, "ALPHA", [{ id: "ok-ord", title: "OK" }, { id: "bad-ord", title: "Bad", order: "1.5" }], O),
-      ops.OpError,
-    );
-    assert.deepEqual(await ids(BL("ALPHA")), beforeOrd, "no deferred item written when one has a malformed Order");
+    // ── deferred items: one bad entry aborts the whole completion before any write ──
+    const beforeDeferred = await ids(BL("ALPHA"));
+    for (const bad of [{ id: "a-one", title: "collides with a closed id" }, { id: "bad-ord", title: "Bad", order: "1.5" }]) {
+      await assert.rejects(
+        () => ops.completePlanFromRetro(root, "ALPHA", "a-two", {
+          planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "done", deferred: [{ id: "fresh-1", title: "F1" }, bad], ...O,
+        }),
+        ops.OpError,
+      );
+      assert.deepEqual(await ids(BL("ALPHA")), beforeDeferred, `${bad.id}: no deferred item written and a-two still open`);
+      assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "draft", `${bad.id}: plan status untouched`);
+    }
 
     // ── completePlanFromRetro: all-or-nothing on a bad item id (no plan-status flip, no close) ──
     await assert.rejects(
@@ -297,7 +290,7 @@ async function main() {
     );
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "draft", "plan status untouched on aborted retro");
 
-    // ── completePlanFromRetro #1: dropped without a Reason aborts BEFORE _setPlanStatus (no partial plan flip) ──
+    // ── completePlanFromRetro #1: dropped without a Reason aborts before any write (no partial plan flip) ──
     await assert.rejects(
       () => ops.completePlanFromRetro(root, "ALPHA", "a-two", { planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "dropped", ...O }),
       ops.OpError,
@@ -314,7 +307,7 @@ async function main() {
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-one.md"), aOneStatusBefore, "wrong-plan: the mis-named plan is NOT flipped");
     assert.ok((await ids(BL("ALPHA"))).includes("a-two"), "wrong-plan: item stays open");
 
-    // ── completePlanFromRetro #3: a non-{done,dropped} terminalStatus is refused in preflight (before _setPlanStatus) ──
+    // ── completePlanFromRetro #3: a non-{done,dropped} terminalStatus is refused in preflight ──
     await assert.rejects(
       () => ops.completePlanFromRetro(root, "ALPHA", "a-two", { planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "bogus" as "done", ...O }),
       ops.OpError,
@@ -373,12 +366,12 @@ async function main() {
     // ── completePlanFromRetro success: plan→done + item closed + deferred harvested + current cleared ──
     await ops.completePlanFromRetro(root, "ALPHA", "a-two", {
       planPath: ".agents/plans/2026-06-22-a-two.md", terminalStatus: "done",
-      deferred: [{ id: "followup-1", title: "Follow" }], closedDate: "2026-06-22", ...O,
+      deferred: [{ id: "followup-1", title: "Follow" }, { id: "followup-2", title: "Follow too" }], closedDate: "2026-06-22", ...O,
     });
     assert.equal(await planStatus(root, ".agents/plans/2026-06-22-a-two.md"), "done");
-    assert.match((await readStamped(join(root, ".agents/plans/2026-06-22-a-two.md")))!.content, /files_affected:\n  - a\.ts\n  - b\.ts/, "complete preserves multi-line frontmatter lists (no _setPlanStatus round-trip loss)");
+    assert.match((await readStamped(join(root, ".agents/plans/2026-06-22-a-two.md")))!.content, /files_affected:\n  - a\.ts\n  - b\.ts/, "complete preserves multi-line frontmatter lists");
     assert.ok((await ids(CL("ALPHA"))).includes("a-two"));
-    assert.ok((await ids(BL("ALPHA"))).includes("followup-1"));
+    assert.ok((await ids(BL("ALPHA"))).includes("followup-1") && (await ids(BL("ALPHA"))).includes("followup-2"));
     assert.equal((await readStamped(join(root, ".agents", "state", "current.txt")))!.content.trim(), "");
 
     // ── reclassifyClosedPlan: terminal-only desired-state correction + exact preservation ──

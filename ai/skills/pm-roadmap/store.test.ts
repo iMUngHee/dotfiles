@@ -7,7 +7,7 @@ import { join } from "node:path";
 import {
   type Block, parseBlocks, serializeBlocks, getField, setField,
   parseFrontmatter, serializeFrontmatter, getFmField,
-  acquireLock, releaseLock, lockPath, tasksDir,
+  acquireLock, releaseLock, lockPath,
   readStamped, writeCAS, LockError, inboxPath,
 } from "./store.ts";
 import * as ops from "./ops.ts";
@@ -120,12 +120,12 @@ async function main() {
     assert.equal(fmRound.body.trim(), fm.body.trim());
 
     // ── lock: writers serialize (second acquire blocked while held) ──
-    const firstOwner = await acquireLock(root, "a", { retries: 0, nowMs: NOW });
-    await assert.rejects(() => acquireLock(root, "b", { retries: 0, nowMs: NOW }), LockError);
+    const firstOwner = await acquireLock(root, "a", { retries: 0 });
+    await assert.rejects(() => acquireLock(root, "b", { retries: 0 }), LockError);
     assert.equal(await releaseLock({ ...firstOwner, token: "not-the-owner" }), false);
     assert.equal((await readdir(lockPath(root))).length, 1, "foreign release leaves the owner directory intact");
     await releaseLock(firstOwner);
-    const nextOwner = await acquireLock(root, "c", { retries: 0, nowMs: NOW }); // free again
+    const nextOwner = await acquireLock(root, "c", { retries: 0 }); // free again
     await releaseLock(nextOwner);
 
     // ── lock: a LIVE pid is never broken (even when stale by time) ──
@@ -135,7 +135,7 @@ async function main() {
       pid: process.pid, host: hostname(), token: liveToken, started: new Date(NOW - 9_999_999).toISOString(), operation: "held",
     }));
     await assert.rejects(
-      () => acquireLock(root, "intruder", { retries: 0, nowMs: NOW, staleMs: 1000 }),
+      () => acquireLock(root, "intruder", { retries: 0 }),
       LockError, "live-pid lock must not be broken",
     );
     await rm(lockPath(root), { recursive: true, force: true });
@@ -146,7 +146,7 @@ async function main() {
     await writeFile(join(lockPath(root), `owner-${deadToken}.json`), JSON.stringify({
       pid: 2_147_483_646, host: hostname(), token: deadToken, started: new Date(NOW - 9_999_999).toISOString(), operation: "crashed",
     }));
-    const recoveredOwner = await acquireLock(root, "recover", { retries: 0, nowMs: NOW, staleMs: 1000 });
+    const recoveredOwner = await acquireLock(root, "recover", { retries: 0 });
     assert.equal(recoveredOwner.owner.pid, process.pid);
     assert.deepEqual(await readdir(lockPath(root)), [`owner-${recoveredOwner.token}.json`]);
     await releaseLock(recoveredOwner);

@@ -1,10 +1,10 @@
 // Read-only invariant validator for the task-first model. Full-task scan over
 // tasks/<KEY>/{task,backlog,closed}.md + inbox.md + archive + state pointers.
 // Never mutates — fix via ops. CLI: tsx validate.ts [root]  (exit 1 on errors).
-import { lstat, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join as pathJoin, relative, resolve, sep } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, inPmLoop, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, inPmLoop, parseIdList, tasksDir, inboxPath, readStamped } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { mainCheckout } from "../../lib/worktree.mjs";
 
@@ -77,7 +77,6 @@ async function canonicalManagedRootIdentity(ownershipRoot: string, mainRoot: str
   return canonical && isStrictDescendant(mainRoot, canonical) ? canonical : null;
 }
 
-async function exists(p: string): Promise<boolean> { return stat(p).then(() => true).catch(() => false); }
 async function blocksOf(path: string): Promise<Block[]> { const s = await readStamped(path); return s ? parseBlocks(s.content).blocks : []; }
 // C17 — content the parser drops. It is invisible in every read view and is destroyed by the
 // next write, so it has to be reported from the parser itself rather than re-matched here.

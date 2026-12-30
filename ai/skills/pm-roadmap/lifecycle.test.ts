@@ -3,7 +3,7 @@
 // leave the validator clean. Run: ./node_modules/.bin/tsx lifecycle.test.ts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile, readFile, realpath } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./pm-roadmap.ts";

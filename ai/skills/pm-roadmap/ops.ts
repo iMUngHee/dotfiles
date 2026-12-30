@@ -129,7 +129,7 @@ function setFm(fields: [string, string][], key: string, val: string): void {
   fields.push([key, val]);
 }
 
-// Shared Order policy: a positive-integer string (no lossy parse). Used by reorder, add, and harvest.
+// Shared Order policy: a positive-integer string (no lossy parse). Used by reorder, add, and complete's deferred items.
 function assertOrder(s: string): void {
   if (!/^[1-9]\d*$/.test(s)) throw new OpError(`order must be a positive integer (got '${s}')`);
 }
@@ -400,14 +400,6 @@ async function _itemSetDeps(root: string, key: string, id: string, deps: string[
   await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
 }
 
-async function _itemSetStatus(root: string, key: string, id: string, status: string): Promise<void> {
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  const it = findItem(f.blocks, id);
-  if (!it) throw new OpError(`item '${id}' not in ${key} backlog`);
-  setField(it, "Status", status);
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title, f.blocks);
-}
-
 async function _itemClose(root: string, key: string, id: string, o: { status: "done" | "dropped"; reason?: string; closedDate: string }): Promise<void> {
   if (o.status !== "done" && o.status !== "dropped") throw new OpError(`close status must be 'done' or 'dropped' (got '${o.status}')`);
   const bl = await loadBlocks(taskFile(root, key, "backlog.md"));
@@ -436,12 +428,6 @@ async function _itemClose(root: string, key: string, id: string, o: { status: "d
   ]);
 }
 
-async function _harvestApply(root: string, key: string, deferred: Deferred[], nowDate: string): Promise<void> {
-  const f = await loadBlocks(taskFile(root, key, "backlog.md"));
-  for (const d of deferred) f.blocks.push(backlogBlock({ ...d }, "open"));
-  await writeBlocks(taskFile(root, key, "backlog.md"), f.title || `${key} — Backlog`, f.blocks);
-  await reopenIfDone(root, key, nowDate);
-}
 // Erase a write that should never have existed. Unlike close/drop this leaves NO tombstone and
 // releases the id, because the item never happened — a tombstone would record a typo as project
 // history and burn a real id forever. Not a lifecycle transition; see SKILL.md.
@@ -499,7 +485,7 @@ async function _harvestPreflight(root: string, deferred: Deferred[]): Promise<vo
   for (const d of deferred) {
     assertItemId(d.id, "deferred id");
     if (reserved.has(d.id) || seen.has(d.id)) throw new OpError(`deferred id '${d.id}' collides — aborting whole harvest`);
-    if (d.order !== undefined) assertOrder(d.order); // raw Order validated before any write (backlogBlock throw in _harvestApply would be a partial write)
+    if (d.order !== undefined) assertOrder(d.order); // before any write: backlogBlock would throw halfway through
     seen.add(d.id);
   }
 }
@@ -521,20 +507,9 @@ async function _triage(root: string, id: string, toKey: string): Promise<void> {
   await reopenIfDone(root, toKey, today());
 }
 
-async function _setPlanStatus(root: string, planRel: string, status: string): Promise<void> {
-  const s = await readStamped(pathJoin(root, planRel));
-  if (!s) throw new OpError(`plan not found: ${planRel}`);
-  // Surgically replace ONLY the `status:` line inside the frontmatter block; preserve the rest
-  // verbatim. A parse→serialize round-trip would drop multi-line list values (e.g. design's
-  // `files_affected:` list), since the frontmatter parser handles only `key: value` scalars.
-  const fm = s.content.match(/^(---\n)([\s\S]*?\n)(---\n?)/);
-  if (!fm) throw new OpError(`plan ${planRel} has no frontmatter`);
-  const block = /^status:.*$/m.test(fm[2])
-    ? fm[2].replace(/^status:.*$/m, `status: ${status}`)
-    : `status: ${status}\n${fm[2]}`;
-  await writeCAS(pathJoin(root, planRel), fm[1] + block + fm[3] + s.content.slice(fm[0].length), null);
-}
-
+// Replace only the `status:` line inside the frontmatter block and keep the rest verbatim: a
+// parse→serialize round-trip would drop multi-line values such as design's `files_affected:`
+// list, since the frontmatter parser handles only `key: value` scalars.
 function planContentWithStatus(content: string, status: string): string {
   const fm = content.match(/^(---\n)([\s\S]*?\n)(---\n?)/);
   if (!fm) throw new OpError("plan has no frontmatter");
@@ -584,7 +559,7 @@ async function _setStandalonePlanStatus(
 }
 
 // ── public ops (each takes the lock; composites reuse one lock) ──
-type LockOpts = { nowMs?: number; staleMs?: number; retries?: number; retryMs?: number; transaction?: TransactionOptions };
+type LockOpts = { retries?: number; retryMs?: number; transaction?: TransactionOptions };
 
 export const selectPlan = (root: string, planPath: string, o: LockOpts = {}) => {
   const main = mainCheckout(root);
@@ -694,9 +669,6 @@ export const itemExpunge = (root: string, key: string, id: string, o: { force?: 
   withLock(root, "itemExpunge", () => _itemExpunge(root, key, id, o.force === true), o);
 export const dropItem = (root: string, key: string, id: string, opt: { reason: string } & LockOpts) =>
   withLock(root, "dropItem", () => _itemClose(root, key, id, { status: "dropped", reason: opt.reason, closedDate: today() }), opt);
-
-export const harvest = (root: string, key: string, deferred: Deferred[], o: { nowDate?: string } & LockOpts = {}) =>
-  withLock(root, "harvest", async () => { await _harvestPreflight(root, deferred); await _harvestApply(root, key, deferred, o.nowDate ?? today()); }, o);
 
 export const triage = (root: string, id: string, toKey: string, o: LockOpts = {}) =>
   withLock(root, "triage", () => _triage(root, id, toKey), o);
@@ -877,14 +849,14 @@ export const completePlanFromRetro = (
   root: string,
   key: string,
   id: string,
-  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string; nowDate?: string } & LockOpts,
+  opt: { planPath: string; terminalStatus: "done" | "dropped"; reason?: string; deferred?: Deferred[]; closedDate?: string } & LockOpts,
 ) => {
   const canonicalRoot = canonicalOperationRoot(root);
   return withLock(canonicalRoot, "completePlanFromRetro", async () => {
   const deferred = opt.deferred ?? [];
   // preconditions — EVERY check BEFORE any write, so the transaction is all-or-nothing.
-  if (opt.terminalStatus !== "done" && opt.terminalStatus !== "dropped") throw new OpError(`complete status must be 'done' or 'dropped' (got '${opt.terminalStatus}')`); // before _setPlanStatus, else the plan goes terminal then _itemClose throws (partial write)
-  if (opt.terminalStatus === "dropped" && !opt.reason) throw new OpError("drop requires a Reason"); // same: before any write
+  if (opt.terminalStatus !== "done" && opt.terminalStatus !== "dropped") throw new OpError(`complete status must be 'done' or 'dropped' (got '${opt.terminalStatus}')`);
+  if (opt.terminalStatus === "dropped" && !opt.reason) throw new OpError("drop requires a Reason");
   await _harvestPreflight(canonicalRoot, deferred);
   const item = findItem((await loadBlocks(taskFile(canonicalRoot, key, "backlog.md"))).blocks, id);
   if (!item) throw new OpError(`item '${id}' not in ${key} backlog`);

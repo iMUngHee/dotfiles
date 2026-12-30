@@ -6,7 +6,7 @@ import { join } from "node:path";
 import * as ops from "./ops.ts";
 import * as j from "./join.ts";
 
-const O = { nowMs: 1_750_000_000_000, nowDate: "2026-06-22", retries: 0 as number };
+const O = { nowDate: "2026-06-22", retries: 0 as number };
 
 async function makePlan(root: string, rel: string, status = "done", notes = ""): Promise<void> {
   await mkdir(join(root, ".agents", "plans"), { recursive: true });
