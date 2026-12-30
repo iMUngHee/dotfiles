@@ -123,8 +123,8 @@ makes the build look less finished — thinner hierarchy, weaker spacing rhythm,
 surfaces, stock controls showing through, missing imagery, default icons — and propose
 a specific fix for each.
 
-Also put it next to a stock app of the toolkit and the owner's other apps. If it is
-indistinguishable from either, the direction did not make it into the build.
+Also put it next to a stock app of the toolkit. If the two are indistinguishable, the
+direction did not make it into the build.
 
 ## 6. A reviewer in a separate context
 

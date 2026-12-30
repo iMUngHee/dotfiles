@@ -46,13 +46,16 @@ Check the direction against three things before building:
 - **The host ceiling.** Everything in it can actually be drawn by this toolkit.
 - **Legibility.** Text and essential indicators are readable against their backgrounds in
   every theme the surface supports, and state is never carried by colour alone.
-- **Sameness.** Put it beside the owner's other apps and beside a stock app of this toolkit.
-  If it could be mistaken for either, it has not taken enough from the reference.
+- **Sameness.** Put it beside a stock app of this toolkit. If it could be mistaken for one, it
+  has not taken enough from the reference. Looking related to the owner's other apps is
+  wanted, not a failure.
 
 ## Candidates, when the owner is choosing
 
-Make two or three, each built from a **different reference**, so they differ in structure
-and character rather than in tint. Same screen, same realistic content in each.
+Make two or three that differ in **what they make easy**: for each, you can name the journey
+it makes faster or clearer and what it gives up for that. Two candidates with the same answer
+are one candidate in two tints. Building each from a different reference is the usual way to
+get there. Same screen, same realistic content in each.
 
 - Produce each in the medium's own substrate where that is cheap, or as a faithful mock
   clearly marked as a mock (see `media.md`).
@@ -61,8 +64,8 @@ and character rather than in tint. Same screen, same realistic content in each.
 - Put them in `candidate-viewer.html`: one per screen at full size, the reference available
   beside it, no descriptions. Copy the viewer next to the candidate files and open it with
   one `c` parameter per candidate, in order — screenshots or HTML files, by relative path —
-  and one `reference` per candidate in the same order, since each candidate comes from its
-  own reference:
+  and one `reference` per candidate in the same order, since candidates usually have
+  their own:
   `candidate-viewer.html?c=one.png&c=two.html&reference=one-ref.png&reference=two-ref.png`.
   A single `reference` is shown beside every candidate; a reference wider than its pane is
   scaled down to fit it. The file itself is not edited. Number keys and arrows switch, `F`
