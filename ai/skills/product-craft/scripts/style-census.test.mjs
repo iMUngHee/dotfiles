@@ -108,3 +108,13 @@ test("eight-digit colours in XAML-family code are read alpha first", () => {
   ]);
   assert.deepEqual(categories.colors.map(entry => [entry.value, entry.count]), [["#ffffff59", 3]]);
 });
+
+test("50% RGB and alpha channels match their byte and decimal equivalents", () => {
+  const { categories } = census([{ path: "colors.css", text: `
+    a { color: rgb(50% 0% 0%); background: rgba(0, 0, 0, 50%); }
+    b { color: #800000; background: rgba(0, 0, 0, 0.5); }
+  ` }]);
+  assert.deepEqual(Object.fromEntries(categories.colors.map(c => [c.value, c.count])), {
+    "#800000": 2, "#00000080": 2,
+  });
+});

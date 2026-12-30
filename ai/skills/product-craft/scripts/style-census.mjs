@@ -36,10 +36,14 @@ export function census(sources) {
       } else {
         const parts = literal.slice(literal.indexOf("(") + 1, -1).trim().split(/[\s,/]+/);
         if (parts.length < 3 || parts.length > 4 || parts.some(p => !/^\d*\.?\d+%?$/.test(p))) continue;
-        const rgb = parts.slice(0, 3).map(p => Math.round(Number.parseFloat(p) * (p.endsWith("%") ? 2.55 : 1)));
-        const alpha = parts[3] === undefined ? 255 : Math.round(Number.parseFloat(parts[3]) * (parts[3].endsWith("%") ? 2.55 : 255));
-        if (rgb.some(n => n > 255) || alpha > 255) continue;
-        value = `#${[...rgb, ...(alpha === 255 ? [] : [alpha])].map(n => n.toString(16).padStart(2, "0")).join("")}`;
+        const channels = parts.map((part, index) => {
+          const n = Number.parseFloat(part);
+          if (part.endsWith("%")) return Math.round(n * 255 / 100);
+          return Math.round(index === 3 ? n * 255 : n);
+        });
+        if (channels.some(n => n > 255)) continue;
+        if (channels[3] === 255) channels.pop();
+        value = `#${channels.map(n => n.toString(16).padStart(2, "0")).join("")}`;
       }
       add("colors", value, match.index);
     }
