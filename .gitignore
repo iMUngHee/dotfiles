@@ -6,6 +6,7 @@
 !clangd/
 !ghostty/
 !githooks/
+!.github/
 !lib/
 !nvim/
 !tmux/
