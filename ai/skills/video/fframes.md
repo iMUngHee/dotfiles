@@ -1,6 +1,6 @@
-# Port a scene to fframes
+# Port to [fframes](https://fframes.studio/)
 
-Keep the HTML for preview. Use a new directory and the [fframes CLI](https://fframes.studio/).
+Keep the interactive HTML preview. Start in a new directory.
 
 ```sh
 cargo install --locked cargo-fframes
@@ -8,6 +8,9 @@ cargo fframes new my-video
 cd my-video
 ```
 
-Read the generated project instructions. Match the scene's dimensions, duration and 30 fps. Port the drawing in `seek(t)` to SVG in Rust, using frame time in seconds for `t`. Preserve the viewBox, layer order, easing and licensed fonts. Leave playback controls in HTML.
+Follow the generated instructions. Port `seek(t)` to Rust SVG with `t` in seconds.
+Match dimensions, duration, 30 fps, viewBox, layers, easing and licensed fonts.
+Leave controls in HTML.
 
-Run `cargo run --release -- render`. Compare a rendered frame with a PNG from the HTML at the same frame number divided by 30. Check timing, clipping and font metrics before handing over the video.
+Run `cargo run --release -- render`. Compare frame N to the HTML PNG at N/30 seconds.
+Check timing, clipping and font metrics before delivery.
