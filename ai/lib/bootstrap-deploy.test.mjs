@@ -243,3 +243,24 @@ test("Codex publishes private instructions and config even with a permissive uma
     }
   }
 });
+
+test("Codex preserves body rules after optional leading CRLF frontmatter", async () => {
+  const f = await fixture("codex");
+  await f.put("ai/PERSONAL.md", "---\r\nname: hidden\r\n---\r\nfirst\r\n---\r\nlast\r\n");
+  await f.put("codex/DEVGUARD.md", "before\n---\nkeep\n---\nafter\n");
+  f.run();
+  const agents = await readFile(join(f.home, ".codex/AGENTS.md"), "utf8");
+  assert.doesNotMatch(agents, /hidden/);
+  assert.match(agents, /first\r?\n---\r?\nlast/);
+  assert.match(agents, /before\r?\n---\r?\nkeep\r?\n---\r?\nafter/);
+});
+
+test("Codex rejects an unterminated header without publishing partial text", async () => {
+  const f = await fixture("codex");
+  await f.put("../.codex/AGENTS.md", "prior");
+  await f.put("ai/PERSONAL.md", "---\nname: incomplete\n");
+  const result = f.invoke();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /PERSONAL\.md/);
+  assert.equal(await readFile(join(f.home, ".codex/AGENTS.md"), "utf8"), "prior");
+});

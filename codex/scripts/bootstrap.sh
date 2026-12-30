@@ -35,7 +35,17 @@ expand_tokens_codex() {
 
 # ── 2. Strip frontmatter (the leading `---`...`---` block, if present) ──
 strip_frontmatter() {
-    awk 'BEGIN{c=0} /^---$/{c++; next} c>=2 || c==0'
+    awk '
+        NR == 1 && /^---\r?$/ { header = 1; next }
+        header && /^---\r?$/ { header = 0; next }
+        !header { print }
+        END {
+            if (header) {
+                print "ERROR: unterminated frontmatter in " FILENAME > "/dev/stderr"
+                exit 1
+            }
+        }
+    ' "$1"
 }
 
 # ── 3. Build AGENTS.md ──
@@ -60,7 +70,7 @@ trap 'rm -f "$TMP"' EXIT
             continue
         fi
         echo "<!-- $line -->"
-        strip_frontmatter < "$src" | expand_tokens_codex
+        strip_frontmatter "$src" | expand_tokens_codex
         echo
     done < "$MANIFEST"
     # Machine-local memory is gitignored; discover it without tracked filenames.
@@ -72,12 +82,12 @@ trap 'rm -f "$TMP"' EXIT
             continue
         fi
         echo "<!-- $line -->"
-        strip_frontmatter < "$src" | expand_tokens_codex
+        strip_frontmatter "$src" | expand_tokens_codex
         echo
     done
     if [ -f "$CODEX_DIR/DEVGUARD.md" ]; then
         echo "<!-- codex/DEVGUARD.md -->"
-        strip_frontmatter < "$CODEX_DIR/DEVGUARD.md" | expand_tokens_codex
+        strip_frontmatter "$CODEX_DIR/DEVGUARD.md" | expand_tokens_codex
         echo
     fi
 } > "$TMP"
