@@ -120,9 +120,9 @@ resolve_base() {
 # The gate passes the base it resolved for its run; run alone, resolve it here,
 # with a CHECK_BASE that scripts/check-config.sh sets, as the gate would.
 why=
-if [ -z "${CHECK_RESOLVED_BASE+set}" ] && [ -z "${CHECK_BASE:-}" ] && [ -f scripts/check-config.sh ]; then
+if [ -z "${CHECK_RESOLVED_BASE+set}" ] && [ -f scripts/check-config.sh ]; then
 	# shellcheck source=/dev/null
-	CHECK_BASE=$(. scripts/check-config.sh >&2 && printf '%s' "${CHECK_BASE:-}")
+	CHECK_BASE=$(. scripts/check-config.sh >&2 && printf '%s' "${CHECK_BASE:-}") || exit $?
 fi
 if [ -n "${CHECK_RESOLVED_BASE+set}" ]; then
 	base=$CHECK_RESOLVED_BASE

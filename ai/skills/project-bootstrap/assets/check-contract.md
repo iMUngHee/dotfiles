@@ -10,7 +10,7 @@ This is how the bundled [driver](check.sh), [hook](pre-push) and [layer helper](
 
 Ratchet and layer-debt checks compare against one base, resolved once per run after `scripts/check-config.sh` is sourced (so it may set `CHECK_BASE`) and printed by `scripts/check.sh --base`, which also runs without that file and sends its output to stderr (stdout holds only the OID or `root`; diagnostics go to stderr and the exit status is nonzero when none resolves):
 
-1. `CHECK_BASE` when set; it must name a commit.
+1. `CHECK_BASE` when set. It must name a commit. Both the gate and the standalone layer helper load `scripts/check-config.sh` even with an inherited `CHECK_BASE`. An assignment there takes precedence and a failure to source the file stops the run.
 2. Otherwise the default branch is `origin/HEAD`, else local `main`, else `master`; with none of them the base is unresolved. The base is `git merge-base HEAD <default branch>`.
 3. When that merge-base is `HEAD` itself and HEAD is the default branch (for `origin/HEAD`, the branch it points to with `refs/remotes/origin/` removed) or detached, the last commit is the change: the base is the first parent named in HEAD's commit header, `root` when the header names none, and unresolved when the named parent cannot be read, as at a shallow boundary. On any other branch HEAD is the base, since only the working tree has changed.
 
