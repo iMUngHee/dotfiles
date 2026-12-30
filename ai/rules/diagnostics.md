@@ -2,7 +2,7 @@
 
 When investigating any issue (bug, config problem, unexpected behavior):
 
-1. **State hypothesis BEFORE investigating**: "Hypothesis: [X] because [observable evidence]"
+1. **Hypothesis first**: state the hypothesis and the evidence for it before investigating
 2. **Simplest, most local cause first**: config issue → check that file first (never blame framework). Runtime error → direct cause from the error message first
 3. **One hypothesis at a time**: do not move to the next hypothesis before verifying the current one
 4. **Wrong? Full reset**: do not patch on top of a wrong hypothesis — restart analysis from scratch
