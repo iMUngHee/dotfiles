@@ -89,8 +89,8 @@ Derive what the surface owes from the app itself:
 - **States** each screen can be in, and the **component baselines** from
   `references/component-baselines.md` for every component kind in use.
 
-Anything you decided without the owner goes into one short **Decided for you** list that
-leads your report. It is never recorded as settled.
+List choices made without the owner under **Decided for you** as described in Reporting.
+Keep them provisional.
 
 ### 4. Direction — `references/interface.md`
 
@@ -137,7 +137,7 @@ picks, nothing else.
 4. Leave the reference board — the captured references and the built result — in the viewer,
    so the owner can redirect with one sentence.
 5. Record one line in the contract's Decision Log: what you chose, from which reference, and
-   why. Lead your report with the **Decided for you** list.
+   why. Include that choice in **Decided for you** (see Reporting).
 
 ## What to record
 
@@ -185,5 +185,6 @@ and a proposed fix for each. Wait for a separate request before applying fixes.
 
 ## Reporting
 
-Lead with what the owner can look at: the build, and the result beside its reference. Then
-the **Decided for you** list, then what the review still shows. Keep process out of it.
+In Audit mode, lead with findings ranked by impact on the user. For build work, show
+the build and its reference comparison first when available, followed by **Decided for you**
+and any remaining findings or gaps in review.

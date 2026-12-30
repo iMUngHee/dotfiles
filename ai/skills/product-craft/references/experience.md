@@ -130,6 +130,6 @@ Decided for you
 - No reorder for bookmarks: always newest first.
 ```
 
-This list leads the report. Do not bury these in the contract as settled facts, and do not
+Place the list as specified in Reporting in `../SKILL.md`. Do not treat choices as settled or
 hold the work waiting for answers when the owner is away — decide, list, continue. Ask first
 only when a choice would change what the app is for, lose data, or be expensive to reverse.
