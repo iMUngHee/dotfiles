@@ -114,7 +114,7 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
 
 - 2026-11-24 — 대협 asked for thorough work on product-craft: web only, on A2UI v1.0, through
   the official a2ui skill instead of a generic one; custom catalog, live preview of adjustments, colour token, size nudge, align
-  picker and region notes. Superseded by the 2026-12-30 entries, pending 대협's answer.
+  picker and region notes. Replaced on 2026-12-30.
 - 2026-11-24 — 대협: pins are amber and never read as candidate numbers. Kept: candidates are
   now letters, so pins carry the numbers 대협 lists remarks with.
 - 2026-11-25 — 대협: the instruction for pointing stays in the panel only, with no banner on
@@ -130,4 +130,6 @@ the thirty places. Pointing at all thirty stays possible and is never needed.
   agents that did not see each other's findings. Not taken up: buttons for the next and
   previous screen, a fit or zoom switch for wide drawings on a phone, and choosing the parent
   of a pointed element.
-- **Open:** whether this board replaces the previous one. 대협 has not said so yet.
+- 2026-12-30 — 대협 chose "이 보드로 바꾸기" on a card that said the adjustment controls and the
+  A2UI panel go with the previous board.
+- **Open:** none.
