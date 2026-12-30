@@ -51,7 +51,7 @@ function readOptions(options) {
   const html = options.at(-1) === "--html";
   const selectors = html ? options.slice(0, -1) : options;
   if (selectors.length > 1 || selectors[0]?.startsWith("--")) throw new Error(usage);
-  return { selector: selectors[0] || "body", html };
+  return { selector: selectors[0] || "body", html, scoped: !!selectors[0] };
 }
 
 async function main(args) {
@@ -94,7 +94,7 @@ async function main(args) {
     browser = desktopBrowser(process.platform);
   }
   if (browser === "safari") {
-    if (temporary || headless) throw new Error("Safari needs a visible Mac desktop. Use Chromium for isolated or headless work.");
+    if (temporary || options.includes("--headless")) throw new Error("Safari needs a visible Mac desktop. Use Chromium for isolated or headless work.");
     if (action === "stop") throw new Error("The personal Safari window stays open. There is no driver to stop.");
     if (!safariAttach && !["open", "list_pages", "take_snapshot", "read", "click", "fill"].includes(action)) {
       throw new Error("Safari supports open, list_pages, take_snapshot, read, click and fill.");
@@ -293,10 +293,10 @@ async function main(args) {
       if (action === "read") {
         const selection = readOptions(options);
         if (untilGone && selection.html) throw new Error("Use --until-gone with a text read.");
-        if (expected) {
+        if (expected && !selection.scoped) {
           await daemon.call("wait_for", {pageId: Number(target), text: [expected], visible: true, timeout: 8000});
         }
-        return read(daemon, Number(target), selection, offset, untilGone);
+        return read(daemon, Number(target), selection, offset, { untilGone, until: selection.scoped && expected });
       }
       // Fill pairs have already been validated. Their values and typed text are literal.
       if (!target || !["fill", "type"].includes(action) &&

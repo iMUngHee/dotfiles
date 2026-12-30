@@ -72,6 +72,8 @@ const server = createServer((req, res) => {
       <div id="end" onmouseup="document.querySelector('output').textContent='released'"></div>
       <iframe srcdoc="frame"></iframe><output>waiting</output>`,
     "/receipt": `<button onclick="if(confirm('Proceed?'))setTimeout(()=>document.querySelector('main').textContent='Accepted',650)">Continue</button><main>Processing</main>`,
+    "/scoped": `<aside>Ready</aside><main>Old</main>
+      <button onclick="setTimeout(()=>document.querySelector('main').textContent='Ready 42',1800)">Refresh</button>`,
     "/refresh": `<aside>Updating results</aside><main>Previous</main>
       <button onclick="const m=document.querySelector('main');m.innerHTML='Updating <b>results</b>';setTimeout(()=>m.textContent='Fresh',2200)">Refresh</button>`,
     "/split": `<button onclick="document.querySelector('output').textContent='duplicate'">Submit</button>
@@ -316,6 +318,17 @@ test("dialog confirmation and later reads wait for the expected outcome", async 
     assert.equal(accepted.code,0,accepted.err);
     const receipt=await resume("read",page,"main","--until","Accepted");
     assert.equal(receipt.out,"Accepted",receipt.err);
+  } finally { await resume("stop"); }
+});
+
+test("read --until ignores matching text outside the requested region", async () => {
+  const { page, resume, opened } = await openTab("/scoped", "--headless", "--temporary");
+  try {
+    const uid = opened.out.match(/uid=(\S+) button "Refresh"/)[1];
+    const sent = await resume("click", page, uid);
+    assert.equal(sent.code, 0, sent.err);
+    const result = await resume("read", page, "main", "--until", "Ready");
+    assert.equal(result.out, "Ready 42", result.err);
   } finally { await resume("stop"); }
 });
 

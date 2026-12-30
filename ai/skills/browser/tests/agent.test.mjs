@@ -37,6 +37,9 @@ const server = createServer((req, res) => {
     return res.end(
       `<button onclick="history.pushState({},'','/new');setTimeout(()=>document.querySelector('main').textContent='new content',600)">Details</button><main>old content</main>`
     );
+  if (req.url === "/orders")
+    return res.end(`<aside>Ready</aside><main title="Ready">Old</main>
+      <button onclick="setTimeout(()=>document.querySelector('main').innerHTML='<b>Ready</b> 42',900)">Refresh</button>`);
   if (req.url === "/iframe") return res.end('<iframe srcdoc="<p>embedded</p>"></iframe>');
   if (req.url === "/dialog")
     return res.end(
@@ -365,6 +368,16 @@ test("native snapshots hide field values and links, completion in a child frame 
   await run([...s, "fill", form, "#name", "Name", "#code", "42"]);
   await run([...s, "click", form, "button", "--until", "Name/42"]);
   assert.equal(saves, previous + 1);
+});
+
+test("read --until checks visible text in the selected region even for HTML", async t => {
+  const first = await run(["open", base + "/orders", "--headless", "--temporary"]);
+  const session = ["--session", first.err.match(/--session (\S+)/)[1]];
+  t.after(() => run([...session, "stop"]));
+  const page = first.out.match(/Page (t\d+)/)[1];
+  await run([...session, "click", page, "button"]);
+  const result = await run([...session, "read", page, "main", "--html", "--until", "Ready"]);
+  assert.equal(result.out.trim(), "<b>Ready</b> 42");
 });
 
 test("isolated fetch, profile persistence, dialog, delayed replacement, nested documents", async t => {

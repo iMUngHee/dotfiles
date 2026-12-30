@@ -282,7 +282,9 @@ test("Safari attach lists existing tabs without opening a window", () => {
   assert.match(run(["attach"]), /42\.1.*example.org/);
   assert.deepEqual(opened, []);
   if (process.platform !== "darwin") {
-    const attempt = spawnSync(process.execPath,[script,"attach","safari"],{encoding:"utf8"});
+    const attempt = spawnSync(process.execPath, [script, "attach", "safari"], {
+      encoding: "utf8", env: { ...process.env, DISPLAY: "", WAYLAND_DISPLAY: "" },
+    });
     assert.match(attempt.stderr, /requires macOS/);
   }
 });

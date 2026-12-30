@@ -4,10 +4,10 @@ const { extract, report, chunk, hasCompletion } = require("./read.js");
 
 // Runs in the page. Skip polling for a completed result, but never treat a
 // pending shell or the previous SPA view as the result of a click.
-async function readPage(read, selector, html, untilGone, previous) {
+async function readPage(read, selector, html, wait, previous) {
   const end = Date.now() + 8000;
   do {
-    const next = await read(selector, html, true, untilGone);
+    const next = await read(selector, html, true, wait);
     if (!next.pending && (next.code !== 0 || next.value !== previous)) return next;
     await new Promise(done => setTimeout(done, 120));
   } while (Date.now() < end);
@@ -19,10 +19,10 @@ async function readPage(read, selector, html, untilGone, previous) {
   };
 }
 
-function readCommand(selector, html, untilGone, previous) {
+function readCommand(selector, html, wait, previous) {
   return [
     "eval",
-    "(" + readPage + ")(" + extract + ",..." + JSON.stringify([selector, html, untilGone, previous]) + ")",
+    "(" + readPage + ")(" + extract + ",..." + JSON.stringify([selector, html, wait, previous]) + ")",
   ];
 }
 
@@ -107,11 +107,13 @@ function interact(action, args, batch, readOptions) {
     return print(batch([action === "brief" ? ["snapshot", "-i"] : ["snapshot"]])[0], offset);
   }
   if (action === "read") {
-    const wait = ["--until", "--until-gone"].includes(args.at(-2)) ? args.splice(-2) : [];
-    const { selector, html } = readOptions(args);
-    const steps = wait[0] === "--until" ? [["wait", "--text", wait[1]]] : [];
-    const command = readCommand(selector, html, wait[0] === "--until-gone" && wait[1]);
-    return report(wait.length ? batch([...steps, command]).at(-1).result : readReady(batch, command), offset);
+    const [flag, text] = ["--until", "--until-gone"].includes(args.at(-2)) ? args.splice(-2) : [];
+    const { selector, html, scoped } = readOptions(args);
+    if (!flag) return report(readReady(batch, readCommand(selector, html)), offset);
+    if (!text.trim()) throw new Error("Supply visible text for " + flag + ".");
+    const steps = flag === "--until" && !scoped ? [["wait", "--text", text]] : [];
+    const wait = flag === "--until-gone" ? { untilGone: text } : { until: scoped && text };
+    return report(batch([...steps, readCommand(selector, html, wait)]).at(-1).result, offset);
   }
   if (action === "collect") {
     const selector = args.shift();

@@ -1,5 +1,5 @@
 // Runs in the target document. A busy network says nothing about the requested text.
-async function extract(selector, html, probe = false, untilGone) {
+async function extract(selector, html, probe = false, wait) {
   const start = Date.now();
   const visible = el => el.checkVisibility({ visibilityProperty: true }) ||
     (getComputedStyle(el).display === "contents" && [...el.children].some(visible));
@@ -61,7 +61,11 @@ async function extract(selector, html, probe = false, untilGone) {
       return { code: 1, error: "Invalid CSS selector. Check the selector syntax." };
     }
     const value = frameText ?? nodes.map(el => html ? el.innerHTML : el.innerText ?? el.textContent).join("\n").trim();
-    pendingText = untilGone && normalize(value).includes(normalize(untilGone));
+    pendingText = wait?.untilGone && normalize(value).includes(normalize(wait.untilGone));
+    if (wait?.until) {
+      const visibleText = html ? nodes.map(el => el.innerText ?? el.textContent).join("\n") : value;
+      pendingText = !normalize(visibleText).includes(normalize(wait.until));
+    }
     const main = selector === "body" && document.querySelector("main, [role=main]");
     const scope = main && !main.hidden && getComputedStyle(main).display !== "none" ? [main] : nodes;
     const loading = scope.some(el => el.closest('[aria-busy="true"]') || waiting.test(el.innerText?.trim()));
@@ -77,6 +81,7 @@ async function extract(selector, html, probe = false, untilGone) {
     if (probe) return { pending: true };
     await new Promise(resolve => setTimeout(resolve, 250));
   } while (Date.now() - start < 8000);
+  if (pendingText && wait?.until) return { code: 1, error: "Expected text not visible in the selected region after 8s." };
   if (pendingText) return { code: 1, error: "Progress text still visible after 8s. Inspect the page before repeating the action." };
   return { code: 1, error: "Content not ready after 8s. Selector had " + matches +
     " matches (" + shown + " visible). Check the selector or inspect the tab with take_snapshot." };
@@ -93,7 +98,7 @@ function chunk(value, offset = 0) {
   return value.slice(offset, end) + next;
 }
 
-async function read(daemon, pageId, { selector, html }, offset, untilGone) {
+async function read(daemon, pageId, { selector, html }, offset, wait) {
   // A response can start another request. Cap the whole chain so polling cannot block a read.
   const deadline = Date.now() + 3500;
   for (;;) {
@@ -107,7 +112,7 @@ async function read(daemon, pageId, { selector, html }, offset, untilGone) {
     }
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  const result = await daemon.evaluate(pageId, extract, selector, html, false, untilGone);
+  const result = await daemon.evaluate(pageId, extract, selector, html, false, wait);
   report(result, offset);
 }
 
