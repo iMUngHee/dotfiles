@@ -67,6 +67,9 @@ Answer these questions based on the collected data:
 - Were there decisions or gotchas worth recalling next session? (→ task memory harvest)
 - Were there false starts or wasted iterations? What would have prevented them?
 - Did 대협 overturn a choice? Correct the project's Principles with the `principles` skill.
+- Has the repository outgrown its setup? Run `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
+  It prints nothing for a small one. When it names a device, add the one line to your report that
+  the file it points to describes.
 
 Do NOT force insights. If the session was routine, say so (propose nothing beyond the close).
 

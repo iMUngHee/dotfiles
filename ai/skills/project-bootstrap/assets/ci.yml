@@ -1,0 +1,42 @@
+# Runs the repository's own gate on every proposed change and on what landed.
+# Keep the systems the project supports. The check stops a change only where the
+# default branch requires it: Settings > Rules, "Require status checks to pass".
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  # A later push to the default branch must not stop the run that would have
+  # found the fault.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows runners would check files out with CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          # The gate compares the change with the commit it starts from.
+          fetch-depth: 0
+      # Install the toolchain versions the repository names here.
+      - run: scripts/check.sh
+        env:
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}

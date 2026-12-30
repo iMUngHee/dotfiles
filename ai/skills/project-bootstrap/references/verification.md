@@ -18,9 +18,21 @@ Time the check where contributors will run it: a quick one can run before a push
 
 ## Beyond ordinary tests
 
-A risk that survives structure, static checks and ordinary tests (a large input space, untrusted parsers, unsafe or foreign code, orderings among actors, a costly algorithm, a suite that passes on broken code) goes on the map with the promise it would protect and why existing evidence misses it. Installing property-based tests, fuzzing, mutation testing, model checking or proofs is the maintainer's decision. Use [advanced-verification](../../advanced-verification/SKILL.md) when choosing a method or investigating a gap in one the repository already runs.
+A risk that survives structure, static checks and ordinary tests (a large input space, untrusted parsers, unsafe or foreign code, orderings among actors, a costly algorithm, a suite that passes on broken code) goes on the map with the promise it would protect and why existing evidence misses it. Installing property-based tests, fuzzing, mutation testing, model checking or proofs is the maintainer's decision. Write with the entry what reopens it, such as the next fix in the same file ([growth](growth.md#stronger-tests)). Use [advanced-verification](../../advanced-verification/SKILL.md) when choosing a method or investigating a gap in one the repository already runs.
 
 For an existing method, put the recovery step next to its command in the repository's own guidance. For example, if a mutant survives, rerun that change with the same test selection and look for an observable difference. If a proof drifts, identify the last verified revision and replay the proof against the changed paths before updating it. Give the actual commands so contributors can follow them without either skill.
+
+## Comparing speed
+
+A machine speeds up and slows down while it measures, so running all of one version first favors one of them. Alternate them in the order A, B, B, A and compare the medians. A difference smaller than the spread within one version is no difference. In bash, with the two commands in place of `./a` and `./b`:
+
+```bash
+TIMEFORMAT=%R
+for round in 1 2 3 4 5; do for side in a b b a; do
+  printf '%s ' "$side"; { time "./$side" >/dev/null 2>&1; } 2>&1
+done; done | sort -k1,1 -k2,2n |
+  awk '{ t[$1, ++n[$1]] = $2 } END { for (s in n) print s, "median", (t[s, n[s] / 2] + t[s, n[s] / 2 + 1]) / 2, "from", t[s, 1], "to", t[s, n[s]] }'
+```
 
 ## Runtime verification
 

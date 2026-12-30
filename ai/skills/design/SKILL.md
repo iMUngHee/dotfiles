@@ -93,6 +93,9 @@ branch or path; never guess or fall back to main.
 - The backlog: `"$pm" list`, or `"$pm" get <id>` for the item's note, task and memory.
 - The code: every place that has the pattern being changed. A fix in one place while others keep the
   old form is not done.
+- What the repository has outgrown: `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
+  It prints nothing for a small one. When it names a device, add the one line to your report that
+  the file it points to describes.
 
 ### 3. Settle the direction
 
@@ -105,6 +108,8 @@ branch or path; never guess or fall back to main.
 - Compare two or three approaches by how they work and what they cost, and plan the one that the
   project's Goals and Principles (`AGENTS.md`) favor, naming the line that decided. The others go
   into the plan with what would change the choice, so that 대협 can still pick one of them.
+- Try to prove the chosen approach wrong before planning on it: name the assumption it would fall
+  with, and check that one in the primary source or with the cheapest throwaway.
 
 ### 4. Write the plan
 
@@ -222,3 +227,8 @@ Otherwise present in one message:
 Once active, continue through the approved steps without asking to proceed after each one.
 Investigate unexpected results. Stop for a hold, a required permission or a decision outside
 the approved scope. Check the success criteria before closing with `/retro`.
+
+Before high-risk or multi-file work lands, have the diff reviewed as step 6 has the draft reviewed.
+Give the reviewer the commit range, the request, the success criteria and the project's rules, and
+leave out how you made it and what you think of it. Answer each finding with a fix or with a run
+that disproves it.
