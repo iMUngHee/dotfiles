@@ -61,3 +61,32 @@ test("bootstrap backs up settings while excluding runtime locks and scratch dire
     assert.equal(await readFile(join(saved, ".hidden-setting"), "utf8"), "fixture hidden setting\n");
   }
 });
+
+test("token verifier distinguishes no matches from tool failures", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tokens-"));
+  tempDirs.push(root);
+  const script = join(root, "ai/lib/verify-no-residual-tokens.sh");
+  await mkdir(dirname(script), { recursive: true });
+  await copyFile(join(repo, "ai/lib/verify-no-residual-tokens.sh"), script);
+  await mkdir(join(root, ".codex"));
+  const agents = join(root, ".codex/AGENTS.md");
+  const source = join(root, "ai/rule.md");
+  const verify = (prelude = "") => spawnSync("bash", ["-c",
+    `export HOME="$PWD"\n${prelude}\nexec bash "$1"`, "_", script], { cwd: root, encoding: "utf8" });
+  await writeFile(agents, "ok");
+  await writeFile(source, "{{TOOL_NAME}}");
+  assert.equal(verify().status, 0);
+  await writeFile(agents, "{{TOOL_NAME}}");
+  assert.match(verify().stdout, /FAIL: residual/);
+  await writeFile(agents, "ok");
+  await writeFile(source, "{{UNDEFINED}}");
+  assert.match(verify().stdout, /FAIL: undefined/);
+  await writeFile(source, "plain text");
+  assert.equal(verify().status, 0);
+  for (const command of ["grep", "sort"]) {
+    const failure = verify(`${command}() { return 2; }; export -f ${command}`);
+    assert.notEqual(failure.status, 0, failure.stdout);
+    assert.doesNotMatch(failure.stdout, /OK:/);
+    assert.match(failure.stderr, new RegExp(command));
+  }
+});
