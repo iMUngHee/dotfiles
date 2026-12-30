@@ -26,6 +26,11 @@ items. Leave the choice to the user. For an explicit id, use `get <id>` for cont
 `next <id>` for a kickoff prompt. Check the owner before starting another session's work.
 See [commands](references/commands.md) for handoff, dependencies and lifecycle operations.
 
+## Suggesting work
+
+"What is next" asks for the list. "What would be worth doing" ("뭐 하면 좋을까") asks for more, even when
+the list is empty: follow [finding work](references/find-work.md) and offer about three candidates with evidence.
+
 ## Editing
 
 Read freely. Write only for an explicit request or an authorized lifecycle step.

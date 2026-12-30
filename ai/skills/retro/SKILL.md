@@ -67,6 +67,10 @@ Answer these questions based on the collected data:
 - Were there decisions or gotchas worth recalling next session? (→ task memory harvest)
 - Were there false starts or wasted iterations? What would have prevented them?
 - Did 대협 overturn a choice? Correct the project's Principles with the `principles` skill.
+- Did 대협 correct something that an earlier session was already told, or did a defect show up after
+  the work was called done? Name the check that should have caught it and add it in this work.
+  "Repairs that last" in `~/.config/ai/skills/backlog/references/find-work.md` gives the order to
+  try. A memory note is not a repair.
 - Has the repository outgrown its setup? Run `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
   It prints nothing for a small one. When it names a device, add the one line to your report that
   the file it points to describes.
