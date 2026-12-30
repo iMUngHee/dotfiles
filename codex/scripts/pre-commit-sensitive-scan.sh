@@ -117,7 +117,7 @@ while IFS= read -r -d '' header; do
     content=$(cat "$tmp/blob")
     scan_text "$file" "$content"
     if [[ "$status" != A && "$old_mode" != 160000 ]]; then
-      if ! git diff --no-ext-diff --no-textconv --no-color -U0 "$old_blob" "$blob" >"$tmp/diff"; then
+      if ! git diff --text --no-ext-diff --no-textconv --no-color -U0 "$old_blob" "$blob" >"$tmp/diff"; then
         echo "FAIL SensitiveInfo: git diff could not compare $file"
         exit 1
       fi
