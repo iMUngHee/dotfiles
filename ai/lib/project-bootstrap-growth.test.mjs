@@ -268,7 +268,7 @@ test("the timing commands compare two versions and stop when one fails", (t) => 
   assert.match(bad.stderr, /\.\/a failed/);
 });
 
-test("the CI step checks every commit of a push, and a first push from its own start", (t) => {
+test("the CI step checks every commit of a push, or the last one when the base is not there", (t) => {
   const workflow = fs.readFileSync(new URL("assets/ci.yml", skill), "utf8");
   const [, step] = workflow.match(/- run: \|\n((?: {10}.*\n)+) {8}env:\n {10}CHECK_BASE: .*github\.event\.before \}\}\n/) ?? [];
   assert.ok(step, "no step that takes the base of a push");
@@ -284,5 +284,5 @@ register_checks() {
   g.commit("something else");
   const run = (base) => spawnSync(BASH, ["-e", "-c", step], { cwd: g.root, env: vars({ CHECK_BASE: base }), encoding: "utf8" });
   assert.notEqual(run(before).status, 0);
-  for (const none of ["", "0".repeat(40)]) assert.equal(run(none).status, 0, out(run(none)));
+  for (const none of ["", "0".repeat(40), "1".repeat(40)]) assert.equal(run(none).status, 0, out(run(none)));
 });

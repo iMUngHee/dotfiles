@@ -50,7 +50,7 @@ Finished branches land one after another, each checked on top of the one before.
 
 - **Install.** Copy [land.sh](../assets/land.sh) to `scripts/` and make it the documented way to land; it needs the bundled gate and hook, or the repository's own commands in their place. In a public repository of an organization, or a private one on GitHub Enterprise Cloud, use GitHub's [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue) instead.
 - **Show it.** Land two branches at the same moment. Both arrive, one on top of the other, and the second was checked in full after the first.
-- **Cost.** A branch waits for those before it. Past 1,440 minutes a day one line cannot keep up: shorten the full check first, then check several branches together and split a failing group in half.
+- **Cost.** A branch waits for those before it, and one that holds a merge commit is refused: update branches by rebasing. Past 1,440 minutes a day one line cannot keep up: shorten the full check first, then check several branches together and split a failing group in half.
 
 ## os-matrix
 
@@ -69,8 +69,8 @@ The tests of the file that keeps breaking are tested themselves, or get inputs n
 One line for each device in the Decisions section of ARCHITECTURE, with the number at that time:
 
 ```text
-- growth:main-gate installed at <commits> (<date>), full check <minutes> min: <where it lives>
-- growth:<device> declined at <number> (<date>): <reason>
+- growth:main-gate installed at <commits> (<YYYY-MM-DD>), full check <minutes> min: <where it lives>
+- growth:<device> declined at <number> (<YYYY-MM-DD>): <reason>
 ```
 
-The command reads list items of this form, with number and date, in any tracked Markdown file; keep the placeholders in an example. It stays silent about an installed device and brings a declined one back at twice the number. Update the minutes when the full check changes much. Taking a device out removes its line in the same change.
+The command reads lines of exactly this form, not indented, in any tracked Markdown file; keep the placeholders in an example. It stays silent about an installed device and brings a declined one back at twice the number. Update the minutes when the full check changes much. Taking a device out removes its line in the same change.

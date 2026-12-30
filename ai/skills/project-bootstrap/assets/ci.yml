@@ -38,10 +38,11 @@ jobs:
           fetch-depth: 0
       # Install the toolchain versions the repository names here.
 
-      # The base is where the change starts. A push can bring several commits, and
-      # the first push of a branch names a base of zeros.
+      # The base is where the change starts, since a push can bring several commits.
+      # After a first or a forced push that commit is not here, and the gate takes
+      # the parent of the last one.
       - run: |
-          case "$CHECK_BASE" in *[!0]*) ;; *) unset CHECK_BASE ;; esac
+          git cat-file -e "$CHECK_BASE^{commit}" 2>/dev/null || unset CHECK_BASE
           scripts/check.sh
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
