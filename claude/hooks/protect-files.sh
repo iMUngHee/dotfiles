@@ -26,7 +26,7 @@ EXACT_PATTERNS=(
   ".npmrc" ".netrc"
   "id_rsa" "id_dsa" "id_ecdsa" "id_ed25519"
 )
-# Write-protected config: blocked for Edit/Write/MultiEdit ONLY (Read and Bash
+# Write-protected config: blocked for Edit/Write ONLY (Read and Bash
 # `source`/`git config` stay legitimate). These are arbitrary-code-execution or
 # tool-control vectors where the real risk is an injected WRITE, not a read.
 # NOTE: Bash redirects (e.g. `echo >> ~/.zshrc`) are intentionally NOT covered
@@ -184,21 +184,6 @@ case "$TOOL" in
     if check_command "$CMD"; then
       exit 2
     fi
-    ;;
-
-  MultiEdit)
-    # Handle MultiEdit: try array structures first, fallback to top-level file_path
-    FILES=$(echo "$INPUT" | jq -r '(.tool_input.files[]?.file_path // empty), (.tool_input.edits[]?.file_path // empty)' 2>/dev/null)
-    if [[ -z "$FILES" ]]; then
-      # Fallback: MultiEdit may use top-level file_path (single-file multi-edit)
-      FILES=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
-    fi
-    [[ -z "$FILES" ]] && exit 0
-    while IFS= read -r f; do
-      if check_file "$f" write; then
-        exit 2
-      fi
-    done <<< "$FILES"
     ;;
 
   Edit|Write)
