@@ -62,6 +62,8 @@ Repo keys override the deployed ones, and what you added on this machine stays: 
 
 Do not set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` in `env`: it forces every session to the `default` permission mode, over `permissions.defaultMode` and `--permission-mode` (measured on Claude Code 2.1.358). The `permissions.deny` rules protect credential paths without it.
 
+`syncClaudeAiSkills: false` keeps the skills of the claude.ai account out of terminal sessions. The copies uploaded for Cowork (`windows/scripts/pack-skills.ps1`) would otherwise be listed as `anthropic-skills:<name>` next to the deployed skills, without the edits made since. Anthropic's own account skills (`pdf`, `xlsx`, `docx`, `pptx` and others) go with them.
+
 `preferredNotifChannel: notifications_disabled` turns Claude Code's own notifications off, so desktop alerts take one path (`notify.sh` → AgentNotifier). The terminal's emitter would show them a second time under the terminal app's name.
 
 ## Sync
