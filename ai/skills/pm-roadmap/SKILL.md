@@ -35,7 +35,7 @@ A **task** (`<KEY>`) is a first-class record — an epic/feature with a lifecycl
     _inbox.md                   # untriaged items in the shared lock/write domain
     archive/<KEY>/              # torn-down tasks (writes refused; ids stay reserved)
     .lock/                      # transient token-owned directory lock; absent while idle
-  plans/*.md                    # design plans (frontmatter `pm_loop: true|false`)
+  plans/*.md                    # design plans (frontmatter `pm_loop: true|false`, true when absent)
   state/  current.txt
 ```
 
@@ -101,8 +101,8 @@ converter is gone from this skill; commit 45008de still has it (`pm-roadmap.ts m
   variants journal only the plan. Call them from the plan's worktree or from main, which
   runs them in that worktree; another plan's worktree gets `execution root mismatch`.
 - **reclassify `<KEY> <id> --plan P --status done|dropped [--reason T]`** — journaled
-  correction for an already-closed linked plan+item. Requires exact id/plan linkage and
-  `pm_loop: true`; `dropped` requires a non-empty reason, while `done` rejects a reason
+  correction for an already-closed linked plan+item. Requires exact id/plan linkage;
+  `dropped` requires a non-empty reason, while `done` rejects a reason
   and removes any stale one. Reports `reclassified` or an idempotent `unchanged`.
 - **select / worktree** — explicit launcher selection and thin wrappers around the shared
   resolve/ensure/validate/prune engine. Terminal cleanup is

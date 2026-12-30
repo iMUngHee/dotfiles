@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { join as pathJoin, basename as pathBasename } from "node:path";
 import {
   type Block, type Orphan, parseBlocks, serializeBlocks, getField, setField,
-  parseFrontmatter, serializeFrontmatter, getFmField, parseIdList,
+  parseFrontmatter, serializeFrontmatter, getFmField, inPmLoop, parseIdList,
   taskDir, taskFile, tasksDir, inboxPath, withLock, readStamped, writeCAS,
 } from "./store.ts";
 import { makeTarget, regularDescriptor, runTransaction as runTransactionRaw, type TransactionOptions, type TransactionTarget } from "./transaction.ts";
@@ -575,7 +575,7 @@ async function _setStandalonePlanStatus(
   const stamped = await readStamped(path);
   if (!stamped) throw new OpError(`plan not found: ${planRel}`);
   const fm = parseFrontmatter(stamped.content).fields;
-  if ((getFmField(fm, "pm_loop") ?? "false") !== "false") throw new OpError(`plan ${planRel} is not standalone`);
+  if (inPmLoop(fm)) throw new OpError(`plan ${planRel} is not standalone: it has no 'pm_loop: false', so approve or complete its backlog item`);
   await runTransaction(root, `standalone-${status}`, [
     await makeTarget(root, path, regularDescriptor(planContentWithStatus(stamped.content, status))),
     ...pointerTargets,
@@ -716,8 +716,7 @@ async function reconcileMappedPlanOwner(root: string, id: string, planPath: stri
   if (getFmField(fields, "id") !== id || getFmField(fields, "status") !== "draft") {
     throw new OpError(`canonical mapped owner is not a retryable draft: ${planPath}`);
   }
-  const pmLoop = (getFmField(fields, "pm_loop") ?? "true").toLowerCase() !== "false";
-  if (!!key !== pmLoop) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
+  if (!!key !== inPmLoop(fields)) throw new OpError(`canonical plan pm_loop does not match persist mode: ${planPath}`);
   if (key) {
     const backlogPath = taskFile(root, key, "backlog.md");
     const backlog = await loadBlocks(backlogPath);
@@ -835,7 +834,7 @@ export const createStandalonePlan = async (root: string, id: string, planPath: s
       if (!ownerContent) throw new OpError(`reservation '${id}' has neither a staged nor canonical plan`);
       const ownerHash = createHash("sha256").update(ownerContent).digest("hex");
       const fm = parseFrontmatter(ownerContent).fields;
-      if (data.stage_sha256 !== ownerHash || getFmField(fm, "id") !== id || getFmField(fm, "pm_loop") !== "false") {
+      if (data.stage_sha256 !== ownerHash || getFmField(fm, "id") !== id || inPmLoop(fm)) {
         throw new OpError(`standalone plan owner does not match reservation '${id}'`);
       }
       if (stageStamped && canonical && canonical.content !== stageStamped.content) throw new OpError(`canonical plan conflict: ${planPath}`);
@@ -939,7 +938,7 @@ export const reclassifyClosedPlan = (
   if (!planStamped) throw new OpError(`plan not found: ${opt.planPath}`);
   const planFields = parseFrontmatter(planStamped.content).fields;
   if (getFmField(planFields, "id") !== id) throw new OpError(`plan id does not match closed item '${id}'`);
-  if (getFmField(planFields, "pm_loop") !== "true") throw new OpError(`plan ${opt.planPath} must declare pm_loop: true`);
+  if (!inPmLoop(planFields)) throw new OpError(`plan ${opt.planPath} is standalone (pm_loop: false)`);
 
   const planFrom = getFmField(planFields, "status") ?? "";
   const itemFrom = getField(item, "Status") ?? "";

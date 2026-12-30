@@ -4,7 +4,7 @@
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join as pathJoin, relative, resolve, sep } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, inPmLoop, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
 import { listActiveTasks } from "./join.ts";
 import { mainCheckout } from "../../lib/worktree.mjs";
 
@@ -204,10 +204,9 @@ export async function validateRoadmap(root: string): Promise<ValidationReport> {
     else {
       const fm = parseFrontmatter(pm.content).fields;
       const ps = getFmField(fm, "status") ?? "";
-      const pmLoop = (getFmField(fm, "pm_loop") ?? "true").toLowerCase() !== "false";
       if (ps !== "draft" && ps !== "active") err("C9", "-", `current.txt plan status '${ps}' (must be draft|active)`);
       const linked = (planRefs.get(current) ?? []).length;
-      if (pmLoop && linked === 0) err("C3", "-", `in-flight plan ${current} is not linked by any backlog item (orphan; set pm_loop:false if intentional)`);
+      if (inPmLoop(fm) && linked === 0) err("C3", "-", `in-flight plan ${current} is not linked by any backlog item (orphan; set pm_loop:false if intentional)`);
     }
   }
 

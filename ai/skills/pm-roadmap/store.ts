@@ -179,6 +179,11 @@ export function getFmField(fields: [string, string][], key: string): string | nu
   return null;
 }
 
+// A plan belongs to the pm loop, and so needs a backlog item, unless it says `pm_loop: false`.
+export function inPmLoop(planFields: [string, string][]): boolean {
+  return getFmField(planFields, "pm_loop")?.toLowerCase() !== "false";
+}
+
 // ── paths ──
 const TASK_KEY_RE = /^[A-Z0-9_-]+$/;
 export const tasksDir = (root: string) => pathJoin(root, ".agents", "tasks");

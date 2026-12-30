@@ -5,7 +5,7 @@
 import { readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join as pathJoin } from "node:path";
-import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
+import { type Block, parseBlocks, getField, parseFrontmatter, getFmField, inPmLoop, parseIdList, taskFile, tasksDir, inboxPath, readStamped } from "./store.ts";
 
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 const DEFAULT_INHERIT_CAP = 5;
@@ -60,7 +60,7 @@ export function planInfo(path: string, md: string): PlanInfo {
     title: getFmField(fields, "title") ?? getFmField(fields, "id") ?? "",
     path,
     status: getFmField(fields, "status") ?? "",
-    pmLoop: (getFmField(fields, "pm_loop") ?? "true").toLowerCase() !== "false",
+    pmLoop: inPmLoop(fields),
     goal,
     nextStep: next ? next.trim().replace(/^-\s+\[ \]\s*/, "") : null,
     postImplNotes: postImplNotes(md),
