@@ -51,7 +51,7 @@ Interactive text and snapshots show up to 20,000 characters per chunk. Continue 
 | Exit | Next step |
 |---|---|
 | 0 | Use the content. For a shell or incomplete result target a more specific element. |
-| 1 | For HTTP 403 follow the route guidance above. Stop on 403 in a live session. Otherwise check the HTTP error, selector, tab or installation. Refresh a stale snapshot before retrying. |
+| 1 | Stop on HTTP 403 in both isolated and live sessions. Do not switch browsers to retry. Otherwise check the HTTP error, selector, tab or installation. Refresh a stale snapshot before retrying. |
 | 10 | Sign-in likely. In a visible browser, let the user sign in on the current tab. If session fetch closed it, use `--session ID open URL --show` in the same visible browser. For headless or unattended reads, report that sign-in is required. |
 | 11 | Verification likely. Stop automation and let the user inspect the page. |
 

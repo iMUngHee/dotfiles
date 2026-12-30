@@ -388,7 +388,7 @@ async function main(args) {
       if (!page || existing.some(item => item.id === page)) throw new Error("Navigation failed. Check the URL and browser.");
       if (batch) {
         try {
-          await read(daemon, page, { ...extraction, isolated });
+          await read(daemon, page, extraction);
         } finally {
           if (resume) {
             try { await daemon.call("close_page", { pageId: page }); }
