@@ -85,9 +85,10 @@ each Claude import once and including native instructions.
 
 ## Skill naming
 
-Each tool gets 10 repository skills. Both share `browser`, `product-craft`,
-`korean-wording`, `project-bootstrap`, `principles`, `design`, `gaebu-rules`,
-`pm-roadmap` and `retro`. Claude adds `ask-codex` and Codex adds `ask-claude`.
+Both tools share `browser`, `product-craft`, `korean-wording`,
+`project-bootstrap`, `advanced-verification`, `principles`, `design`,
+`gaebu-rules`, `pm-roadmap` and `retro`. Claude adds `ask-codex` and Codex adds
+`ask-claude`.
 
 Tool-specific skill directories use native prefixes for ownership:
 

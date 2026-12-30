@@ -191,18 +191,44 @@ allowed() {
 	return "$hit"
 }
 
+# Use the same matcher as the tree scan. Keep examples outside the checkout
+# so they cannot count as real violations or enter a ratchet baseline.
+check_pattern_examples() {
+	local row=$1 id=$2 ere=$3 rejected=$4 allowed=$5 line rc
+	for line in "$rejected" "$allowed"; do
+		printf '%s\n' "$line" >"$tmp/example" || return 1
+		rc=0
+		git -C "$tmp" grep --no-index -q -E -e "$ere" -- example || rc=$?
+		if [ "$rc" -gt 1 ]; then
+			echo "$patterns:$row: git grep failed with status $rc on the example for $id"
+			return 1
+		elif [ "$line" = "$rejected" ] && [ "$rc" -ne 0 ]; then
+			echo "$patterns:$row: $id missed the rejected example; cover this spelling"
+			return 1
+		elif [ "$line" = "$allowed" ] && [ "$rc" -eq 0 ]; then
+			echo "$patterns:$row: $id matched the allowed example; narrow the pattern"
+			return 1
+		fi
+	done
+}
+
 # Scans every pattern. Prints each failing line, writes the ratchet hits of
 # each ratchet id as "hash<TAB>path:line" to $tmp/hits.<id> and its id to
 # $tmp/ratchet-ids. Returns 1 when a line fails outright.
 scan_patterns() {
-	local status=0 setup=0 row=0 rc id ere allow rmode deadline reason fix path line content where re note until
+	local status=0 setup=0 row=0 rc record path line content where re note until
+	local id ere allow rmode deadline reason fix rejected allowed extra
 	: >"$tmp/ratchet-ids"
-	while IFS=$'\t' read -r id ere allow rmode deadline reason fix <&3 || [ -n "$id" ]; do
+	while IFS= read -r record <&3 || [ -n "$record" ]; do
 		row=$((row + 1))
+		record=${record%$'\r'}
+		# read treats a run of tabs as one, so aligned columns parse and an empty field shifts the rest.
+		IFS=$'\t' read -r id ere allow rmode deadline reason fix rejected allowed extra <<<"$record"
 		case "$id" in "" | "#"*) continue ;; esac
-		if ! [[ $id =~ ^[A-Za-z0-9_-]+$ ]] || [ -z "$fix" ] ||
+		if [ -n "$extra" ] || { [ -n "$rejected" ] && [ -z "$allowed" ]; } ||
+			! [[ $id =~ ^[A-Za-z0-9_-]+$ ]] || [ -z "$fix" ] ||
 			! [[ $rmode =~ ^(ban|ratchet)$ ]] || ! [[ $deadline =~ ^(-|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]]; then
-			echo "$patterns:$row: expected id, ere, allow, ban|ratchet, YYYY-MM-DD|-, reason, fix separated by tabs"
+			echo "$patterns:$row: expected id, ere, allow, ban|ratchet, YYYY-MM-DD|-, reason, fix and optionally rejected, allowed separated by tabs"
 			setup=1
 			continue
 		fi
@@ -212,6 +238,10 @@ scan_patterns() {
 			continue
 		fi
 		: >"$tmp/hits.$id"
+		if [ -n "$rejected" ] && ! check_pattern_examples "$row" "$id" "$ere" "$rejected" "$allowed"; then
+			setup=1
+			continue
+		fi
 		if [ "$rmode" = ratchet ]; then
 			echo "$id" >>"$tmp/ratchet-ids"
 			printf '%s\n%s\n' "$reason" "$fix" >"$tmp/meta.$id"

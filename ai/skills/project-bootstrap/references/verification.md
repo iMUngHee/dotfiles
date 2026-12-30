@@ -18,7 +18,9 @@ Time the check where contributors will run it: a quick one can run before a push
 
 ## Beyond ordinary tests
 
-A risk that survives structure, static checks and ordinary tests (a large input space, untrusted parsers, unsafe or foreign code, orderings among actors, a costly algorithm, a suite that passes on broken code) goes on the map with the promise it would protect and why existing evidence misses it. Installing property-based tests, fuzzing, mutation testing, model checking or proofs is the maintainer's decision. Keep any such method the repository already runs.
+A risk that survives structure, static checks and ordinary tests (a large input space, untrusted parsers, unsafe or foreign code, orderings among actors, a costly algorithm, a suite that passes on broken code) goes on the map with the promise it would protect and why existing evidence misses it. Installing property-based tests, fuzzing, mutation testing, model checking or proofs is the maintainer's decision. Use [advanced-verification](../../advanced-verification/SKILL.md) when choosing a method or investigating a gap in one the repository already runs.
+
+For an existing method, put the recovery step next to its command in the repository's own guidance. For example, if a mutant survives, rerun that change with the same test selection and look for an observable difference. If a proof drifts, identify the last verified revision and replay the proof against the changed paths before updating it. Give the actual commands so contributors can follow them without either skill.
 
 ## Runtime verification
 

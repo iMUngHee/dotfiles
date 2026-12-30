@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: "Set up or realign, once, a repository's own quality floor: written architecture and conventions, structure and a gate that reject wrong changes, and a map of open decisions. Use on a new project or for the first quality setup of an existing one. Skip routine feature work, isolated lint changes, and adding property, fuzz, mutation, model-checking or proof methods."
+description: "Set up or realign a repository's architecture, conventions and quality gate for a new or existing project. Skip feature work and isolated lint changes."
 disable-model-invocation: false
 ---
 
@@ -56,7 +56,7 @@ Passing tests, a clean lint run or rising coverage say little about structure or
 ## Proof before reporting
 
 1. Run the fast and full tiers on the checkout, and again once every fixture below is removed.
-2. For each new check and audit probe, plant a realistic violation and confirm it fails with its hint; confirm the closest legitimate change passes; remove both.
+2. For each new check and audit probe, plant a realistic violation in the tree. Confirm the named check fails with its hint and the closest legitimate change passes. Remove both from production paths. Keep the pair as a regression test for custom checks, including a spelling that could evade a text match. For a [banned pattern](assets/check-contract.md#banned-patterns), store the pair on the row.
 3. Rerun any generator or builder and its `--check`; inspect the working-tree diff including untracked files.
 4. From the checkout alone, follow the documented setup, including the hook, and the documented extension path; follow the guidance from the entry point to where a correction is recorded and to the rule that its second occurrence becomes a check or rule.
 5. Follow one installed protection, one incomplete requirement and one open decision, where they exist, through the documents and the report, and confirm each reads as what it is.

@@ -131,6 +131,43 @@ test("banned patterns report path, id, reason and fix and honour allow globs", (
   for (const s of ["src/app/view.ts:2", "effect", "needs nuance", "use the framework hook"]) assert.match(out(r), esc(s));
 });
 
+test("pattern examples catch both a missed spelling and an overbroad match on a clean tree", (t) => {
+  const file = "scripts/check-data/banned-patterns.tsv";
+  const row = (pattern, ...examples) => tsv(["legacy", pattern, "-", "ban", "-", "old API", "use read", ...examples]);
+  const pair = ["legacy (x)", "legacy_read(x)"];
+  const g = gateRepo(t, { files: { [file]: row("legacy\\(", ...pair) } });
+  const missed = g.run(["--fast"]);
+  assert.equal(missed.status, 1, out(missed));
+  assert.match(out(missed), /banned-patterns\.tsv:2: legacy missed the rejected example/);
+  g.put(file, row("legacy", ...pair));
+  assert.match(out(g.run()), /legacy matched the allowed example/);
+  g.put(file, row("^legacy[[:space:]]*\\(", ...pair).replaceAll("\n", "\r\n"));
+  const exact = g.run();
+  assert.equal(exact.status, 0, out(exact));
+  g.put("src/read.txt", "legacy (x)\n");
+  assert.match(out(g.run()), /src\/read.txt:1: \[legacy\] old API; fix: use read/);
+});
+
+test("aligned columns, a trailing tab and indented comments keep parsing", (t) => {
+  const rows = ["\t# indented comment", "\t\t", "old\t\tOLD\\(\t-\tban\t-\tobsolete\t\tuse read\t", ""].join("\n");
+  const g = gateRepo(t, { files: { "scripts/check-data/banned-patterns.tsv": rows } });
+  const clean = g.run();
+  assert.equal(clean.status, 0, out(clean));
+  g.put("src/a.txt", "OLD(x)\n");
+  assert.match(out(g.run()), /src\/a.txt:1: \[old\] obsolete; fix: use read/);
+});
+
+test("invalid example pairs cannot authorize a baseline rewrite", (t) => {
+  const file = "scripts/check-data/banned-patterns.tsv";
+  const g = gateRepo(t, { files: { "src/a.txt": "OLD()\n" } });
+  for (const pair of [["OLD"], ["", "read"], ["OLD", ""], ["OLD", "read", "extra"], ["read", "OLD"]]) {
+    g.put(file, tsv(["old", "OLD", "-", "ratchet", "-", "obsolete", "use read", ...pair]));
+    const result = g.run(["--write-baselines"]);
+    assert.equal(result.status, 1, out(result));
+    assert.equal(fs.existsSync(g.at("scripts/check-data/ratchet/old.txt")), false);
+  }
+});
+
 test("banned patterns keep a path that contains a colon whole", { skip: process.platform === "win32" && "a Windows filename cannot contain a colon" }, (t) => {
   const g = gateRepo(t, {
     files: {

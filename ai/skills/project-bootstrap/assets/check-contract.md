@@ -32,6 +32,10 @@ Use a unique ID for each row across both modes. A duplicate fails the check and 
 3. Carries `check-allow(<id>): <reason> until=YYYY-MM-DD` for the same id: exempt while the reason is present and the date has not passed; otherwise fail. An exempt line leaves the ratchet count, so a baselined violation that gains an inline exception needs its baseline lowered in the same change.
 4. `mode=ban`: fail. `mode=ratchet`: counted against the baseline.
 
+For a new pattern append two more tab-separated fields, `rejected` and `allowed`. The driver accepts existing seven-field rows. All fields must be nonempty. The last two hold literal single lines without tabs. Each scan, including `--write-baselines`, runs the same Git ERE against both. It must match the first and miss the second. The examples test the expression alone. Prove path exemptions and the repair hint in the working tree.
+
+For example, pair `legacy (x)` with `legacy_read(x)` for `^legacy[[:space:]]*\(`. A pattern that requires the opening parenthesis immediately after the name misses the first. A bare prefix also matches the second.
+
 ## Ratchet baseline
 
 `scripts/check-data/ratchet/<id>.txt` holds `sha256(line with surrounding whitespace trimmed)<TAB>count<TAB>example path`, one line per distinct content. A violation is its content, not its location, so moving a file passes and replacing one baselined violation with a different one fails.
