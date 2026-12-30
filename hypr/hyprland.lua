@@ -25,5 +25,8 @@ require("hypr.autostart")
 -- Toggle config flags dynamically.
 require("default.hypr.toggles")
 
+-- Machine-local settings, untracked and absent by default.
+require("default.hypr.require_optional").module("hypr.private")
+
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })

@@ -46,10 +46,11 @@ edited into the shared one:
 | ghostty | `config-file = ?"…/private.conf"` | `ghostty/private.conf` |
 | tmux | `if-shell '[ -r … ]' 'source-file …'` | `tmux/private.conf` |
 | nvim | `plugins/99_private.lua` → `require("private.plugins")` | `nvim/lua/private/plugins.lua` |
+| hypr | `hyprland.lua` → `require_optional.module("hypr.private")` | `hypr/private.lua` |
 
-All four are absent by default and silent when missing, so a fresh clone works
-with none of them. On Omarchy they are where the theme wiring lives, which is
-why macOS keeps Catppuccin while that machine follows the system theme.
+All five are absent by default and silent when missing, so a fresh clone works
+with none of them. On Omarchy the ghostty and nvim ones hold the theme wiring,
+which is why macOS keeps Catppuccin while that machine follows the system theme.
 
 One marker works by presence instead of content: an empty `.lock_version` at
 the repo root pins aws-cli on that Mac. `homebrew/Brewfile` then skips `awscli`
