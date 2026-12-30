@@ -85,3 +85,40 @@ test("an empty index passes", async (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /PASS SensitiveInfo: no staged files/);
 });
+
+for (const bytes of [131072, 1048576]) {
+  const padding = "line of padding\n".repeat(bytes / 16);
+  test(`a ticket after ${bytes} bytes of staged text warns`, async (t) => {
+    const result = (await fixture(t, padding + ticket + "\n")).run();
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(`ticket-like identifier (${ticket})`));
+  });
+
+  test(`${bytes} bytes of clean staged text pass`, async (t) => {
+    const result = (await fixture(t, padding)).run();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+}
+
+for (const command of ["diff", "show"]) {
+  test(`git ${command} failure stops the scan`, async (t) => {
+    const f = await fixture(t, "text\n");
+    // Git for Windows can prepend its own binaries ahead of a PATH shim.
+    const result = spawnSync(bash, ["-c", `
+      git() { if [[ "$1" == ${command} ]]; then return 128; fi; command git "$@"; }
+      export -f git
+      exec bash "$1"
+    `, "_", scanner], { cwd: f.root, encoding: "utf8" });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /FAIL SensitiveInfo/);
+    assert.doesNotMatch(result.stdout, /PASS SensitiveInfo/);
+  });
+}
+
+test("a staged gitlink has a path to scan but no blob to read", async (t) => {
+  const f = await fixture(t);
+  execFileSync("git", ["update-index", "--add", "--cacheinfo", "160000", "1".repeat(40), "module"], { cwd: f.root });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /1 staged file/);
+});

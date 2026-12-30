@@ -21,12 +21,15 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   exit 1
 fi
 
-staged_files=()
-while IFS= read -r -d '' staged_file; do
-  staged_files+=("$staged_file")
-done < <(git diff --cached --name-only --diff-filter=ACMRT -z)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Without rename detection each raw record has one destination path.
+if ! git diff --cached --raw --no-abbrev --no-renames --diff-filter=AMT -z >"$tmp/index"; then
+  echo "FAIL SensitiveInfo: git diff could not list staged files"
+  exit 1
+fi
 
-if [[ ${#staged_files[@]} -eq 0 ]]; then
+if [[ ! -s "$tmp/index" ]]; then
   echo "PASS SensitiveInfo: no staged files"
   exit 0
 fi
@@ -86,20 +89,27 @@ scan_text() {
   [[ -z "$match" ]] || report_warn "$file" "ticket-like identifier" "$match"
 }
 
-for file in "${staged_files[@]}"; do
+count=0
+while IFS= read -r -d '' header; do
+  IFS=' ' read -r _ mode _ blob _ <<<"$header"
+  IFS= read -r -d '' file
+  count=$((count + 1))
   scan_text "$file" "$file"
+  [[ "$mode" != 160000 ]] || continue # A gitlink points to a commit in another repository.
 
-  if ! git show ":$file" >/dev/null 2>&1; then
-    continue
+  # grep -q can close a pipe early and make a successful git show fail with SIGPIPE.
+  if ! git show "$blob" >"$tmp/blob"; then
+    echo "FAIL SensitiveInfo: git show could not read $file"
+    exit 1
   fi
-
-  if ! git show ":$file" | LC_ALL=C grep -Iq .; then
-    continue
+  if LC_ALL=C grep -Iq . "$tmp/blob"; then
+    content=$(cat "$tmp/blob")
+    scan_text "$file" "$content"
+  elif [[ $? -ne 1 ]]; then
+    echo "FAIL SensitiveInfo: could not check the file type of $file"
+    exit 1
   fi
-
-  content=$(git show ":$file")
-  scan_text "$file" "$content"
-done
+done <"$tmp/index"
 
 if (( fail_count > 0 )); then
   echo "FAIL SensitiveInfo: ${fail_count} fail, ${warn_count} warn"
@@ -111,4 +121,4 @@ if (( warn_count > 0 )); then
   exit 2
 fi
 
-echo "PASS SensitiveInfo: ${#staged_files[@]} staged file(s) scanned"
+echo "PASS SensitiveInfo: $count staged file(s) scanned"
