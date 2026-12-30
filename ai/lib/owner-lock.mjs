@@ -13,8 +13,21 @@ export class OwnerLockError extends Error {
   }
 }
 
+// While another process lets go of a deleted name, Windows answers EPERM for it. That ends within
+// milliseconds, so only an EPERM that stays is an answer about the lock.
+async function settled(operation) {
+  for (let wait = 1; ; wait *= 2) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (process.platform !== "win32" || error?.code !== "EPERM" || wait > 256) throw error;
+      await sleep(wait);
+    }
+  }
+}
+
 async function pathInfo(path) {
-  return lstat(path).catch((error) => {
+  return settled(() => lstat(path)).catch((error) => {
     if (error?.code === "ENOENT") return null;
     throw error;
   });
@@ -54,7 +67,7 @@ export async function inspectOwnerLock(path) {
   const info = await pathInfo(path);
   if (!info) return { state: "missing", path };
   if (!info.isDirectory()) throw new OwnerLockError(`legacy regular-file lock requires operator cleanup: ${path}`);
-  const entries = await readdir(path).then((value) => value.sort()).catch((error) => {
+  const entries = await settled(() => readdir(path)).then((value) => value.sort()).catch((error) => {
     if (error?.code === "ENOENT") return null;
     throw error;
   });
@@ -66,7 +79,7 @@ export async function inspectOwnerLock(path) {
   const marker = entries[0];
   let owner;
   try {
-    owner = JSON.parse(await readFile(join(path, marker), "utf8"));
+    owner = JSON.parse(await settled(() => readFile(join(path, marker), "utf8")));
   } catch (error) {
     if (error?.code === "ENOENT") return { state: "changed", path };
     throw new OwnerLockError(`malformed owner lock: ${path}`);
@@ -76,7 +89,7 @@ export async function inspectOwnerLock(path) {
 
 export async function reclaimOwnerLock(path, observed) {
   if (observed?.state === "empty") {
-    return rmdir(path).then(() => true).catch((error) => {
+    return settled(() => rmdir(path)).then(() => true).catch((error) => {
       if (["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error?.code)) return false;
       throw error;
     });
@@ -102,12 +115,12 @@ export async function reclaimOwnerLock(path, observed) {
   ) return false;
   if (processState(current.owner.pid) !== "dead") return false;
 
-  const removed = await unlink(join(path, observed.marker)).then(() => true).catch((error) => {
+  const removed = await settled(() => unlink(join(path, observed.marker))).then(() => true).catch((error) => {
     if (error?.code === "ENOENT") return false;
     throw error;
   });
   if (!removed) return false;
-  await rmdir(path).catch((error) => {
+  await settled(() => rmdir(path)).catch((error) => {
     if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error?.code)) throw error;
   });
   return true;
@@ -182,17 +195,17 @@ export async function acquireOwnerLock(
 export async function releaseOwnerLock(handle) {
   if (!handle?.path || !handle?.token) return false;
   const marker = `owner-${handle.token}.json`;
-  const current = await readFile(join(handle.path, marker), "utf8").then(JSON.parse).catch((error) => {
+  const current = await settled(() => readFile(join(handle.path, marker), "utf8")).then(JSON.parse).catch((error) => {
     if (error?.code === "ENOENT") return null;
     throw error;
   });
   if (!current || current.token !== handle.token) return false;
-  const removed = await unlink(join(handle.path, marker)).then(() => true).catch((error) => {
+  const removed = await settled(() => unlink(join(handle.path, marker))).then(() => true).catch((error) => {
     if (error?.code === "ENOENT") return false;
     throw error;
   });
   if (!removed) return false;
-  await rmdir(handle.path).catch((error) => {
+  await settled(() => rmdir(handle.path)).catch((error) => {
     if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error?.code)) throw error;
   });
   return true;

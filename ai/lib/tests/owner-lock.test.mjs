@@ -44,6 +44,26 @@ test("owner locks serialize and release only their exact ownership token", async
   assert.equal(await exists(lock), false);
 });
 
+test("many callers take turns while the lock is made and removed under them", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "owner-lock-busy-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, "test.lock");
+  let [holders, turns] = [0, 0];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let turn = 0; turn < 20; turn++) {
+      const handle = await acquireOwnerLock(lock, { operation: "test-busy", retries: 1_000, retryMs: 1 });
+      holders++;
+      await sleep(0);
+      assert.equal(holders, 1);
+      turns++;
+      holders--;
+      assert.equal(await releaseOwnerLock(handle), true);
+    }
+  }));
+  assert.equal(turns, 120);
+  assert.equal((await inspectOwnerLock(lock)).state, "missing");
+});
+
 test("owner locks recover only valid dead local owners and fail closed otherwise", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "owner-lock-controls-"));
   t.after(() => rm(root, { recursive: true, force: true }));
