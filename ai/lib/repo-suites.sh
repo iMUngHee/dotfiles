@@ -139,7 +139,10 @@ run_one() {
     printf 'FAILED %s\n' "$label"
     # Node lists the failures once more at the end, after every passing test.
     if grep -q 'failing tests:$' "$TEMP/output"; then
-      sed -n '/failing tests:$/,$p' "$TEMP/output" | head -n 60
+      sed -n '/failing tests:$/,$p' "$TEMP/output" > "$TEMP/failures"
+      # Every name first: the details are cut short.
+      grep '^✖ ' "$TEMP/failures" | tail -n +2
+      head -n 60 "$TEMP/failures"
     else
       tail -n 40 "$TEMP/output"
     fi

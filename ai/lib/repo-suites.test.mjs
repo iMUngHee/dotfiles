@@ -148,7 +148,7 @@ test("run reports each suite, keeps going after a failure and exits 1", () => {
   const paths = ["ai/skills/one/SKILL.md", "ai/skills/two/SKILL.md"];
   const failed = repoSuites(f.main, "run", paths);
   assert.equal(failed.status, 1, failed.output);
-  assert.match(failed.output, /^FAILED .*ai\/skills\/one\/skill\.test\.mjs/m);
+  assert.match(failed.output, /^FAILED .*ai\/skills\/one\/skill\.test\.mjs.*\n✖ one says good/m, "the names come first");
   assert.match(failed.output, /one says good/);
   assert.match(failed.output, /bad/);
 

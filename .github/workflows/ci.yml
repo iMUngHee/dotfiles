@@ -39,10 +39,14 @@ jobs:
         with:
           neovim: true
           version: stable
+      - if: runner.os == 'Windows'
+        run: choco install yq --yes --no-progress
       - run: |
           for dir in ai/skills/pm-roadmap ai/skills/product-craft; do
             (cd "$dir" && npm ci --ignore-scripts)
           done
+          (cd ai/skills/product-craft && npx playwright install --only-shell chromium)
+          bash ai/scripts/vendor.sh sync agent-browser chrome-devtools-mcp
       # The runners have no claude command, so the mods are tested where an agent
       # commits. Any other suite that could not run fails the job.
       - run: |

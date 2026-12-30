@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, normalize } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { initRepo } from "./test-repo.ts";
@@ -66,7 +66,8 @@ test("pm installs missing packages in its own folder and nowhere else", async (t
   await npm(`mkdir -p node_modules/tsx/dist && echo 'console.log(JSON.stringify(process.argv.slice(2)))' > node_modules/tsx/dist/cli.mjs`);
   const installed = run(join(skill, "pm"), ["list", "a b"], cwd, env);
   assert.equal(installed.code, 0, installed.err);
-  assert.deepEqual(JSON.parse(installed.out), [join(skill, "pm-roadmap.ts"), "list", "a b"], "stdout holds only the CLI's output");
+  const [script, ...rest] = JSON.parse(installed.out);
+  assert.deepEqual([normalize(script), ...rest], [join(skill, "pm-roadmap.ts"), "list", "a b"], "stdout holds only the CLI's output");
   assert.match(installed.err, /npm ci/);
   assert.deepEqual(await readdir(cwd), []);
 

@@ -78,7 +78,8 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWri
     local buf = args.buf
     vim.bo[buf].undofile = false
     vim.bo[buf].swapfile = false
-    vim.opt.backupskip:append(vim.fn.escape(vim.fs.normalize(args.match), "*?[]{}\\,"))
+    -- "?" matches any character. An escape would not do: Windows reads "\[" as a separator.
+    vim.opt.backupskip:append((vim.fs.normalize(args.match, { expand_env = false }):gsub("[*?%[%]{}\\,]", "?")))
     -- Registers and histories belong to the whole session, so none of it is saved. What
     -- earlier sessions saved stays.
     vim.o.shadafile = "NONE"

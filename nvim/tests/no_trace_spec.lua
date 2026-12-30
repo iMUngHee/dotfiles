@@ -156,7 +156,7 @@ end)
 
 case("no backup is made of a token file, even beside it", function()
   local s = session()
-  local dir = s.root .. "/a,b [1]"
+  local dir = s.root .. "/a,b [1] $HOME"
   vim.fn.mkdir(dir)
   -- 'backup' keeps the copy that 'writebackup' deletes after the save.
   local keep = "set backupskip= backup backupdir=."
