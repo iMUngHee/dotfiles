@@ -219,7 +219,8 @@ once can matter more than a preference raised five times:
 
 Recurrence is **the number of distinct PRs** listed under `Seen in`, not the number of
 comments. Samples of different runs overlap, so add a PR number or a reviewer name only when
-the entry does not list it yet, and count from the lists.
+the entry does not list it yet, and count from the lists. An older entry may have only
+`reviewers: <count>`; that count holds until a run finds the names.
 
 ## 8. Re-evaluate on every run — nobody curates this file
 
