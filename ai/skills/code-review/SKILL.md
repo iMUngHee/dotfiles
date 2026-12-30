@@ -31,6 +31,7 @@ The parent completes Steps 1–2 before dispatch. Do NOT re-run delegated per-co
 6. Every finding's `[commit:<sha>]` exists in the dispatched unique-commit inventory.
 7. The `Past lessons` line has every dispatched `[lesson:<id> state:<state>]` with the same ID and state, and no other. It is `none` only when no lesson was dispatched, and `absent` only when the inventory is `absent`.
 8. No finding restates a point the inventory lists as rejected.
+9. The report ends with a `Not checked` line.
 
 A valid return reports `Review status: COMPLETE`. An invalid return reports `Review status: INCOMPLETE`, includes a fenced validator result naming every failed check, and keeps delegated findings reference-only with context-dependent claims unverified.
 
@@ -83,6 +84,8 @@ Context Preflight
 - Past lessons: [lesson:<id> state:adopted|candidate type:correctness|convention|preference] <point>, or none, or absent
 ```
 
+Cover every available requirement and convention, list every unavailable or conflicting requirement under Unknowns, and give every past lesson of the inventory with its ID and state. `none` means that the inventory is empty.
+
 Use canonical `@file` for config, documentation, assets, deletions, or any file-level change without a language symbol. Impacted targets and related tests may be outside the diff, but every seed must be in the unique-commit inventory. Never seed discovery from a branch-wide diff or sync-merged surface. Surface conflicting requirements without resolving them silently.
 
 Every finding must carry `[commit:<unique-sha>]`, `[context:<source-id>|none]`, and `[status:Verified|Unverified]`. A finding dependent on unavailable or conflicting context is `Unverified`, not asserted.
@@ -99,6 +102,14 @@ git show --remerge-diff <merge>     # a merge: only what it wrote itself
 
 Do NOT use `git diff <base>..HEAD` for line-level review — it includes sync-merged changes.
 
+Check each commit for:
+
+- **Correctness**: logic errors, off-by-one, null handling, race conditions, resource leaks
+- **Conventions**: the project's existing style, with no new pattern beside an existing one
+- **Tests**: a new public surface without coverage is a warning
+- **Security**: hardcoded keys or tokens, injection, path traversal, unsafe deserialization, XSS
+- **Scope**: changes beyond the commit's stated purpose
+
 When the same kind of problem appears more than once, report it once with every location, so one fix round covers all of them.
 
 ### 4. Branch diff for context only
@@ -114,7 +125,27 @@ Before reporting any issue:
 
 On a re-review, look at what changed since the last round and at whether the earlier findings are resolved. Do not repeat a finding that was answered.
 
-### 6. Next step (optional)
+### 6. Report
+
+```text
+PR Review — <branch> vs <base>
+
+<Unique commit inventory from Step 2>
+<Context Preflight from Step 2>
+
+Commit <sha> — "<subject>"
+- ✓ <what holds>
+- ⚠️ or ❌ [commit:<sha>] [context:<source-id>|none] [status:Verified|Unverified] <file>:<line> — <problem>
+  <short snippet>
+
+Pre-existing: <problems from before this branch that affect it, or none>
+Summary: <N> commits reviewed, <X> issues, <Y> warnings
+Not checked: <commits skipped, files not read, commands not run, or none>
+```
+
+A report without `Not checked` is incomplete, above all one that found nothing.
+
+### 7. Next step (optional)
 
 After fixes are committed, suggest running `/pr-body` to generate the PR description.
 
