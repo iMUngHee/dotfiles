@@ -67,27 +67,29 @@ function branchesInProgress(root, ref) {
   return new Set(tips.map(([, tip]) => tip)).size;
 }
 
-/** Code files that branch for a system no check runs on, and those systems. */
+/** For each system no check runs on, how many code files branch for it. */
 function untestedSystems(root) {
   const runners = grep(root, "-h", "(windows|macos|ubuntu|linux)", "--", ...CI).join("\n");
-  const systems = Object.keys(SYSTEMS).filter((name) => SYSTEMS[name].host !== process.platform && !SYSTEMS[name].runner.test(runners));
-  if (!systems.length) return { systems, files: 0 };
   const code = CODE.map((extension) => `*.${extension}`);
-  return { systems, files: grep(root, "-l", systems.map((name) => SYSTEMS[name].code).join("|"), "--", ...code).length };
+  return Object.entries(SYSTEMS)
+    .filter(([, { host, runner }]) => host !== process.platform && !runner.test(runners))
+    .map(([name, system]) => ({ name, files: grep(root, "-l", system.code, "--", ...code).length }))
+    .filter(({ files }) => files >= LIMITS["os-matrix"]);
 }
 
-/** What the project's documents say it has or refused: `growth:<device> installed|declined at <number>`. */
+/** What the project's documents say it has or refused: `- growth:<device> installed|declined at <number> (<date>)`. */
 function records(root) {
   const found = {};
-  for (const line of grep(root, "-h", "growth:[a-z-]+ (installed|declined) at [0-9]", "--", "*.md")) {
+  for (const line of grep(root, "-h", "^[-*] growth:[a-z-]+ (installed|declined) at [0-9,]+ \\([0-9-]+\\)", "--", "*.md")) {
     const [, device, state, number] = line.match(/growth:([a-z-]+) (installed|declined) at ([\d,]+)/);
     found[device] = { state, at: Number(number.replaceAll(",", "")), minutes: Number(line.match(/full check (\d+) min/)?.[1] ?? 0) };
   }
   return found;
 }
 
-/** The report for one repository, or "" when it has nothing to say. */
-export function growth(root) {
+/** The report for the repository around a directory, or "" when it has nothing to say. */
+export function growth(directory) {
+  const root = git(directory, ["rev-parse", "--show-toplevel"]).trim();
   const ref = defaultBranch(root);
   if (!ref) return "";
   const { commits, days, added, fixes } = history(root, ref);
@@ -98,7 +100,7 @@ export function growth(root) {
   const landings = perDay(Number(git(root, ["rev-list", "--count", "--first-parent", `--since=${DAYS}.days`, ref])));
   const minutes = known["main-gate"]?.minutes ?? 0;
   const branches = branchesInProgress(root, ref);
-  const { systems, files } = untestedSystems(root);
+  const systems = untestedSystems(root);
   const [hot = "", repairs = 0] = [...fixes].sort((a, b) => b[1] - a[1])[0] ?? [];
 
   // In the order in which each one makes the next worth having.
@@ -106,7 +108,7 @@ export function growth(root) {
     ["main-gate", commits, `${commits} commits on the default branch in ${DAYS} days`],
     ["review", perDay(added), `${perDay(added)} new code lines a working day`],
     ["merge-line", branches < 2 ? 0 : landings * minutes, `${branches} branches in progress, and ${landings} landings a working day × a ${minutes}-minute full check = ${landings * minutes} minutes`],
-    ["os-matrix", files, `${files} code files branch for ${systems.join(" and ")}, where no check runs`],
+    ["os-matrix", Math.max(0, ...systems.map(({ files }) => files)), `${systems.map(({ name, files }) => `${files} code files branch for ${name}`).join(" and ")}, where no check runs`],
     ["stronger-tests", repairs, `${hot} changed in ${repairs} fix commits in ${DAYS} days`],
   ];
   const crossed = signals.filter(([device, number]) => {

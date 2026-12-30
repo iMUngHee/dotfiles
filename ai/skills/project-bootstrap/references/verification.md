@@ -28,9 +28,10 @@ A machine speeds up and slows down while it measures, so running all of one vers
 
 ```bash
 TIMEFORMAT=%R
-for round in 1 2 3 4 5; do for side in a b b a; do
-  printf '%s ' "$side"; { time "./$side" >/dev/null 2>&1; } 2>&1
-done; done | sort -k1,1 -k2,2n |
+times=$(for round in 1 2 3 4 5; do for side in a b b a; do
+  seconds=$({ time "./$side" >/dev/null 2>&1; } 2>&1) || { echo "./$side failed" >&2; exit 1; }
+  echo "$side $seconds"
+done; done) && sort -k1,1 -k2,2n <<<"$times" |
   awk '{ t[$1, ++n[$1]] = $2 } END { for (s in n) print s, "median", (t[s, n[s] / 2] + t[s, n[s] / 2 + 1]) / 2, "from", t[s, 1], "to", t[s, n[s]] }'
 ```
 

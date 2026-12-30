@@ -34,9 +34,14 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
-          # The gate compares the change with the commit it starts from.
+          # The gate reads the commits between the base and the change.
           fetch-depth: 0
       # Install the toolchain versions the repository names here.
-      - run: scripts/check.sh
+
+      # The base is where the change starts. A push can bring several commits, and
+      # the first push of a branch names a base of zeros.
+      - run: |
+          case "$CHECK_BASE" in *[!0]*) ;; *) unset CHECK_BASE ;; esac
+          scripts/check.sh
         env:
-          CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}

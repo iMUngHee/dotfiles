@@ -1,4 +1,5 @@
-// scripts/growth.mjs and assets/land.sh, the one device it leads to that is a program.
+// scripts/growth.mjs, the devices it leads to that are files (assets/land.sh, assets/ci.yml), and
+// the timing commands of references/verification.md.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -8,7 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { growth, LIMITS } from "../skills/project-bootstrap/scripts/growth.mjs";
-import { BASH, esc, TIERED_CONFIG, vars, withRemote } from "./project-bootstrap-fixture.mjs";
+import { BASH, esc, gateRepo, out, TIERED_CONFIG, vars, withRemote } from "./project-bootstrap-fixture.mjs";
 
 const skill = new URL("../skills/project-bootstrap/", import.meta.url);
 const command = fileURLToPath(new URL("scripts/growth.mjs", skill));
@@ -94,6 +95,13 @@ test("an installed device stays silent and a refused one returns at twice its nu
   assert.equal(next(growth(g.root)), "main-gate");
 });
 
+test("a record counts from any folder of the repository, an example of one does not", (t) => {
+  const g = grown(t, { files: record("main-gate installed at 100 (2026-01-01), full check 3 min: hook") });
+  assert.equal(growth(path.join(g.root, "src")), "");
+  g.add({ "ARCHITECTURE.md": "", "docs/tutorial.md": "Example: growth:main-gate installed at 12 (2026-01-01)\n" });
+  assert.equal(next(growth(g.root)), "main-gate");
+});
+
 test("each device follows its own signal", async (t) => {
   const main = "main-gate installed at 100 (2026-01-01), full check 40 min: hook";
   await t.test("review: new code lines a working day", (t) => {
@@ -114,6 +122,14 @@ test("each device follows its own signal", async (t) => {
     const g = grown(t, { files: { ...record(main), "a.js": `process.platform === "${other}"`, "b.js": `process.platform === "${other}"` } });
     assert.equal(next(growth(g.root)), "os-matrix");
     g.add({ ".github/workflows/check.yml": "os: [ubuntu-latest, macos-latest, windows-latest]\n" });
+    assert.equal(growth(g.root), "");
+  });
+  await t.test("os-matrix: each system counts for itself", (t) => {
+    const g = grown(t, { files: { ...record(main), "a.c": "#ifdef _WIN32\n", "b.c": "#ifdef _WIN32\n", "c.c": "#ifdef __APPLE__\n", "d.c": "#ifdef __linux__\n" } });
+    const report = growth(g.root);
+    if (process.platform === "win32") return assert.equal(report, "");
+    assert.match(report, /os-matrix: 2 code files branch for Windows, where no check runs/);
+    g.add({ "b.c": "" });
     assert.equal(growth(g.root), "");
   });
   await t.test("stronger-tests: one file fixed again and again", (t) => {
@@ -214,4 +230,59 @@ test("a landing goes again when another machine lands during its check", async (
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /main moved during the check; going again/);
   assert.deepEqual(landed(g).filter((name) => name.startsWith("new-")), ["new-other", "new-slow"]);
+});
+
+test("a branch with a merge is refused, because a rebase drops what only the merge holds", async (t) => {
+  const g = landRepo(t);
+  const dir = branchOff(t, g, "merged", { "new-one": "" });
+  g.git("-C", dir, "checkout", "-q", "-b", "side", "origin/main");
+  g.git("-C", dir, "commit", "-q", "--allow-empty", "-m", "side");
+  g.git("-C", dir, "checkout", "-q", "merged");
+  g.git("-C", dir, "merge", "-q", "--no-ff", "--no-commit", "side");
+  fs.writeFileSync(path.join(dir, "only-in-merge"), "");
+  g.git("-C", dir, "add", "-A");
+  g.git("-C", dir, "commit", "-qm", "merge side");
+  const before = g.git("-C", dir, "rev-parse", "HEAD");
+  const result = await land(dir);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /merged holds a merge commit/);
+  assert.equal(g.git("-C", dir, "rev-parse", "HEAD"), before);
+  lineIsFree(g);
+});
+
+test("the timing commands compare two versions and stop when one fails", (t) => {
+  const page = fs.readFileSync(new URL("references/verification.md", skill), "utf8");
+  const [, block] = page.match(/## Comparing speed[\s\S]*?```bash\n([\s\S]*?)```/);
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "timing-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const time = (a, b) => {
+    for (const [name, body] of [["a", a], ["b", b]]) fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return spawnSync(BASH, ["-c", block], { cwd: dir, env: vars(), encoding: "utf8" });
+  };
+  const good = time("sleep 0.02", "true");
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /^[ab] median 0\.\d+ from 0\.\d+ to 0\.\d+\n[ab] median .*\n$/);
+  const bad = time("exit 1", "true");
+  assert.notEqual(bad.status, 0);
+  assert.equal(bad.stdout, "");
+  assert.match(bad.stderr, /\.\/a failed/);
+});
+
+test("the CI step checks every commit of a push, and a first push from its own start", (t) => {
+  const workflow = fs.readFileSync(new URL("assets/ci.yml", skill), "utf8");
+  const [, step] = workflow.match(/- run: \|\n((?: {10}.*\n)+) {8}env:\n {10}CHECK_BASE: .*github\.event\.before \}\}\n/) ?? [];
+  assert.ok(step, "no step that takes the base of a push");
+  const g = gateRepo(t, { files: { frozen: "1\n" }, config: `tool_versions() { :; }
+register_checks() {
+  check freeze full "frozen may not change" -- bash -c 'git diff --quiet "$CHECK_RESOLVED_BASE" HEAD -- frozen'
+}
+` });
+  const before = g.git("rev-parse", "HEAD");
+  g.put("frozen", "2\n");
+  g.commit("changes what may not change");
+  g.put("other", "");
+  g.commit("something else");
+  const run = (base) => spawnSync(BASH, ["-e", "-c", step], { cwd: g.root, env: vars({ CHECK_BASE: base }), encoding: "utf8" });
+  assert.notEqual(run(before).status, 0);
+  for (const none of ["", "0".repeat(40)]) assert.equal(run(none).status, 0, out(run(none)));
 });

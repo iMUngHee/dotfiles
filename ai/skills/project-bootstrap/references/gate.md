@@ -2,7 +2,7 @@
 
 Use one gate. A clone-local hook can be bypassed; server-side enforcement depends on the existing CI and repository settings. Pre-push and any CI call it; nothing else holds a second copy of the checks. When a gate already runs the repository's checks, keep its implementation and command names. Add a missing tier or selected check in its native form. Do not copy a generic driver just to expose unused flags, records or configuration files. Point the local hook at that gate; the bundled hook assumes the bundled driver's pass-record interface, so adapt the hook to an existing gate instead of replacing the gate to fit the hook.
 
-For a new gate, use the bundled [driver](../assets/check.sh) and [hook](../assets/pre-push) when the repository needs their registration, ratchet or pass-record facilities. Keep custom checks in the consuming repository's check-config.sh. The hook asks for a full pass before a push to the default branch and for a fast one elsewhere. Inspect existing hook configuration before enabling it once per clone. A small repository can use its existing test command in both tiers. 
+For a new gate, use the bundled [driver](../assets/check.sh) and [hook](../assets/pre-push) when the repository needs their registration, ratchet or pass-record facilities. Keep custom checks in the consuming repository's check-config.sh. The hook asks for a full pass before a push to the default branch and for a fast one elsewhere. Inspect existing hook configuration before enabling it once per clone. Where the default branch is neither `main` nor `master`, run `git remote set-head origin --auto` once per clone too, or the hook does not know which one it is. A small repository can use its existing test command in both tiers.
 
 ## Contract
 

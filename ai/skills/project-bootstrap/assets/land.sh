@@ -47,6 +47,8 @@ done
 
 while :; do
 	git fetch -q origin "$default"
+	# A rebase drops merges, and with them whatever only the merge commit holds.
+	[ -z "$(git rev-list --merges "origin/$default..HEAD")" ] || stop "$branch holds a merge commit; make its history linear by hand and land again"
 	if ! git rebase -q "origin/$default"; then
 		git rebase --abort
 		stop "$branch conflicts with $default; rebase it by hand and land again"
