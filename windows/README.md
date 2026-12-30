@@ -23,16 +23,16 @@ Two things make that work:
 symlink. A copy is indistinguishable from a link until an edit to `ai/` quietly
 stops propagating, so exit 0 alone is not trusted.
 
-### Changes this required in the shared tiers
+### What the shared tiers carry for Windows
 
-Adding Windows touched three files outside `windows/`. Each is platform-neutral
-in form; all three were only reachable from here.
+These parts outside `windows/` exist because of Windows. Each is
+platform-neutral in form.
 
-| File | Change | Why |
+| File | What it does | Why |
 |---|---|---|
-| `.gitattributes` (new) | `* text=auto eol=lf` | Git for Windows defaults `core.autocrlf=true`, so a fresh clone rewrites every tracked file to CRLF. Git Bash tolerates a CRLF shebang, but WSL bash, `/usr/bin/env` and node shebangs do not. |
+| `.gitattributes` | `* text=auto eol=lf` | Git for Windows defaults `core.autocrlf=true`, so a fresh clone rewrites every tracked file to CRLF. Git Bash tolerates a CRLF shebang, but WSL bash, `/usr/bin/env` and node shebangs do not. |
 | `claude/scripts/bootstrap.sh`, `codex/scripts/bootstrap.sh` | `link_skill_dir` removes a non-symlink target before linking | `ln -sfn DIR TARGET` *descends into* TARGET when it is a real directory, creating `TARGET/<name>` and leaving the stale directory shadowing the skill. The cleanup sweep deletes only symlinks (to preserve user-added skills), so nothing else clears it. Reachable on any platform, but Windows produces those directories whenever a deploy runs in the degraded mode described above. |
-| `claude/hooks/notify.sh`, `codex/hooks/notify.sh` | `ensure_daemon` gained a `MINGW*\|MSYS*\|CYGWIN*` case | See [Notifications](#notifications). |
+| `claude/hooks/notify.sh`, `codex/hooks/notify.sh` | `ensure_daemon` has a `MINGW*\|MSYS*\|CYGWIN*` case | See [Notifications](#notifications). |
 
 ## Layout
 
@@ -47,7 +47,7 @@ in form; all three were only reachable from here.
 | `notifier/toast.ps1` | notification sender | `notifier/macos`, `notifier/linux` |
 | `lib/common.ps1` | shared helpers | — |
 | `scripts/deploy-*.ps1` | per-surface deploy | `*/scripts/bootstrap.sh` |
-| `scripts/install-nerdfont.ps1` | FiraCode Nerd Font | the ghostty AppImage installer in `homebrew/bootstrap.sh` |
+| `scripts/install-nerdfont.ps1` | FiraCode Nerd Font | `ttf-firacode-nerd` in `arch/packages.sh`; the Brewfile has no font |
 | `scripts/install-rust-tools.ps1` | cargo-nextest, cargo-mutants (pinned release zips, SHA-256 verified, into `~/.local/bin`) | the Brewfile's cargo-nextest / cargo-mutants |
 | `scripts/install-gaebu.ps1` | gaebu built from source with the GNU toolchain (no MSVC linker needed), staged, smoke-tested and swapped into `~/.local/bin`; skipped when present unless `-Force`, which `buu` passes; warns when its release differs from the copied `claude/mods/gaebu` | `lib/agent-clis.sh` (`ensure_gaebu`) |
 | `scripts/vendor.ps1` | vendored-code check / sync | `ai/scripts/vendor.sh` (runs it under Git Bash) |
@@ -183,7 +183,7 @@ via AppleScript). There is no equivalent here, so Windows always notifies.
 
 | Gap | Reason |
 |---|---|
-| Font is not from winget | winget's whole Nerd Font catalogue is one package (`DEVCOM.JetBrainsMonoNerdFont`), and `ghostty/config` pins FiraCode. `scripts/install-nerdfont.ps1` fetches it from `ryanoasis/nerd-fonts` with SHA-256 verification and installs per-user (no elevation), the same shape as the ghostty AppImage step on Linux. |
+| Font is not from winget | winget's whole Nerd Font catalogue is one package (`DEVCOM.JetBrainsMonoNerdFont`), and `ghostty/config` pins FiraCode. `scripts/install-nerdfont.ps1` fetches it from `ryanoasis/nerd-fonts` with SHA-256 verification and installs per-user (no elevation). |
 | No tmux | No native Windows port. Windows Terminal panes cover the splitting; the tmux status scripts, pane labels and the `claude`/`codex` wrapper functions in `.zshrc` have no counterpart. |
 | No Ghostty | No Windows build. `ghostty/config` maps to Windows Terminal except `adjust-cell-height` and the cursor-smear shader, which have no WT setting. |
 | No Claude Code sandboxing | Native Windows does not support it, and `claude/settings.json` does not turn it on. |

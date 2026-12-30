@@ -18,8 +18,14 @@ Personal configuration files managed via `~/.config/` and synced with git.
 | `zsh/` | Zsh | `.zshrc`, `custom/plugins/` |
 | `homebrew/` | [Homebrew Bundle](https://docs.brew.sh/Brew-Bundle-and-Brewfile) | `Brewfile`, `bootstrap.sh` (macOS package set + shell env) |
 | `arch/` | Arch Linux / [Omarchy](https://omarchy.org/) | `packages.sh` (pacman + AUR, the Brewfile mapping), `bootstrap.sh` (packages + mise + shell env) |
-| `lib/` | Shared bootstrap | `shell-env.sh` (`~/.zshenv` ZDOTDIR + oh-my-zsh, used by both Unix package layers) |
+| `lib/` | Shared bootstrap | `shell-env.sh` (`~/.zshenv` ZDOTDIR + oh-my-zsh), `tmux-plugins.sh`, `agent-clis.sh` (pager, gaebu), `go-tools.sh`, all used by both Unix package layers; `aws-cli.sh` (macOS) |
 | `windows/` | Native Windows | `bootstrap.ps1`, `packages.ps1` (winget), `profile.ps1`, `starship.toml`, `terminal/`, `notifier/`, Cowork skill packaging |
+| `hypr/` | [Hyprland](https://hypr.land/) (Omarchy) | `hyprland.lua` (loads Omarchy's defaults first), `bindings.lua`, `input.lua`, `looknfeel.lua` |
+| `omarchy/` | Omarchy theming | `themed/starship.toml.tpl` (the prompt, colored by the current theme) |
+| `fcitx5/` | Fcitx 5 (Linux input method) | `config` (hotkeys) |
+| `clangd/` | clangd | `config.yaml` (CUDA toolkit path) |
+| `git/` | Git | `config-personal` (commit identity for this account's GitHub remotes) |
+| `githooks/` | Git hooks of this repo | `pre-commit`, `post-merge` (deploys the AI config after a pull), `post-rewrite` |
 | `.ideavimrc` | IdeaVim (JetBrains) | Standalone file |
 
 ### AI assistant 3-tier layout
@@ -104,7 +110,7 @@ same `ai/scripts/bootstrap.sh` in every case:
 |---|---|---|
 | macOS | `homebrew/bootstrap.sh` → `brew bundle` | Homebrew casks |
 | Arch / Omarchy | `arch/bootstrap.sh` → pacman + AUR | [mise](https://mise.jdx.dev) (`~/.config/mise/config.toml`, machine-local) |
-| Linux with Homebrew, no pacman | `homebrew/bootstrap.sh` | Homebrew |
+| Linux with Homebrew, no pacman | `homebrew/bootstrap.sh` | Not installed: the Brewfile has them as macOS casks. Install both by hand |
 
 On Omarchy the package step uses `omarchy-pkg-add` / `omarchy-pkg-aur-add` when
 they exist, so packages installed here look the same as ones added through the

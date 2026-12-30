@@ -6,9 +6,8 @@
 # Falling back to JetBrainsMono would silently diverge the Windows terminal from
 # every other machine, so the font is fetched from ryanoasis/nerd-fonts instead.
 #
-# This mirrors the ghostty AppImage installer in homebrew/bootstrap.sh, down to
-# the three-way checksum handling: match -> install, absent -> warn and proceed
-# best-effort, mismatch -> abort.
+# Checksum handling: match -> install, absent -> warn and proceed best-effort,
+# mismatch -> abort.
 #
 # Installs per-user (%LOCALAPPDATA%\Microsoft\Windows\Fonts + HKCU), so no
 # elevation is needed.

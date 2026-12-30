@@ -15,10 +15,8 @@
 #   5) tmux plugins (tpm)      — lib/tmux-plugins.sh
 #   6) zsh/private.sh stub     — sources arch/zsh.sh
 #
-# There is no step matching homebrew/bootstrap.sh's "Linux-only" block: the
-# ghostty AppImage and the claude.ai install.sh existed because bazzite had no
-# package for either. Arch has `ghostty` in extra, and claude/codex come from
-# mise, so both are ordinary entries in arch/packages.sh.
+# ghostty is an ordinary entry in arch/packages.sh; claude and codex come from
+# mise (step 2).
 #
 # Idempotent: re-running is safe. Optional-step failures are collected and
 # printed as a WARN summary; only a missing pacman aborts.
@@ -54,8 +52,8 @@ done
 # ── zsh/private.sh stub ─────────────────────────────────────────────────────
 # arch/zsh.sh is tracked, but nothing loads it on its own. .zshrc sources
 # $ZDOTDIR/private.sh at line 178 and that path is gitignored, so a fresh clone
-# arrives with the Omarchy zsh layer present and unreachable — the same silent
-# gap tmux/plugins had. This writes the one line that connects them.
+# arrives with the Omarchy zsh layer present and unreachable. This writes the one
+# line that connects them.
 #
 # A marked block appended rather than a file written: private.sh is the seam for
 # anything genuinely machine-local, so whatever else is in it has to survive.

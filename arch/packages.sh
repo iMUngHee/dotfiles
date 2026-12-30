@@ -89,7 +89,7 @@ PACMAN_SHELL=(
 # ── Desktop apps — the Brewfile cask/flatpak block ──────────────────────────
 PACMAN_APPS=(
     ghostty             # cask "ghostty" (macOS) — official Arch package here
-    obsidian            # cask "obsidian" (macOS) / flatpak (was bazzite)
+    obsidian            # cask "obsidian" (macOS)
 )
 
 # ── Fonts ───────────────────────────────────────────────────────────────────

@@ -5,8 +5,8 @@
 #
 # Sourced, not executed. Same shape as lib/tmux-plugins.sh.
 #
-# Both are called bare by the deployed hooks (`command -v pager`, `command -v
-# gaebu` in claude/settings.json and codex/config.toml.template), and
+# Both are called bare by the deployed hooks (claude/settings.json, and for Codex
+# codex/config.toml.template and codex/hooks/pager-hook.sh), and
 # claude/scripts/bootstrap.sh registers each MCP server only when its binary is
 # on PATH. So they have to exist before the AI deploy runs, or the first deploy
 # silently skips them. Neither has a Homebrew or pacman package.

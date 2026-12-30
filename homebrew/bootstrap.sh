@@ -10,10 +10,9 @@
 #   - macOS app-menu shortcut overrides (defaults write)
 #
 # This is the macOS package layer. Linux reaches it only on a Linuxbrew box
-# with no pacman — Arch/Omarchy goes to arch/bootstrap.sh instead, which is why
-# there is no longer a Linux-only block here: the ghostty AppImage download and
-# the claude.ai install.sh pipe existed because bazzite had a package for
-# neither. Both are ordinary entries in arch/packages.sh now.
+# with no pacman; Arch/Omarchy goes to arch/bootstrap.sh instead. The Brewfile
+# has ghostty, claude and codex as macOS casks, so on Linuxbrew install those
+# by hand.
 #
 # Idempotent: re-running is safe. Optional-step failures are collected and
 # printed as a WARN summary; only critical failures (no brew) abort.
