@@ -243,18 +243,29 @@ local_file="$SETTINGS"
 # jq emits CRLF on Windows. Keep the published JSON identical across hosts.
 jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfile record "$prior" \
     --arg local_file "$local_file" '
-  def legacy:
+  # The old merge replaced these event arrays wholesale. Other recorded
+  # events came from the local file and must never be claimed by the repo.
+  def legacy($was):
     {alwaysThinkingEnabled: true,
      env: {CLAUDE_CODE_ENABLE_AUTO_MODE: "1", CLAUDE_CODE_HARBOR_KITE: "1", CLAUDE_CODE_ENABLE_AWAY_SUMMARY: "1"},
      sandbox: {enabled: false, failIfUnavailable: true, autoAllowBashIfSandboxed: true},
      enabledPlugins: (["clangd","gopls","jdtls","kotlin","lua","rust-analyzer","swift","typescript"]
        | map({(. + "-lsp@claude-plugins-official"): true}) | add),
      hooks: {
+       PreToolUse: [{matcher:"Bash|Edit|Write|MultiEdit",hooks:[{type:"command",
+         command:"$HOME/.claude/hooks/protect-files.sh",timeout:5}]}],
+       PostToolUse: [{matcher:"Edit|Write|MultiEdit",hooks:[{type:"command",
+         command:"$HOME/.claude/hooks/post-edit-pipeline.sh",timeout:60}]}],
        InstructionsLoaded: [{matcher:"",hooks:[{type:"command",command:"$HOME/.claude/hooks/log-instructions.sh"}]}],
        PostToolUseFailure: [{matcher:"Bash|Edit|Write|MultiEdit",hooks:[{type:"command",
          command:"$HOME/.claude/hooks/log-tool-failure.sh",statusMessage:"Logging tool failure..."}]}],
        SessionStart: [{matcher:"compact",hooks:[{type:"command",command:"$HOME/.claude/hooks/compact-restore.sh"}]}]
-     }};
+     }} |
+    # Without a snapshot, remove only known defaults so local actions survive.
+    reduce ("InstructionsLoaded", "Notification", "PermissionRequest", "PostToolUse",
+            "PostToolUseFailure", "PreToolUse", "SessionStart", "Stop", "UserPromptSubmit")
+      as $event (.; if ($was.hooks[$event] | type) == "array"
+        then .hooks[$event] = $was.hooks[$event] else . end);
 
   def prune($old; $new):
     reduce ($old | keys[]) as $k (.;
@@ -270,7 +281,7 @@ jq -ne --slurpfile live "$local_file" --slurpfile source "$stage/repo" --slurpfi
   (if $local_file == "/dev/null" then {} else $live | settings end) as $local |
   ($source | settings) as $repo |
   ($record[0] // {}) as $was |
-  ($was.repo // legacy) as $old |
+  ($was.repo // legacy($was)) as $old |
   def resolve($k):
     (($local.permissions[$k] // []) - ($was[$k] // []))
     + ($repo.permissions[$k] // []) | unique;

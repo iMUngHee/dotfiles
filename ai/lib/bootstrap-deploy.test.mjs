@@ -199,6 +199,43 @@ test("Codex deploy removes retired network config while preserving local MCP ser
   }
 });
 
+for (const recorded of [true, false]) {
+  test(`Claude replaces changed hook matchers ${recorded ? "with" : "without"} a legacy hook record`, async () => {
+    const f = await fixture("claude");
+    const old = {
+      PreToolUse: [{ matcher: "Bash|Edit|Write|MultiEdit", hooks: [{
+        type: "command", command: "$HOME/.claude/hooks/protect-files.sh", timeout: 5, statusMessage: "Checking file safety...",
+      }] }],
+      PostToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{
+        type: "command", command: "$HOME/.claude/hooks/post-edit-pipeline.sh", timeout: 60, statusMessage: "Formatting & checking...",
+      }] }],
+    };
+    if (recorded) old.Notification = [{ matcher: "", hooks: [{
+      type: "command", command: "$HOME/.claude/hooks/notify.sh approval", timeout: 10,
+    }] }];
+    const current = structuredClone(old);
+    for (const [group] of Object.values(current)) group.matcher = group.matcher.replace("|MultiEdit", "");
+    if (recorded) current.Notification[0].matcher = "permission_prompt";
+    const local = { type: "command", command: "user check" };
+    const extra = [{ matcher: "", hooks: [local] }];
+    const record = { allow: [], deny: [] };
+    if (recorded) record.hooks = { ...old, SubagentStop: extra };
+    await f.put("../.claude/.settings-repo-managed.json", JSON.stringify(record));
+    old.PreToolUse[0].hooks.push(local);
+    await f.put("../.claude/settings.json", JSON.stringify({ hooks: { ...old, SubagentStop: extra } }));
+    await f.put("claude/settings.json", JSON.stringify({ hooks: current }));
+    for (let i = 0; i < 2; i++) {
+      f.run();
+      const { hooks } = JSON.parse(await readFile(join(f.home, ".claude/settings.json"), "utf8"));
+      assert.deepEqual(hooks, {
+        ...current,
+        PreToolUse: [...current.PreToolUse, { matcher: "Bash|Edit|Write|MultiEdit", hooks: [local] }],
+        SubagentStop: extra,
+      });
+    }
+  });
+}
+
 test("a status message change keeps one managed command and its local neighbour", async () => {
   const f = await fixture("claude");
   const file = join(f.home, ".claude/settings.json");
