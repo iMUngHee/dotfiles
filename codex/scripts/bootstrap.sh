@@ -237,15 +237,13 @@ echo "Skills overlay deployed → ~/.agents/skills/"
 if [ "${CODEX_DISABLE_SYSTEM_SKILLS:-1}" = "1" ]; then
     SYSTEM_SKILLS_DIR="$HOME/.codex/skills/.system"
     SYSTEM_SKILLS_MARKER="$SYSTEM_SKILLS_DIR/.codex-system-skills.marker"
-    if [ ! -f "$SYSTEM_SKILLS_MARKER" ] && command -v codex &>/dev/null; then
-        codex debug prompt-input "bootstrap-system-skill-marker" >/dev/null 2>&1 || true
+    if ! CODEX_HOME="$HOME/.codex" codex debug prompt-input "bootstrap-system-skill-marker" >/dev/null ||
+       [ ! -s "$SYSTEM_SKILLS_MARKER" ]; then
+        echo "ERROR: could not refresh the bundled skill marker. Skipped pruning." >&2
+        exit 1
     fi
-    if [ -f "$SYSTEM_SKILLS_MARKER" ]; then
-        find "$SYSTEM_SKILLS_DIR" -mindepth 1 -maxdepth 1 ! -name ".codex-system-skills.marker" -exec rm -rf {} +
-        echo "Built-in system skills disabled → ~/.codex/skills/.system/"
-    else
-        echo "Built-in system skills disable skipped (marker not available)"
-    fi
+    find "$SYSTEM_SKILLS_DIR" -mindepth 1 -maxdepth 1 ! -name ".codex-system-skills.marker" -exec rm -rf {} +
+    echo "Built-in system skills disabled → ~/.codex/skills/.system/"
 fi
 
 # ── 7. Remove an imported Claude hook layer ──

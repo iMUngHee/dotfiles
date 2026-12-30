@@ -313,3 +313,26 @@ for (const binary of ["pager", "gaebu"]) {
     assert.equal(await readFile(file, "utf8"), prior);
   });
 }
+
+test("Codex refreshes the system skill marker before pruning and stops on failure", async () => {
+  const f = await fixture("codex");
+  const system = join(f.home, ".codex/skills/.system");
+  const marker = join(system, ".codex-system-skills.marker");
+  const skill = join(system, "bundled");
+  await mkdir(skill, { recursive: true });
+  await writeFile(marker, "stale");
+  const optOut = { CODEX_DISABLE_SYSTEM_SKILLS: "1" };
+  const failure = f.invoke("codex() { return 2; }; export -f codex", optOut);
+  assert.notEqual(failure.status, 0);
+  assert.doesNotMatch(failure.stdout, /skills disabled/);
+  assert.ok((await lstat(skill)).isDirectory());
+  f.run(`
+    codex() {
+      [ "$1 $2" = "debug prompt-input" ] || return 3
+      printf current > "$HOME/.codex/skills/.system/.codex-system-skills.marker"
+    }
+    export -f codex
+  `, optOut);
+  assert.equal(await readFile(marker, "utf8"), "current");
+  assert.deepEqual(await readdir(system), [".codex-system-skills.marker"]);
+});
