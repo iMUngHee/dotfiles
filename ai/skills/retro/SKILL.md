@@ -156,4 +156,4 @@ After a close, check the plan/task state and the worktrees once, and report the 
 - Durable decisions go to **task memory** (`pm memory <KEY> add`) — never hand-edit `tasks/<KEY>/memory.md`
 - The close transaction owns plan `status` and exact current-pointer cleanup for linked and standalone paths — never hand-edit them
 - `## Deferred` block ids must be fresh kebab-case (a collision aborts the whole close)
-- All file content in English
+- Write task memory, `## Deferred` items and frontmatter in English; the rest of a plan stays in the language it is written in
