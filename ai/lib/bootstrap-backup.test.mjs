@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { env as environment } from "node:process";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -50,7 +50,7 @@ async function fixture() {
       join(root, "ai/scripts/bootstrap.sh"), ...args], { cwd: root, env, encoding: "utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
   };
-  return { home, run };
+  return { home, root, env, run };
 }
 
 test("bootstrap backs up settings while excluding runtime locks and scratch directories", async () => {
@@ -129,4 +129,31 @@ test("cleanup counts only real timestamped backups and preserves other paths", a
     assert.deepEqual(actual, ["1000000002", "1000000003", "1000000004", "1000000005",
       "1000000006", "123manual", "personal"].map(suffix => prefix + suffix));
   }
+});
+
+test("linked worktree bootstrap refuses before touching HOME or shared Git settings", async () => {
+  const { home, root, env } = await fixture();
+  const linked = join(home, "linked");
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { env, encoding: "utf8" }).trim();
+  git("worktree", "add", "--quiet", "--detach", "--no-checkout", linked, "HEAD");
+  for (const dir of ["ai", "claude", "codex", "notifier"]) {
+    await cp(join(root, dir), join(linked, dir), { recursive: true });
+  }
+  await mkdir(join(linked, "githooks"));
+  await mkdir(join(home, ".codex"));
+  git("config", "core.hooksPath", "original");
+  const before = await readdir(home);
+  const result = spawnSync("bash", [join(linked, "ai/scripts/bootstrap.sh")], {
+    cwd: root, env, encoding: "utf8",
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /linked worktree/);
+  assert.deepEqual(await readdir(home), before);
+  assert.equal(git("config", "core.hooksPath"), "original");
+});
+
+test("a bootstrap copy outside Git can still deploy", async () => {
+  const { home, root, run } = await fixture();
+  await rename(join(root, ".git"), join(home, "saved-git"));
+  run([]);
 });

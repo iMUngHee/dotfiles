@@ -7,6 +7,15 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+# A linked checkout shares the main checkout's hook and filter settings.
+if [ -e "$ROOT_DIR/.git" ]; then
+    git_dir=$(git -C "$ROOT_DIR" rev-parse --git-dir)
+    common_dir=$(git -C "$ROOT_DIR" rev-parse --git-common-dir)
+    if [ "$git_dir" != "$common_dir" ]; then
+        echo "ERROR: refusing to deploy from a linked worktree. Use the main checkout or a separate clone." >&2
+        exit 1
+    fi
+fi
 AI_DIR="$ROOT_DIR/ai"
 CLAUDE_DIR="$ROOT_DIR/claude"
 CODEX_DIR="$ROOT_DIR/codex"
