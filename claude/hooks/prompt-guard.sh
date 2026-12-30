@@ -32,10 +32,14 @@ COMBINED_PATTERN+='|xox[bpars]-[0-9a-zA-Z-]{10,}'
 COMBINED_PATTERN+='|AIza[0-9A-Za-z_-]{35}'
 COMBINED_PATTERN+='|-----BEGIN[[:space:]]+(RSA |EC |OPENSSH )?PRIVATE KEY-----'
 COMBINED_PATTERN+='|sk-[0-9a-zA-Z]{20,}'
+# sk-ant-, sk-proj-: the dashes also occur in words such as task-management-...,
+# so this form needs a character before it that cannot belong to a word.
+COMBINED_PATTERN+='|(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}'
 COMBINED_PATTERN+='|((password|passwd|secret|api_key|apikey|access_token)[[:space:]]*[:=][[:space:]]*['"'"'""]?[A-Za-z0-9/+=_-]{16,})'
 
 if printf '%s\n' "$PROMPT" | grep -qE "$COMBINED_PATTERN"; then
   MATCH=$(printf '%s\n' "$PROMPT" | grep -oE "$COMBINED_PATTERN" | head -1)
+  [[ "$MATCH" == ?sk-* ]] && MATCH="${MATCH:1}"
   MASKED="${MATCH:0:8}..."
   echo "[prompt-guard] Blocked: detected potential secret (${MASKED})." >&2
   echo "Remove the secret from your prompt and try again." >&2

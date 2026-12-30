@@ -291,6 +291,28 @@ test("claude prompt guard blocks a secret in the documented prompt field without
   }
 });
 
+// Both guards read the same key shapes. Claude reports a block by exit 2, Codex by its decision.
+const guardBlocks = {
+  claude: (prompt) => claudeGuard({ prompt }).status === 2,
+  codex: (prompt) => {
+    const result = spawnSync("bash", [join(repo, "codex", "hooks", "prompt-guard.sh")], { input: JSON.stringify({ prompt }), encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout !== "" && JSON.parse(result.stdout).decision === "block";
+  },
+};
+for (const [tool, blocks] of Object.entries(guardBlocks)) {
+  test(`${tool} prompt guard blocks every sk- key format and passes words that contain sk-`, () => {
+    const tail = "a1B2".repeat(8);
+    const key = (prefix) => ["sk", prefix, tail].filter(Boolean).join("-");
+    for (const text of [key(""), key("ant-api03"), key("proj"), `KEY=${key("proj")}`, `"${key("ant-api03")}"`, `first\n${key("ant-api03")}`]) {
+      assert.equal(blocks(`use ${text} here`), true, `${text.slice(0, 14)}...`);
+    }
+    for (const text of ["open task-management-dashboard-redesign-v2", "the risk-assessment-for-the-next-quarter", "sk-learn is a library"]) {
+      assert.equal(blocks(text), false, text);
+    }
+  });
+}
+
 test("claude prompt guard passes clean and empty prompts", () => {
   for (const input of [{ prompt: "fix the login page" }, { prompt: "" }, { prompt: "clean", message: `old ${FAKE_TOKEN}` }]) {
     const result = claudeGuard(input);

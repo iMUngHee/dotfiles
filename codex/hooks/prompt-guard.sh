@@ -21,11 +21,15 @@ combined_pattern+='|github_pat_[0-9a-zA-Z_]{22,}'
 combined_pattern+='|xox[bpars]-[0-9a-zA-Z-]{10,}'
 combined_pattern+='|AIza[0-9A-Za-z_-]{35}'
 combined_pattern+='|-----BEGIN[[:space:]]+(RSA |EC |OPENSSH )?PRIVATE KEY-----'
-combined_pattern+='|sk-[0-9a-zA-Z_-]{20,}'
+combined_pattern+='|sk-[0-9a-zA-Z]{20,}'
+# sk-ant-, sk-proj-: the dashes also occur in words such as task-management-...,
+# so this form needs a character before it that cannot belong to a word.
+combined_pattern+='|(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}'
 combined_pattern+='|((password|passwd|secret|api_key|apikey|access_token)[[:space:]]*[:=][[:space:]]*['"'"'""]?[A-Za-z0-9/+=_-]{16,})'
 
 if printf '%s' "$prompt" | grep -qE "$combined_pattern"; then
   match=$(printf '%s' "$prompt" | grep -oE "$combined_pattern" | head -1)
+  if [[ "$match" == ?sk-* ]]; then match="${match:1}"; fi
   masked="${match:0:8}..."
   echo "[codex prompt-guard] Blocked: detected potential secret (${masked})." >&2
   jq -n '{
