@@ -61,8 +61,9 @@ git -C "$repo_root" fetch origin <base-ref> || exit 1
 node "$HOME/.config/ai/lib/worktree.mjs" ensure --root "$repo_root" --id <id> --base origin/<base-ref>
 ```
 
-A plain `<base-ref>` names the local branch, which the fetch does not move. For a base that
-exists only locally, leave out the fetch and pass that ref.
+A plain `<base-ref>` names the local branch, which the fetch does not move. Pass it only for a
+base that exists only locally or whose local commits the remote does not have yet. When both
+sides have commits of their own, ask which one to start from.
 
 Announce the returned base ref/OID, branch, and execution root. Then enumerate and read
 the target root's tool-native project instruction chain. All discovery, Git, file, build,
