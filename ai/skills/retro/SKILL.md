@@ -66,6 +66,7 @@ Answer these questions based on the collected data:
 - Did follow-up work emerge that should become its own backlog item? (→ `## Deferred` harvest)
 - Were there decisions or gotchas worth recalling next session? (→ task memory harvest)
 - Were there false starts or wasted iterations? What would have prevented them?
+- Did 대협 overturn a choice? Correct the project's Principles with the `principles` skill.
 
 Do NOT force insights. If the session was routine, say so (propose nothing beyond the close).
 

@@ -236,9 +236,11 @@ test("(C2) a commit through githooks/pre-commit reports a changed deployed setti
     deployed: { permissions: noPerms, model: "ui" },
     record: record([]),
   });
-  // The hook leaves a checkout without this file alone.
-  await mkdir(join(f.root, "ai/lib"));
-  await writeFile(join(f.root, "ai/lib/repo-suites.sh"), "#!/bin/bash\n", { mode: 0o755 });
+  // The hook leaves a checkout without the first file alone.
+  for (const path of ["ai/lib/repo-suites.sh", "codex/scripts/pre-commit-sensitive-scan.sh"]) {
+    await mkdir(join(f.root, dirname(path)), { recursive: true });
+    await writeFile(join(f.root, path), "#!/bin/bash\n", { mode: 0o755 });
+  }
   f.git("init", "-q", "-b", "main");
   f.git("config", "user.email", "fixture@example.com");
   f.git("config", "user.name", "Fixture");

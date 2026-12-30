@@ -37,7 +37,6 @@ async function fixture() {
     "claude/scripts/bootstrap.sh",
     "codex/scripts/bootstrap.sh",
     "ai/lib/verify-no-residual-tokens.sh",
-    "ai/lib/verify-agents-md-size.sh",
     "notifier/macos/build.sh",
     "notifier/linux/build.sh",
   ]) {

@@ -124,7 +124,7 @@ Both tools run the same gate over the files the session changed with its edit to
 2. Run the suites `ai/lib/repo-suites.sh` connects to them. It applies to this repository only, in the checkout the file belongs to, linked worktrees included.
 3. When a suite fails, block the stop so the agent can fix it, twice. The third time the session stops and the message says which suites still fail. The files stay on the session's unchecked list, so the next Stop tests them again.
 
-Formatting and suites share 300 seconds, within the 360-second hook registration. A suite whose runner or `node_modules` is missing is reported as `SKIPPED` with the reason and blocks neither a stop nor a commit.
+Formatting and suites share 300 seconds, within the 360-second hook registration. A suite whose runner or `node_modules` is missing is reported as `SKIPPED` with the reason. It does not block a stop, but `pre-commit` refuses an agent's commit that has one.
 
 A change made through Bash reaches no edit hook. `pre-commit` tests that one, from the staged content in a temporary checkout, so neither unstaged edits nor another session's files take part. Git runs no `pre-commit` for a clean merge or cherry-pick, or for a rebase; one finished by hand after a conflict does run it, except in a rebase.
 

@@ -21,14 +21,13 @@ ai/
 │   ├── vendor.sh               # Run by hand and after every pull — checks / syncs the vendored code in vendor.manifest, outside the repo
 │   └── vendor.manifest         # What vendor.sh manages; machine-only entries live outside the repo
 └── lib/
-    ├── worktree.mjs            # Managed-worktree and session-binding engine (worktree skill, prompt hooks)
+    ├── worktree.mjs            # Managed-worktree and session-binding engine (design, pm-roadmap, prompt hooks)
     ├── owner-lock.mjs          # Token-owned directory lock shared by the engine and the pm-roadmap store
     ├── repo-suites.sh          # Which test a changed file runs, at Stop and in an agent's commit; a new script needs a line here or a reason in repo-suites.test.mjs
     ├── frontmatter/            # YAML metadata, agent fields and mod command conflicts
     ├── *.test.mjs              # Contract and engine tests (`node --test ai/lib/*.test.mjs`)
     ├── project-bootstrap-fixture.mjs  # Throwaway repositories for the project bootstrap tests
-    ├── verify-no-residual-tokens.sh
-    └── verify-agents-md-size.sh
+    └── verify-no-residual-tokens.sh
 ```
 
 ## Token substitution
@@ -87,15 +86,15 @@ each Claude import once and including native instructions.
 ## Skill naming
 
 Each tool gets 10 repository skills. Both share `browser`, `product-craft`,
-`korean-wording`, `project-bootstrap`, `design`, `gaebu-rules`, `pm-roadmap`,
-`retro` and `worktree`. Claude adds `ask-codex` and Codex adds `ask-claude`.
+`korean-wording`, `project-bootstrap`, `principles`, `design`, `gaebu-rules`,
+`pm-roadmap` and `retro`. Claude adds `ask-codex` and Codex adds `ask-claude`.
 
 Tool-specific skill directories use native prefixes for ownership:
 
 - `claude/skills/claude-<id>/`
 - `codex/skills/codex-<id>/`
 
-The `SKILL.md` frontmatter `name:` is the user-facing invocation/display name. It may omit the native prefix when the shorter name is clear and does not conflict in that tool's deployed skill scope. Example: `codex/skills/codex-ask-claude/SKILL.md` uses `name: ask-claude`. (A skill that is identical across tools belongs in `ai/skills/<name>/` instead — e.g. `ai/skills/worktree/`.)
+The `SKILL.md` frontmatter `name:` is the user-facing invocation/display name. It may omit the native prefix when the shorter name is clear and does not conflict in that tool's deployed skill scope. Example: `codex/skills/codex-ask-claude/SKILL.md` uses `name: ask-claude`. (A skill that is identical across tools belongs in `ai/skills/<name>/` instead — e.g. `ai/skills/principles/`.)
 
 ## AGENTS.manifest
 

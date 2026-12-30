@@ -26,6 +26,8 @@
 !.gitignore
 !.gitattributes
 !README.md
+!AGENTS.md
+!CLAUDE.md
 !PLATFORMS.md
 !bootstrap.sh
 

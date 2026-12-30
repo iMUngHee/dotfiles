@@ -12,7 +12,8 @@
 #   commit   run the suites for the staged changes on the staged content
 #
 # A run prints PASSED, FAILED or SKIPPED (with the reason) for each suite and
-# exits 1 when one failed.
+# exits 1 when one failed. A commit also needs every suite to have run: there a
+# skipped one fails, so that a missing tool cannot pass for a green result.
 set -o pipefail
 # Paths and globs below must stay as written.
 set -f
@@ -27,11 +28,12 @@ table() {
   cat <<'TABLE'
 ai/evals/grade.test.mjs <- ai/evals/*
 ai/lib/agent-definitions.test.mjs <- claude/agents/*.md
+ai/lib/always-read.test.mjs <- AGENTS.md ai/AGENTS.manifest ai/PERSONAL.md ai/guardrails.md ai/rules/*.md ai/skills/*/SKILL.md claude/CLAUDE.md claude/rules/* claude/skills/*/SKILL.md codex/DEVGUARD.md codex/skills/*/SKILL.md
 ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
 ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
 ai/lib/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
 ai/lib/git-filter-machine-local.test.mjs <- lib/git-filter-machine-local.sh
-ai/lib/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh
+ai/lib/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh codex/scripts/pre-commit-sensitive-scan.sh
 ai/lib/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
 ai/lib/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
 ai/lib/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs
@@ -115,6 +117,15 @@ remove_temp() {
 }
 
 FAILED=0
+# Read once: a suite that tests this script starts from its defaults.
+REQUIRE_ALL=${REPO_SUITES_REQUIRE_ALL:-}
+unset REPO_SUITES_REQUIRE_ALL
+# skip <label> <what is missing>
+skip() {
+  printf 'SKIPPED %s: %s\n' "$1" "$2"
+  if [[ -n "$REQUIRE_ALL" ]]; then FAILED=1; fi
+}
+
 # run_one <label> <dir> <command>...: runs it there and prints the result.
 run_one() {
   local label="$1" dir="$2"
@@ -150,7 +161,7 @@ run_suites() {
     if command -v node > /dev/null; then
       run_one "${files[*]}" . node --test --test-reporter=spec "${files[@]}"
     else
-      printf 'SKIPPED %s: node is not on PATH\n' "${files[@]}"
+      for suite in "${files[@]}"; do skip "$suite" "node is not on PATH"; done
     fi
   fi
   (( ${#others[@]} )) || return 0
@@ -159,9 +170,9 @@ run_suites() {
     case "$kind" in
       npm)
         if ! command -v npm > /dev/null; then
-          echo "SKIPPED $suite: npm is not on PATH"
+          skip "$suite" "npm is not on PATH"
         elif [[ ! -d "$ROOT/$path/node_modules" ]]; then
-          echo "SKIPPED $suite: run npm install in $path"
+          skip "$suite" "run npm install in $path"
         else
           run_one "$suite" "$path" npm test --silent
         fi ;;
@@ -171,20 +182,20 @@ run_suites() {
         if command -v go > /dev/null; then
           run_one "$suite" "$path" go test -count=1 ./...
         else
-          echo "SKIPPED $suite: go is not on PATH"
+          skip "$suite" "go is not on PATH"
         fi ;;
       plugin)
         if command -v claude > /dev/null; then
           run_one "$suite" . claude plugin test "$path"
         else
-          echo "SKIPPED $suite: claude is not on PATH"
+          skip "$suite" "claude is not on PATH"
         fi ;;
       nvim)
         # -u NONE keeps the user's plugins out.
         if command -v nvim > /dev/null; then
           run_one "$suite" . nvim --headless -u NONE --cmd "set rtp^=nvim" -l "$path"
         else
-          echo "SKIPPED $suite: nvim is not on PATH"
+          skip "$suite" "nvim is not on PATH"
         fi ;;
     esac
   done
@@ -256,7 +267,7 @@ run_commit() {
       ln -s "$main/$dir/node_modules" "$TEMP/checkout/$dir/node_modules"
     fi
   done < <(git -C "$TEMP/checkout" ls-files '*/package.json')
-  bash "$TEMP/checkout/ai/lib/repo-suites.sh" run <<< "$paths"
+  REPO_SUITES_REQUIRE_ALL=1 bash "$TEMP/checkout/ai/lib/repo-suites.sh" run <<< "$paths"
 }
 
 case "${1:-}" in

@@ -102,8 +102,9 @@ branch or path; never guess or fall back to main.
 - When the change is hard to undo or could go in several directions, ask up to three questions before
   planning, one at a time: each follows from the last answer and starts with the answer you
   recommend. Ask only what step 2 did not answer.
-- Compare two or three approaches by how they work and what they cost, and plan the one you
-  recommend. The others go into the plan, so that 대협 can still choose one of them.
+- Compare two or three approaches by how they work and what they cost, and plan the one that the
+  project's Goals and Principles (`AGENTS.md`) favor, naming the line that decided. The others go
+  into the plan with what would change the choice, so that 대협 can still pick one of them.
 
 ### 4. Write the plan
 

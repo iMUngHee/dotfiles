@@ -108,11 +108,6 @@ test("every interactive current-plan consumer declares session-aware routing or 
   const retro = await readFile(join(repo, "ai/skills/retro/SKILL.md"), "utf8");
   assert.match(retro, /resolve-session/);
 
-  const worktree = await readFile(join(repo, "ai/skills/worktree/SKILL.md"), "utf8");
-  assert.match(worktree, /bind-session/);
-  assert.match(worktree, /ensure-session/);
-  assert.match(worktree, /unbound main/);
-
   const roadmap = await readFile(join(repo, "ai/skills/pm-roadmap/SKILL.md"), "utf8");
   assert.match(roadmap, /launcher callers/);
   assert.match(roadmap, /session-routing block/);

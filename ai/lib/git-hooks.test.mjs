@@ -114,9 +114,9 @@ function commitFixture() {
   const linked = join(root, "linked");
   const scratch = join(root, "tmp");
   const skillDir = join(main, "ai/skills/demo");
-  for (const dir of ["githooks", "ai/lib", "ai/scripts"]) mkdirSync(join(main, dir), { recursive: true });
+  for (const dir of ["githooks", "ai/lib", "ai/scripts", "codex/scripts"]) mkdirSync(join(main, dir), { recursive: true });
   for (const dir of [skillDir, scratch]) mkdirSync(dir, { recursive: true });
-  for (const path of ["githooks/pre-commit", "ai/lib/repo-suites.sh"]) {
+  for (const path of ["githooks/pre-commit", "ai/lib/repo-suites.sh", "codex/scripts/pre-commit-sensitive-scan.sh"]) {
     copyFileSync(join(repo, path), join(main, path));
     chmodSync(join(main, path), 0o755);
   }
@@ -193,6 +193,28 @@ test("an agent's commit runs a staged test that is missing on disk", () => {
   const refused = f.commit({ CLAUDECODE: "1" });
   assert.equal(refused.committed, false);
   assert.match(refused.output, /FAILED ai\/skills\/demo\/skill\.test\.mjs/);
+});
+
+test("an agent's commit is refused when it holds a secret", () => {
+  const f = commitFixture();
+  writeFileSync(f.skill, `good\n${["ghp", "a1B2".repeat(9)].join("_")}\n`);
+  f.run("add", "-A");
+  const refused = f.commit({ CLAUDECODE: "1" });
+  assert.equal(refused.committed, false, refused.output);
+  assert.match(refused.output, /^FAIL SensitiveInfo: ai\/skills\/demo\/SKILL\.md/m);
+  assert.equal(f.commit().committed, true, "a person's commit is left to them");
+});
+
+test("an agent's commit is refused when a suite could not run", () => {
+  const f = commitFixture();
+  const roadmap = join(dirname(f.skill), "../pm-roadmap");
+  mkdirSync(roadmap);
+  writeFileSync(join(roadmap, "notes.md"), "its packages are not installed\n");
+  f.run("add", "-A");
+  const refused = f.commit({ CLAUDECODE: "1" });
+  assert.equal(refused.committed, false, refused.output);
+  assert.match(refused.output, /^SKIPPED npm:ai\/skills\/pm-roadmap: /m);
+  assert.match(refused.output, /refused: a suite failed or could not run/);
 });
 
 test("a commit in a worktree of an older branch runs neither its sync-back nor a suite", () => {

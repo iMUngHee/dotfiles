@@ -219,7 +219,6 @@ fi
 
 # ── 6. Sanity ──
 "$AI_DIR/lib/verify-no-residual-tokens.sh"
-"$AI_DIR/lib/verify-agents-md-size.sh"
 
 # ── 7. Notice ──
 cat <<'EOF'

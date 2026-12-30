@@ -1,0 +1,47 @@
+# dotfiles
+
+Shell, editor, desktop and AI assistant settings for Linux (Omarchy), macOS and Windows. The
+repository is public. `ai/README.md` explains the assistant part, `PLATFORMS.md` the checks for each
+system.
+
+## Goals
+
+1. **대협's turn comes back only for what 대협 alone can decide or do.** Reach 0 questions about
+   something already allowed; count them in the transcripts.
+2. **Nothing private or unapproved leaves the machine.** Reach 0 cases.
+3. **The harness never keeps 대협 waiting.** Its own hooks take about 30 ms for a prompt and 5 ms for
+   a command. Stay under 100 ms; a turn that changed no file ends without a test run.
+4. **The same request gives the same result** in Claude Code and Codex, on all three systems.
+
+## Principles
+
+When options both work, choose by these and name the line that decided. When 대협 overturns a choice,
+change the line in the same work.
+
+- **Delete over keep.** Unused, replaced or finished things go, backups and leftovers included; git
+  brings them back. What 대협 chose and brought in stays until 대협 drops it, used or not.
+- **Redesign over patch** when the premise is old. The size of the change is no objection.
+- **The smallest mechanism over the complete one.** A line before a skill, a skill before a hook, a
+  hook before a program. Drop machinery that costs more upkeep than the mistake it prevents.
+- **What others have proved over our own experiments.** Look outside first, test once, and take
+  advice only where it changes a result here.
+- **One form for every tool, language and system** over the best one for each.
+- **Do it yourself over handing 대협 steps:** clicks, downloads, sign-in pages, long pastes. Leave
+  only what needs 대협's hands or password.
+- An example 대협 gives stands for its whole kind. Find and handle the rest too.
+- Finish what the work turns up in the same run. "Noted for later" is no end state; what 대협 put off
+  stays out until 대협 brings it back.
+- Tools taken from outside follow their latest release, checked at every pull.
+- After a defect, say which check should have caught it, and add that one.
+- What belongs to one machine stays untracked, in the `private` files.
+
+Never:
+
+- Commit a secret. [check: githooks/pre-commit]
+- Publish beyond the standing permission. [check: ai/lib/publish-guard.sh]
+- Let an agent commit when a suite failed or could not run. [check: githooks/pre-commit]
+- Let the text that every session reads grow past its limit. [check: ai/lib/always-read.test.mjs]
+- Edit a deployed copy instead of its source. [unchecked: pre-commit prints the settings that differ,
+  the author reads it]
+- Write 대협's words or private project names into this public repository. [unchecked: the author
+  reads the diff for them]

@@ -36,7 +36,6 @@ const self = "ai/lib/repo-suites.test.mjs";
 // repo-suites.sh or a test beside it.
 const UNTESTED = {
   "ai/.gitignore": "ignore list",
-  "ai/lib/verify-agents-md-size.sh": "bootstrap.sh runs it on every deploy and its test replaces it with a stub",
   "claude/.gitignore": "ignore list",
   "claude/hooks/notify.sh": "drives the desktop notifier; the Stop tests replace it with a stub",
   "claude/keybindings.json": "read by Claude Code alone",
@@ -57,10 +56,10 @@ test("every script, source and setting selects a suite or is listed as untested"
 
 // Names a test uses for the files of its own fixture that also exist here.
 const FIXTURE_NAMES = {
-  "ai/lib/bootstrap-backup.test.mjs": ["ai/lib/verify-agents-md-size.sh", "claude/scripts/bootstrap.sh", "codex/scripts/bootstrap.sh", "notifier/linux/build.sh", "notifier/macos/build.sh"],
+  "ai/lib/bootstrap-backup.test.mjs": ["claude/scripts/bootstrap.sh", "codex/scripts/bootstrap.sh", "notifier/linux/build.sh", "notifier/macos/build.sh"],
   "ai/lib/bootstrap-deploy.test.mjs": ["ai/AGENTS.manifest", "ai/PERSONAL.md", "claude/CLAUDE.md", "claude/settings.json", "codex/DEVGUARD.md", "notifier/linux/build.sh", "notifier/macos/build.sh"],
   "ai/lib/git-hooks.test.mjs": ["ai/scripts/bootstrap.sh", "ai/scripts/sync-back.sh", "ai/scripts/vendor.sh"],
-  "ai/lib/sync-back-settings.test.mjs": ["ai/lib/repo-suites.sh", "claude/settings.json"],
+  "ai/lib/sync-back-settings.test.mjs": ["ai/lib/repo-suites.sh", "claude/settings.json", "codex/scripts/pre-commit-sensitive-scan.sh"],
 };
 
 test("a test runs when a file it names changes", () => {

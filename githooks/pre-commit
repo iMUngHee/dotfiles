@@ -11,10 +11,20 @@ if [ -n "$(git diff --cached --name-only -- ai/ claude/ codex/)" ]; then
     "$root/ai/scripts/sync-back.sh" --check || true
 fi
 
-# An agent's commit is tested before it exists: a change made through its shell
+# An agent's commit is checked before it exists: a change made through its shell
 # reaches no other check. Claude Code sets CLAUDECODE and Codex CODEX_THREAD_ID
 # in the shells they open. A person's commit is left to them.
-if [ -n "${CLAUDECODE:-}${CODEX_THREAD_ID:-}" ] && ! "$root/ai/lib/repo-suites.sh" commit; then
-    echo "[pre-commit] refused: a suite fails on the staged content" >&2
+[ -n "${CLAUDECODE:-}${CODEX_THREAD_ID:-}" ] || exit 0
+
+"$root/codex/scripts/pre-commit-sensitive-scan.sh"
+case $? in
+    0) ;;
+    2) echo "[pre-commit] the scan warns: ask 대협 before this commit is pushed" >&2 ;;
+    *) echo "[pre-commit] refused: the staged content holds a secret, or could not be scanned" >&2
+       exit 1 ;;
+esac
+
+if ! "$root/ai/lib/repo-suites.sh" commit; then
+    echo "[pre-commit] refused: a suite failed or could not run on the staged content" >&2
     exit 1
 fi

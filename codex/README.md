@@ -28,7 +28,7 @@ Called from `ai/scripts/bootstrap.sh` (or directly).
    - appends `codex/DEVGUARD.md` as the Codex-only addendum
    - `AUTO-GENERATED` header — direct edits are lost
    - written with mode 0600, like `config.toml`
-   - the orchestrator then runs `ai/lib/verify-agents-md-size.sh`, which fails when the file is over this repository's budget. Codex itself does not cut this file
+   - `ai/lib/always-read.test.mjs` keeps the source text within this repository's budget. Codex itself does not cut this file
 
 2. **`~/.codex/config.toml`** deep-merged with `config.toml.template`:
    - template keys override; the retired `experimental_network` table and legacy top-level hook arrays are removed; other user/machine keys (trust levels, NUX counters, MCP servers of your own, etc.) survive
@@ -49,7 +49,7 @@ Called from `ai/scripts/bootstrap.sh` (or directly).
 
 `config.toml.template` is the list of the keys that always match the repo. What the values are for:
 
-- `project_doc_max_bytes` limits a project's own AGENTS.md. The budget check for the global file borrows the number.
+- `project_doc_max_bytes` limits a project's own AGENTS.md.
 - `check_for_update_on_startup` is off: the package manager owns Codex updates.
 - `approval_policy`, `approvals_reviewer` and `sandbox_mode` give maximum local autonomy: no approvals, no sandbox.
 - `[desktop]` keeps the automatic import from Claude Code off, and leaves its hooks out should the import be turned on.
@@ -208,4 +208,4 @@ Skill SKILL.md files use the same frontmatter as Claude (`name`, `description`, 
 
 ## Sandbox
 
-Codex skills that write to disk should declare the sandbox they need in their SKILL.md `Rules` section, as the shared `worktree` skill (`ai/skills/worktree`) does.
+A Codex skill that writes to disk says in its SKILL.md which sandbox it needs. The worktree engine needs a workspace-write session that includes `.agents/worktrees`.

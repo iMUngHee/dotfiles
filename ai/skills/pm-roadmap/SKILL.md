@@ -1,6 +1,6 @@
 ---
 name: pm-roadmap
-description: "Manage a project's per-task backlog under .agents/tasks/ and generate the next-task kickoff prompt: show what to work on next, add or close items. Reads are model-invocable; writes also fire from design and retro lifecycle gates. Skip planning a specific task (design) and closing a landed plan (retro)."
+description: "Manage the per-task backlog under .agents/tasks/: show what to work on next, add or close items, write the kickoff prompt for the next task. Skip planning one task (design) and closing a landed plan (retro)."
 argument-hint: "list | tree | get <id> | next [id] | validate | task ... | add ... | plan ... | note <KEY> <id> <text|-> | retitle <KEY> <id> <title|-> | reorder <KEY> <id> <order|-> | approve <KEY> <id> | persist <KEY> <id> <plan> | complete <KEY> <id> --plan P --status done|dropped | reclassify <KEY> <id> --plan P --status done|dropped [--reason T] | plan-step <check|uncheck> <plan> <N> | select --plan P | worktree <resolve|ensure|validate|prune> | archive-plans [--dry-run] | expunge <KEY> <id> [--force] | triage ... | memory ..."
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: false
