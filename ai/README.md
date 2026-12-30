@@ -6,7 +6,7 @@ Single source of truth for **tool-agnostic** rules, memory, and skills shared be
 
 ```
 ai/
-├── PERSONAL.md                 # Collaboration rules (addressing, file modification, response style, etc.)
+├── PERSONAL.md                 # Collaboration rules (addressing, response style, etc.)
 ├── guardrails.md               # Verification, absence proofs, scope resolution, pre-implementation gate
 ├── AGENTS.manifest             # Concat order for ~/.codex/AGENTS.md build
 ├── evals/                      # Replay synthetic failures against rule variants. See evals/README.md for the manual runner.
@@ -95,8 +95,8 @@ rule is narrow on Claude and always-on for Codex; write one only when that asymm
 acceptable.
 
 Only `portability.md` is path-scoped today. Do not scope a rule that applies to any change:
-`testing.md` and `rationalization.md` once had `paths:` lists, and a list of source
-extensions always misses some (`.mjs` and `.ps1` were not in it).
+`testing.md` once had a `paths:` list, and a list of source extensions always misses some
+(`.mjs` and `.ps1` were not in it).
 
 ## Skill naming
 

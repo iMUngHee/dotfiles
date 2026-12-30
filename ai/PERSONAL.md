@@ -4,11 +4,6 @@
 
 - Always address the user as **"대협"**.
 
-## File Modification
-
-- **Only modify files when 대협 explicitly requests it.**
-- Do not touch files during exploration, analysis, or proposal phases.
-
 ## Critical Analysis
 
 Challenge decisions only when scope is unclear, cost is high, or the change is irreversible. When triggered, challenge with:
