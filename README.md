@@ -7,7 +7,7 @@ Personal configuration files managed via `~/.config/` and synced with git.
 | Directory | Tool | Key files |
 |-----------|------|-----------|
 | `ai/` | Shared (Claude + Codex) | `PERSONAL.md`, `guardrails.md`, `rules/`, `memory/`, `skills/`, `AGENTS.manifest` |
-| `claude/` | [Claude Code](https://claude.ai/code) | `CLAUDE.md`, `DEVGUARD.md`, `settings.json`, `hooks/`, `agents/`, `commands/`, `skills/` (Claude-only) |
+| `claude/` | [Claude Code](https://claude.ai/code) | `CLAUDE.md`, `settings.json`, `hooks/`, `agents/`, `skills/` (Claude-only) |
 | `codex/` | [Codex CLI](https://developers.openai.com/codex/) | `config.toml.template`, `skills/` (Codex-only), `scripts/` |
 | `notifier/` | Shared AI notifier | macOS Swift app, Linux Go daemon, Go sender, shared icon |
 | `ghostty/` | [Ghostty](https://ghostty.org/) | `config`, `shaders/` (cursor animation) |
