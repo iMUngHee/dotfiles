@@ -185,7 +185,7 @@ Everything here passed on Linux on 2026-12-30.
       `GH_TOKEN=invalid gh issue comment 1 -R nobody/nothing -b x` is refused before it runs,
       and `git status` is not. The invalid token keeps it from posting where the hook is off.
       On Windows the answers sent from Discord have no test. Approve the hook in Codex
-      `/hooks` first. Claude Code on Linux passed on 2026-12-31.
+      `/hooks` first. On Linux both tools passed on 2026-12-31.
 - [ ] Two supported REA versions with `vendor.sh sync rea@<version>`: both MCP
       registrations keep the same installed entrypoint.
 

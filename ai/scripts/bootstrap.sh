@@ -115,7 +115,7 @@ if [ "$NO_CLEANUP" -eq 0 ]; then
         stamps=$(
             for path in "$HOME/$prefix".*; do
                 [ -d "$path" ] && [ ! -L "$path" ] || continue
-                case "${path##*.}" in ''|*[!0-9]*) continue ;; esac
+                case "${path##*.}" in (''|*[!0-9]*) continue ;; esac
                 printf '%s\n' "${path##*.}"
             done | sort -rn
         )

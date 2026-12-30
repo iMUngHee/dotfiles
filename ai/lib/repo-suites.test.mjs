@@ -27,8 +27,9 @@ const suitesFor = (...paths) => {
 };
 
 const tracked = execFileSync("git", ["-c", "core.quotePath=false", "ls-files"], { cwd: repo, encoding: "utf8" }).split("\n").filter(Boolean);
-// This file runs for every script, so it says nothing about a script being tested.
+// These run for every script, so they say nothing about a script being tested.
 const self = "ai/lib/repo-suites.test.mjs";
+const FOR_EVERY_SCRIPT = [self, "ai/lib/bash-3.test.mjs"];
 
 // ── The table against the repository ───────────────────────────────────────────
 
@@ -49,8 +50,8 @@ const UNTESTED = {
 };
 
 test("every script, source and setting selects a suite or is listed as untested", () => {
-  const files = tracked.filter((path) => /^(ai|claude|codex|githooks|lib)\//.test(path) && !path.endsWith(".md") && path !== self);
-  const without = files.filter((path) => suitesFor(path).every((suite) => suite === self));
+  const files = tracked.filter((path) => /^(ai|claude|codex|githooks|lib)\//.test(path) && !path.endsWith(".md") && !FOR_EVERY_SCRIPT.includes(path));
+  const without = files.filter((path) => suitesFor(path).every((suite) => FOR_EVERY_SCRIPT.includes(suite)));
   assert.deepEqual(without.sort(), Object.keys(UNTESTED).sort());
 });
 

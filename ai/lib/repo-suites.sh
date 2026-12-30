@@ -29,6 +29,7 @@ table() {
 ai/evals/grade.test.mjs <- ai/evals/*
 ai/lib/agent-definitions.test.mjs <- claude/agents/*.md
 ai/lib/always-read.test.mjs <- AGENTS.md ai/AGENTS.manifest ai/PERSONAL.md ai/guardrails.md ai/rules/*.md ai/skills/*/SKILL.md claude/CLAUDE.md claude/rules/* claude/skills/*/SKILL.md codex/DEVGUARD.md codex/skills/*/SKILL.md
+ai/lib/bash-3.test.mjs <- *.sh githooks/* ai/skills/pm-roadmap/pm ai/skills/project-bootstrap/assets/pre-push
 ai/lib/bootstrap-backup.test.mjs <- ai/scripts/bootstrap.sh ai/lib/verify-no-residual-tokens.sh
 ai/lib/bootstrap-deploy.test.mjs <- claude/scripts/bootstrap.sh codex/scripts/bootstrap.sh codex/config.toml.template
 ai/lib/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh

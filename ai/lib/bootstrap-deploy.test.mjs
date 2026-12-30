@@ -218,7 +218,8 @@ test("Claude first install tolerates Windows path conversion in jq string argume
           shift
         fi
       done
-      command jq "\${args[@]}"
+      # Under set -e, bash 3.2 exits when a program run by "command" fails.
+      "$(type -P jq)" "\${args[@]}"
     }
     export -f jq
   `);
