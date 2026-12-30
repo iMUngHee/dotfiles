@@ -1,14 +1,11 @@
 # Finding work
 
-Use this when 대협 asks what would be worth doing. The answer is about three candidates that nobody
-had to point out. Read only, and start none of them.
+When 대협 asks for ideas, investigate read-only and offer about three solid candidates.
+Start none. Check all four sources.
 
-## Where to look
-
-Go through all four. The first two find what a list, a plan or the git log never shows.
-
-1. **What 대협 had to say more than once.** These files hold only what 대협 typed, so read them in full
-   instead of searching the transcripts for words you already expect.
+1. Read the full prompt histories for repeated corrections across sessions, instructions repeated
+   until followed and unmet wishes. For shared tools or settings include every project's prompts.
+   Look for workarounds in `.agents/tasks/*/memory.md` and `~/.claude/projects/*/memory/`.
 
    ```bash
    root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -16,58 +13,35 @@ Go through all four. The first two find what a list, a plan or the git log never
    jq -r '"\(.ts | strftime("%F")) \(.text)"' ~/.codex/history.jsonl   # records no folder
    ```
 
-   Look for the same correction in two sessions, an instruction repeated until it worked, and a wish
-   nobody took up. People complain about a tool where they use it: when the project is a tool or a
-   configuration for other projects, read the prompts of every project. Then read the notes sessions
-   left: `.agents/tasks/*/memory.md`, and `~/.claude/projects/*/memory/` where Claude Code kept its own. A
-   written workaround is a defect nobody repaired.
-2. **The tree as a stranger sees it.** List the folders with the most files, then open them.
+2. Open the busiest folders. Describe each in one sentence. An “and” suggests mixed purposes.
+   Compare siblings for unmatched files. Find misleading names and unused files.
 
    ```bash
    git ls-files | sed 's#[^/]*$##' | sort | uniq -c | sort -rn | head -20
    ```
 
-   Say in one sentence what each folder is for. A folder that needs an "and" mixes purposes. Put
-   folders of the same kind side by side and ask about each file that only one of them has. Look also
-   for a name that no longer fits what is inside and for things nothing refers to.
-3. **What was called done, against the goal it served.** Take the goals in `AGENTS.md`, the promises
-   in the README and the plans closed last. Try the one that matters most and see whether it holds.
-4. **The best of its kind.** Compare with one outside example or the newest release of what the
-   project builds on. Keep only what fills a gap found here.
-
-## What counts
-
-Drop a candidate unless all of these hold:
-
-- You can show it: dates and words from the record, a path, or a command with its count.
-- It is still true now. Look for a later commit, test or document that settled it.
-- 대협 did not turn it down or put it off.
-
-Put first what costs 대협 the most turns. Three sure ones are worth more than nine with noise.
+3. Compare recently closed plans with `AGENTS.md` goals and README promises. Try the most important one.
+4. Compare a leading outside example or the latest upstream release. Keep only ideas filling local gaps.
 
 ## What to offer
 
-For each candidate, give what is wrong, the evidence, the repair, and one line on what will be
-different.
+Verify each problem still exists against later commits, tests and docs. Exclude rejected or deferred
+work. Rank by turns cost to 대협. Give the problem, dated words, path or command and count as evidence,
+the repair and one line on its effect. Prefer fewer solid candidates to padding.
 
-Then list what the tree showed under its own heading, one line each with the path: folders to sort,
-names that no longer fit, files only one sibling has, things nothing refers to. Leave none out for
-being small. 대협 otherwise finds these by opening the folder.
-
-Say which one you would take first and leave the choice to 대협. Add what 대협 picks with `pm add`.
+Under a separate heading list **every** tree finding, however small, one line per path.
+Recommend the first change. Let 대협 choose and add the selection with `pm add`.
 
 ## Repairs that last
 
-A mistake or a complaint that came twice needs a repair that makes a third time impossible. The first
-time, the smallest mechanism is enough. After that, take the first of these that works, and say why
-the ones before it do not:
+Use the smallest mechanism the first time. On repetition prevent a third occurrence.
+Choose the first effective repair and explain why earlier ones fall short.
 
-1. Structure: one owner, one way to do it, the old way deleted.
-2. A type or an interface that cannot express the mistake, or an error that names the right way.
-3. A check in the hook or CI that runs by itself.
-4. A test of the behavior.
-5. Text, for judgment only. Nothing fails when an agent skips it.
+1. One owner and one path. Delete the old path.
+2. A type or interface excluding the mistake, or an error naming the correct action.
+3. An automatic hook or CI check.
+4. A behavior test.
+5. Text only for judgment calls.
 
-Show that the check or test fails on the mistake that really happened. A note that tells the next
-session how to work around a defect is not a repair. When the cause is in another repository of
-대협, the repair belongs there: name that repository and the change.
+Reproduce the actual failure with the check or test. A workaround note leaves the defect.
+If the cause belongs in another repository of 대협, name that repository and the change it needs.
