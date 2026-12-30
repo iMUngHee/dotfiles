@@ -130,7 +130,7 @@ skip() {
 
 # run_one <label> <dir> <command>...: runs it there and prints the result.
 run_one() {
-  local label="$1" dir="$2"
+  local label="$1" dir="$2" count
   shift 2
   if (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1; then
     printf 'PASSED %s\n' "$label"
@@ -140,9 +140,11 @@ run_one() {
     # Node lists the failures once more at the end, after every passing test.
     if grep -q 'failing tests:$' "$TEMP/output"; then
       sed -n '/failing tests:$/,$p' "$TEMP/output" > "$TEMP/failures"
-      # Every name first: the details are cut short.
+      # Every name first, then an equal share of the lines for each: a long
+      # failure must not hide the reasons of the others.
       grep '^✖ ' "$TEMP/failures" | tail -n +2
-      head -n 60 "$TEMP/failures"
+      count=$(grep -c '^test at ' "$TEMP/failures")
+      awk -v share=$(( 90 / (count ? count : 1) )) '/^test at /{ n = 0 } n++ < (share < 9 ? 9 : share)' "$TEMP/failures" | head -n 110
     else
       tail -n 40 "$TEMP/output"
     fi

@@ -61,11 +61,13 @@ const guard = (command, cwd = "mine", rules = "guard", more = {}) => new Promise
   child.stdin.end(JSON.stringify({ cwd: join(root, cwd), tool_name: "Bash", tool_input: { command }, ...more }));
 });
 
+// Bash drops the backslashes of an unquoted Windows path.
+const typed = root.replaceAll("\\", "/");
 const PASSES = {
   "to a repository of the owner": [
     "git push", "git push -q -u origin main v0.2.5 2>&1 | tail -3", "git push origin HEAD:refs/heads/agent/ci", "git push https://github.com/owner/new main",
-    ["git push origin main", "ssh"], ["git push fork fix", "fork"], [`cd ${root}/fork && git push -u fork fix`, "mine"], [`git -C ${root}/ssh push -q origin main`, "fork"],
-    [`W=${root}/mine; cd $W && git push origin main`, "fork"], [`cd ../mine\ngit push`, "fork"], [`(cd ../fork; ls); git push`, "mine"],
+    ["git push origin main", "ssh"], ["git push fork fix", "fork"], [`cd ${typed}/fork && git push -u fork fix`, "mine"], [`git -C ${typed}/ssh push -q origin main`, "fork"],
+    [`W=${typed}/mine; cd $W && git push origin main`, "fork"], [`cd ../mine\ngit push`, "fork"], [`(cd ../fork; ls); git push`, "mine"],
     ["gh release create v1 -R owner/engine --verify-tag --title 'v1 (a & b)' --notes-file /tmp/n.md x.tar.gz", "fork"],
     ['R=owner/release; V=v1; url=$(gh issue comment 9 --repo $R --body-file /tmp/c.md); echo "$url"', "release"],
     ["gh issue comment 7 -R owner/release --body-file $C && gh issue close 7 -R owner/release --reason completed", "release"],
@@ -77,7 +79,7 @@ const PASSES = {
     "git push -f origin agent/ci", "git push -q -f origin HEAD:refs/heads/agent/ci", "git push --force-with-lease=agent/ci:ea751bb origin +HEAD:agent/ci",
     "git push origin --delete agent/ci agent/ci-2", "git push origin :agent/ci :refs/heads/agent/ci-2",
   ],
-  "from a script to a repository of the owner": [["./publish.sh --yes 2>&1 | tail -20", "release"], ["bash publish.sh", "release"], [`${root}/release/publish.sh`, "release"]],
+  "from a script to a repository of the owner": [["./publish.sh --yes 2>&1 | tail -20", "release"], ["bash publish.sh", "release"], [`${typed}/release/publish.sh`, "release"]],
   "nothing": [
     "git push --dry-run origin main", ["git push -n", "fork"], "git status", "rg -n 'git push --force' src", 'git commit -m "docs: say when to git push --force origin main"',
     "git commit -F - <<'E'\nfix: x\n\ngit push --force upstream main\nE", "cat > a.sh <<'E'\ngit push -f origin main\nE\nls", "echo 'gh release delete v1'; # git push -f", "./check.sh",
@@ -88,7 +90,7 @@ const PASSES = {
 };
 const REFUSES = {
   "to a repository of someone else": [/upstream\/engine.*대협/, [
-    ["git push", "fork"], ["git push origin fix", "fork"], "git push https://github.com/upstream/engine main", "git push git@github.com:upstream/engine.git main", [`cd ${root}/fork\ngit push`, "mine"],
+    ["git push", "fork"], ["git push origin fix", "fork"], "git push https://github.com/upstream/engine main", "git push git@github.com:upstream/engine.git main", [`cd ${typed}/fork\ngit push`, "mine"],
     ["FORK_REMOTE=https://github.com/upstream/engine ./publish.sh", "release"], ["./publish.sh fork", "fork"], ["gh pr create --fill", "fork"], ["gh pr create --fill", "partial"], ["gh issue comment 3 -b hi", "partial"],
     ["git push -f origin agent/ci", "fork"], ["gh issue comment 1 -b hi", "release"],
     "gh issue comment 1 -R upstream/engine -b hi", "gh issue close 1 --repo=https://github.com/upstream/engine", "gh pr comment https://github.com/upstream/engine/pull/4 -b hi",

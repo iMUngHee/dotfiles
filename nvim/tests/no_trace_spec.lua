@@ -162,7 +162,8 @@ case("no backup is made of a token file, even beside it", function()
   local keep = "set backupskip= backup backupdir=."
   for _, name in ipairs({ "/token.txt", "/notes.txt" }) do
     write(dir .. name, "fakeOLD7\n")
-    s.run("scratch", keep, "edit " .. vim.fn.fnameescape(dir .. name), "normal! Ax", "write")
+    -- On Windows ":edit" expands "$HOME" even after fnameescape().
+    s.run("scratch", keep, ("execute 'buffer' bufadd('%s')"):format(dir .. name), "normal! Ax", "write")
     eq(vim.fn.readfile(dir .. name), { "fakeOLD7x" }, "saved" .. name)
   end
   eq(vim.fn.filereadable(dir .. "/token.txt~"), 0, "token file")

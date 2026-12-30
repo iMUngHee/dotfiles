@@ -152,7 +152,16 @@ test("run reports each suite, keeps going after a failure and exits 1", () => {
   assert.match(failed.output, /one says good/);
   assert.match(failed.output, /bad/);
 
+  const file = join(dirname(f.skill("one")), "skill.test.mjs");
+  const working = readFileSync(file, "utf8");
+  writeFileSync(file, 'import test from "node:test";\ntest("one", () => { throw new Error("long\\n".repeat(200)); });\n');
+  writeFileSync(f.skill("two"), "another reason\n");
+  const both = repoSuites(f.main, "run", paths);
+  assert.match(both.output, /long\n[\s\S]*another reason/, "a long failure does not hide the next one");
+
+  writeFileSync(file, working);
   writeFileSync(f.skill("one"), "good\n");
+  writeFileSync(f.skill("two"), "good\n");
   const passed = repoSuites(f.main, "run", paths);
   assert.equal(passed.status, 0, passed.output);
   assert.match(passed.output, /^PASSED .*one\/skill\.test\.mjs.*two\/skill\.test\.mjs$/m);
