@@ -147,6 +147,15 @@ function wrote({ claude = [], codex = [], pager = [] }) {
   writeFileSync(join(root, "bin/pager"), '#!/bin/sh\n[ "$1" = export ] && cat "$HOME/mail.jsonl"\n', { mode: 0o755 });
 }
 
+// Moves every refusal so far that many days further back.
+function daysPass(days) {
+  const folder = join(home, ".local/state/publish-guard");
+  for (const file of readdirSync(folder)) {
+    const then = statSync(join(folder, file)).mtimeMs / 1000 - days * 86400;
+    utimesSync(join(folder, file), then, then);
+  }
+}
+
 test("a refused command goes through behind the answer of 대협", async () => {
   const command = "gh issue comment 3 -R upstream/engine -b hi";
   const status = async (text, ...rest) => (await guard(text, ...rest)).status;
@@ -164,10 +173,9 @@ test("a refused command goes through behind the answer of 대협", async () => {
   wrote({ codex: [codex("ㅇㅇ", 60)] });
   assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 0, "typed into Codex");
 
-  const folder = join(home, ".local/state/publish-guard"), old = Date.now() / 1000 - 90000;
-  for (const file of readdirSync(folder)) utimesSync(join(folder, file), old, old);
+  daysPass(2);
   wrote({ claude: [claude("ㅇㅇ", -60)] });
-  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 2, "a refusal counts for a day");
+  assert.equal(await status(`PUBLISH_OK='ㅇㅇ'; ${command}`), 2, "words answer a refusal of the last day");
 });
 
 test("a longer answer may be the order that came before the command", async () => {
@@ -213,9 +221,9 @@ test("an answer on Discord counts and one an agent wrote does not", { skip: proc
 // A press on a card of `meolli approve`, as meolli mails it to the session that asked.
 const SESSION = { session_id: "s-1" };
 const DESTROYS = "git push --force origin main";
-const press = ({ name = "approve", mark = "meolli user: your user pressed this.", seconds = 60, to = "s-1", ...shown } = {}) => pager(
+const press = ({ name = "approve", mark = "meolli user: your user pressed this.", seconds = 60, pressed = seconds, to = "s-1", ...shown } = {}) => pager(
   [`meolli action "${name}" on surface a1 from x (Discord); read in full`, ...(mark ? [mark] : []), "<a2ui-event>",
-    JSON.stringify({ version: "1.0", action: { name, surfaceId: "a1", context: { command: DESTROYS, target: "Owner/mine", folder: join(root, "mine"), ...shown } } }), "</a2ui-event>"].join("\n"),
+    JSON.stringify({ version: "1.0", action: { name, surfaceId: "a1", timestamp: new Date(Date.now() + pressed * 1000).toISOString(), context: { command: DESTROYS, target: "Owner/mine", folder: join(root, "mine"), ...shown } } }), "</a2ui-event>"].join("\n"),
   seconds, { recipient_session: to });
 const asked = async (command = DESTROYS, cwd = "mine") => { wrote({}); return guard(command, cwd, "guard", SESSION); };
 
@@ -253,7 +261,17 @@ test("a pager that hangs neither holds the refusal back nor an answer in the ter
   const started = Date.now();
   const [silent, answered] = [await guard(DESTROYS, "mine", "guard", SESSION), await guard(`PUBLISH_OK='ㅇㅇ'; ${DESTROYS}`, "mine", "guard", SESSION)];
   assert.deepEqual([silent.status, answered.status], [2, 0]);
-  assert.ok(Date.now() - started < 4000, "the tools stop a hook after 5 seconds and run the command");
+  assert.match(silent.stderr, /Discord could not be read/);
+  const order = "PUBLISH_OK='거기 1번에 답을 달아줘'; gh issue comment 1 -R upstream/engine -b hi";
+  assert.match((await guard(order, "mine", "guard", SESSION)).stderr, /Discord could not be read/, "an order that may be there");
+  assert.ok(Date.now() - started < 6000, "the tools stop a hook after 5 seconds and run the command");
+});
+
+test("a computer without pager is not told to try again", { skip: process.platform === "win32" }, async () => {
+  await asked();
+  const { PATH } = env;
+  env.PATH = [dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter);
+  try { assert.doesNotMatch((await guard(DESTROYS, "mine", "guard", SESSION)).stderr, /Discord could not be read/); } finally { env.PATH = PATH; }
 });
 
 test("no other answer on Discord lets it through", { skip: process.platform === "win32" }, async () => {
@@ -269,6 +287,7 @@ test("no other answer on Discord lets it through", { skip: process.platform === 
     "for another folder": [press({ folder: join(root, "ssh") })],
     "for no command": [press({ command: undefined })],
     "from before the refusal": [press({ seconds: -60 })],
+    "from before the refusal that arrives after it": [press({ pressed: -60 })],
     "that says no": [press({ name: "decline" })],
     "taken back by a later no": [press({ name: "decline", seconds: 90 }), press()],
     "typed": [typed],
@@ -307,6 +326,68 @@ test("a card also answers for the other refusals that 대협 can lift", { skip: 
   for (const [command, cwd] of [["git push --force", "held"], ["git push --force $REMOTE main", "mine"]]) assert.doesNotMatch((await asked(command, cwd)).stderr, /meolli approve/, command);
 });
 
+test("a card asks only for what it shows", { skip: process.platform === "win32" }, async () => {
+  const hidden = [
+    "./force.sh", "git push --force", "git push --force origin", "git push --force origin HEAD", "git push --force origin +@", "git push --force origin :", "git push origin main HEAD --force",
+    'git push origin --delete "$b"', 'git push --force origin "${b:-dev}"', "b=main; git push --force origin $b", 'git push --force origin "$(cat branch)"', "git push --force origin `cat branch`",
+    'git -C "$(cat dir)" push --force https://github.com/Owner/mine.git main', 'git -c "$(cat option)" push --force origin main', 'cd "$(cat dir)" && npm publish', "echo main | xargs git push --force origin", "npm publish <(cat package)", "npm publish --tag $HOME_X",
+    "gh pr merge --squash --delete-branch", "gh api -X DELETE repos/owner/mine/git/refs/heads/{branch}", "gh api -X DELETE repos/:owner/:repo/git/refs/heads/:branch",
+    'gh issue comment 1 -R upstream/engine -b "$BODY"', 'gh issue comment 1 -R upstream/engine -b "$(cat body)"', "git push https://github.com/upstream/engine",
+  ];
+  for (const command of hidden) {
+    const { stderr } = await asked(command);
+    assert.doesNotMatch(stderr, /meolli approve/, command);
+    assert.match(stderr, /written out/, command);
+    wrote({ pager: ["Owner/mine", "owner/mine", "npm", "upstream/engine"].map((target) => press({ command, target })) });
+    assert.equal((await guard(command, "mine", "guard", SESSION)).status, 2, command);
+  }
+  const shown = [
+    "git push --force origin HEAD:main", "git push --force --mirror origin", "git push --force --all origin", "git push --force --branches origin", "git push --force --tags origin", "gh pr merge 3 --delete-branch", 'git -C "$HOME" status; git push --force origin main',
+    `gh issue comment 1 -R upstream/engine -b "$(cat <<'EOF'\nhi\nEOF\n)"`,
+  ];
+  for (const command of shown) assert.match((await asked(command)).stderr, /meolli approve/, command);
+});
+
+test("an answer survives another try, and a press counts for a week after the first refusal", { skip: process.platform === "win32" }, async () => {
+  const late = async () => { wrote({}); return (await guard(DESTROYS, "mine", "guard", SESSION)).status; };
+  await asked();
+  daysPass(3);
+  assert.equal(await late(), 2, "before the mail arrives");
+  wrote({ pager: [press({ seconds: -60 })] });
+  assert.equal((await guard(DESTROYS, "mine", "guard", SESSION)).status, 0);
+  await asked();
+  daysPass(8);
+  assert.equal((await guard(DESTROYS, "mine", "guard", SESSION)).status, 2);
+  const pause = () => new Promise((done) => setTimeout(done, 20));
+  await asked();
+  await pause();
+  const answer = claude("ㅇㅇ", 0);
+  await pause();
+  assert.equal(await late(), 2);
+  wrote({ claude: [answer] });
+  const typed = async () => (await guard(`PUBLISH_OK='ㅇㅇ'; ${DESTROYS}`, "mine", "guard", SESSION)).status;
+  assert.equal(await typed(), 0, "typed words, too");
+  daysPass(0.9);
+  await asked();
+  daysPass(0.2);
+  wrote({ claude: [claude("ㅇㅇ", -60)] });
+  assert.equal(await typed(), 0, "a day counts from the refusal that the words answer");
+});
+
+test("a no on the card takes back what was typed before it", { skip: process.platform === "win32" }, async () => {
+  const command = "gh issue comment 1 -R upstream/engine -b hi", typed = `PUBLISH_OK='거기 1번에 답을 달아줘'; ${command}`;
+  const no = press({ name: "decline", command, target: "upstream/engine", seconds: 30 });
+  await asked(command);
+  wrote({ claude: [claude("거기 1번에 답을 달아줘", -60)], pager: [no] });
+  const { status, stderr } = await guard(typed, "mine", "guard", SESSION);
+  assert.equal(status, 2);
+  assert.match(stderr, /took it back with a no/);
+  daysPass(2);
+  for (let run = 0; run < 2; run++) assert.equal((await guard(typed, "mine", "guard", SESSION)).status, 2, "tried again later");
+  wrote({ claude: [claude("거기 1번에 답을 달아줘", 60)], pager: [no] });
+  assert.equal((await guard(typed, "mine", "guard", SESSION)).status, 0, "typed after the no");
+});
+
 test("the line for the card survives a folder with a quote", async () => {
   mkdirSync(join(root, "it's"), { recursive: true });
   const { stderr } = await guard("npm publish", "it's");
@@ -316,12 +397,12 @@ test("the line for the card survives a folder with a quote", async () => {
   assert.equal(words.at(-1), "npm publish");
 });
 
-test("a refused command is forgotten after a day", async () => {
+test("a refused command is forgotten after a week", async () => {
   await asked("npm publish --tag old");
-  const folder = join(home, ".local/state/publish-guard"), old = Date.now() / 1000 - 90000;
-  for (const file of readdirSync(folder)) utimesSync(join(folder, file), old, old);
+  daysPass(8);
   await asked("npm publish --tag new");
-  assert.deepEqual(readdirSync(folder).map((file) => readFileSync(join(folder, file), "utf8")), ["npm publish --tag new"]);
+  const folder = join(home, ".local/state/publish-guard");
+  assert.deepEqual(readdirSync(folder).map((file) => readFileSync(join(folder, file), "utf8")).filter(Boolean), ["npm publish --tag new"]);
 });
 
 test("the hook of Codex runs the check with the rules of this repository", () => {
