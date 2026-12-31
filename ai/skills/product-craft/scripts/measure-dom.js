@@ -3,18 +3,22 @@
    data-measure-ignore excludes a subtree; data-measure-wrap="allow" permits a wrapped label.
    data-measure-row opts a container into centre-line checks; data-measure-single-line
    opts text into wrap checks. Intentional scroll containers are excluded from overflow.
+   Call measureDOM() again after each interaction. Focus exposure samples hit targets,
+   not painted pixels. An exposed value of null means pointer events prevent the check.
    Cross-origin frames, closed shadow roots and canvas text need their own inspection. */
 (() => {
   window.measureDOM = ({ root = document.body, alignmentTolerance = 2, minTargetSize = 24 } = {}) => {
     const findings = [];
+    // Form fields can shadow methods and properties on their form.
+    const { checkVisibility } = Element.prototype;
+    const childrenOf = Object.getOwnPropertyDescriptor(Element.prototype, 'children').get;
     const visible = element => {
-      const style = getComputedStyle(element);
-      return !element.closest('[data-measure-ignore]') && style.visibility !== 'hidden'
-        && style.display !== 'none' && element.getClientRects().length > 0;
+      if (element.closest('[data-measure-ignore]')) return false;
+      // Closed details can still return client rectangles for their hidden contents.
+      if (checkVisibility) return checkVisibility.call(element, { checkOpacity: true, checkVisibilityCSS: true });
+      return getComputedStyle(element).visibility !== 'hidden' && element.getClientRects().length > 0;
     };
     const elements = [root, ...root.querySelectorAll('*')].filter(visible);
-    // A form field named "id" or "children" hides the form's own property.
-    const childrenOf = Object.getOwnPropertyDescriptor(Element.prototype, 'children').get;
     const name = element => element.getAttribute('id') ? `#${element.getAttribute('id')}` : (() => {
       const parts = [];
       for (let node = element; node && node !== root.parentElement; node = node.parentElement) {
@@ -24,6 +28,29 @@
       }
       return parts.join(' > ');
     })();
+    const exposed = element => {
+      if (!visible(element)) return false;
+      const pointer = getComputedStyle(element).pointerEvents !== 'none';
+      // Sample each fragment separately: the middle of a wrapped link can be empty.
+      for (const rect of element.getClientRects()) {
+        const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+        const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+        if (right <= left || bottom <= top) continue;
+        if (!pointer) return null;
+        const x = (left + right) / 2, y = (top + bottom) / 2;
+        const dx = Math.min(1, x - left), dy = Math.min(1, y - top);
+        const points = [[x, y], [left + dx, y], [right - dx, y], [x, top + dy], [x, bottom - dy]];
+        if (points.some(([x, y]) => element.contains(document.elementFromPoint(x, y)))) return true;
+      }
+      return false;
+    };
+    const active = document.activeElement;
+    let focus = null;
+    if (active && active !== document.body && root.contains(active) && !active.closest('[data-measure-ignore]')) {
+      const { width, height } = active.getBoundingClientRect();
+      focus = { element: name(active), width, height, exposed: exposed(active) };
+      if (focus.exposed === false) findings.push({ kind: 'focus-unseen', ...focus });
+    }
     const textRects = element => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       const rects = [];
@@ -86,7 +113,7 @@
         findings.push({ kind: 'clipped-text', element: selector });
       }
     }
-    const report = { units: 'CSS px', elementsMeasured: elements.length, findings,
+    const report = { units: 'CSS px', elementsMeasured: elements.length, focus, findings,
       limits: 'Heuristics: review findings for intent. Inspect frames, shadow roots and canvas separately.' };
     console.table(findings);
     return report;

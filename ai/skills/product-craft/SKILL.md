@@ -31,7 +31,7 @@ Pick the lightest that fits the work across all instances and say which.
 
 | Depth | When | What runs |
 | --- | --- | --- |
-| Touch-up | One local correction repeated wherever it applies | Experience check for affected objects, build, review |
+| Touch-up | One correction wherever it applies | Experience check for affected objects, build, review by operating the changed parts |
 | Screen | A new or reworked screen inside an existing product | Whole loop, materials limited to what the product does not already settle |
 | App | New product, multi-screen flow, or redesign | Whole loop |
 
@@ -101,10 +101,9 @@ it before writing UI code and follow it on toolkit facts.
 
 ### 6. Review — `references/review.md`
 
-Rerun the same checks on affected screens with realistic data at full size. A fresh reviewer
-says what each screen and control is for and whether it looks dated beside the best of its
-kind and what came before. Fix and repeat up to the stopping rule in `review.md`. The output of
-the review is the evidence that the surface is done; having built it is not.
+Repeat the checks on affected screens with full-size, realistic data. Operate each changed part
+and show what happened. A fresh reviewer explains each screen and control and judges the build
+beside the best of its kind and its predecessor. Fix and repeat to the stopping rule in `review.md`.
 
 ## When the owner is away
 

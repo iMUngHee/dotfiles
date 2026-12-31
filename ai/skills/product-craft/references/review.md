@@ -48,13 +48,12 @@ toolbar, list row, dialog and form. In each, check:
 
 ## 2. Measure: do not trust the eye for geometry
 
-- **Web and web-based shells**: evaluate the contents of `<skill>/scripts/measure-dom.js` in the
-  page (browser console or the session's page-script tool) once its content has loaded, in each
-  state and at the narrowest and widest supported widths. It returns rows whose children's
-  centre lines differ, text that wraps where a single line was intended, overflow and
-  clipping, and undersized targets. It does not compare spacing: read the rectangles of a group
-  and its contents, and compare insets and gaps with the groups that play the same role.
-  Inspect frames, shadow roots and canvas separately.
+- **Web and web-based shells**: evaluate `<skill>/scripts/measure-dom.js` in the loaded page
+  at both width extremes. In each state and after focus moves, call `measureDOM()` for alignment,
+  wrapping, overflow, clipping, target sizes and focus exposure. Verify `focus-unseen` and
+  `exposed: null` on screen. Compare the gap from the focus ring to text with similar controls by eye.
+  Read the boxes of like groups and their contents to compare insets and gaps. Inspect frames,
+  shadow roots and canvas separately.
 - **Windows desktop**: `pwsh -NoProfile -NonInteractive -File <skill>/scripts/measure-uia.ps1 -ProcessId <pid>` (or
   `-WindowTitle '<pattern>'`) reads the accessibility tree and prints rows whose centre
   lines differ and elements outside the window; `-Full` adds every element's rectangle.
@@ -87,11 +86,12 @@ Last, measure the contract's values on the build, such as the row height taken f
 
 ## 4. Use it
 
-Walk every journey in the contract on the running build, step by step, by actually
-operating it: with the pointer where a user would use the pointer and the keyboard where
-they would use the keyboard. At each step confirm the user sees what the journey says.
-Record a step you could not perform as not replayed, not as passed. For each `yes` cell
-of the matrix, do it once, and check each component kind's baseline.
+Replay each journey and each matrix `yes` on the build with the expected pointer or keyboard
+actions. Check each component kind's baseline and what appears after each step. Even for
+a touch-up, operate the changed part in place. Select a map item, for instance, then click
+empty space and check that selection clears.
+Follow each legend entry to an example or the condition that reveals it. From a warning,
+find its cause. Record the result or mark the path unverified if you could not try it.
 
 Check the goal in the situation it names, the same way each round.
 
@@ -124,8 +124,7 @@ can now tell. Then give it only:
   and what the owner had before (the previous version, or an earlier prototype), without saying
   which is which,
 - one line on what the app is for, but not what any screen or control is for,
-- what would otherwise read as a defect: a focus ring from keyboard driving, what the sample
-  items are, the reading direction,
+- the input method, sample data and reading direction,
 - these questions, for every screen:
 
   1. *What is this screen for, and what did you look at first?*

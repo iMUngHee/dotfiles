@@ -20,9 +20,9 @@ Carry the contract's look and behaviour over into the project's own architecture
   step.
 - **Use the values exactly.** Do not round a 13px size to 14 or swap a reference colour for
   the toolkit's nearest default because it is handier.
-- **A shared value changes every screen that uses it.** When the work alters app-wide
-  tokens, theme resources or a shared component, capture and review every other screen too, and
-  restyle the shared pieces they show (dialogs, notifications, menus).
+- **Follow shared changes to every consumer.** Capture and review each screen that uses the
+  changed token, theme resource or component, including its dialogs, notifications and menus.
+  Fix the same defect wherever it occurs.
 - **Build each component kind once** and reuse it.
 - **Use the component library** for anything it provides, themed to the direction's values.
   Restyle through its supported means before replacing a control wholesale. A custom control

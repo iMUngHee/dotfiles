@@ -104,12 +104,70 @@ test('intent overrides, hidden subtrees and associated labels avoid false positi
   assert.deepEqual(report.findings.map(item => [item.kind, item.element]), [['target-size', '#tiny']]);
   assert.deepEqual(await evaluate('measureDOM({minTargetSize:0}).findings'), []);
 });
-test('fields named like form properties do not stop the measurement', { timeout: 30000 }, async () => {
+test('fields named like form properties or methods do not stop the measurement', { timeout: 30000 }, async () => {
   await navigate(pathToFileURL(join(directory, 'clean.html')).href);
   await evaluate(`document.body.insertAdjacentHTML('beforeend',
     '<form data-measure-row style="display:flex;align-items:flex-start">' +
+    '<input name="checkVisibility" type="hidden">' +
     '<input name="id" style="height:40px"><input name="children" style="height:60px"></form>')`);
   const report = await evaluate(measureSource);
   assert.deepEqual(report.findings.map(item => item.kind), ['alignment']);
   assert.match(report.findings[0].element, /form:nth-of-type/);
+});
+test('Tab finds a collapsed pane and measures its replacement after focus moves', async () => {
+  await navigate(pathToFileURL(join(directory, 'clean.html')).href);
+  await evaluate(`document.body.insertAdjacentHTML('afterbegin',
+    '<div id="pane" tabindex="0" style="width:160px;height:0;overflow:hidden">Source</div>')`);
+  const tab = async () => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await call('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    }
+  };
+  const initial = await evaluate(measureSource);
+  assert.deepEqual(initial.findings, []);
+  await tab();
+  assert.equal(await evaluate('document.activeElement.id'), 'pane');
+  const collapsed = await evaluate('measureDOM()');
+  assert.deepEqual(collapsed.findings.map(f => [f.kind, f.element]), [['focus-unseen', '#pane']]);
+  assert.deepEqual(collapsed.focus, { element: '#pane', width: 160, height: 0, exposed: false });
+  await tab();
+  const next = await evaluate('measureDOM()');
+  assert.equal(next.focus.exposed, true);
+  assert.equal(next.focus.height, 48);
+  assert.deepEqual(next.findings, []);
+});
+
+test('focus exposure accounts for clipping, covering, descendants and measurement scope', async () => {
+  await navigate(pathToFileURL(join(directory, 'clean.html')).href);
+  await evaluate(`document.body.insertAdjacentHTML('beforeend',
+    '<div id="clip" style="width:100px;overflow:hidden"><div id="item" tabindex="0" style="width:100px;height:40px">' +
+    '<span style="display:block;height:100%">Item</span></div></div>'); document.querySelector('#item').focus()`);
+  await evaluate(measureSource);
+  const focus = style => evaluate(`document.querySelector('#clip').style.cssText = ${JSON.stringify(style)}; measureDOM().focus`);
+  assert.equal((await focus('width:24px;overflow:hidden')).exposed, true);
+  assert.equal((await focus('height:0;overflow:hidden')).exposed, false);
+  assert.equal((await focus('opacity:0')).exposed, false);
+  assert.equal((await focus('position:fixed;top:-100px')).exposed, false);
+  assert.equal((await focus('pointer-events:none')).exposed, null);
+  await focus('');
+  await evaluate(`document.body.insertAdjacentHTML('beforeend',
+    '<div style="position:fixed;inset:0;background:white"></div>')`);
+  assert.equal(await evaluate('measureDOM().focus.exposed'), false);
+  assert.equal(await evaluate('measureDOM({root: document.querySelector(".row")}).focus'), null);
+  await evaluate(`document.querySelector('#clip').setAttribute('data-measure-ignore', '')`);
+  assert.equal(await evaluate('measureDOM().focus'), null);
+});
+
+test('a clipped tool label is reported only after expansion', async t => {
+  const resize = width => call('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+  t.after(() => resize(1280));
+  await resize(1100);
+  await navigate(pathToFileURL(join(directory, 'clean.html')).href);
+  await evaluate(`document.body.insertAdjacentHTML('afterbegin',
+    '<details><summary>Expand tools</summary>' +
+    '<div id="tools" style="width:40px;overflow:hidden;white-space:nowrap">Fit to screen</div></details>')`);
+  const initial = await evaluate(measureSource);
+  assert.deepEqual(initial.findings, []);
+  const expanded = await evaluate('document.querySelector("summary").click(); measureDOM()');
+  assert.ok(expanded.findings.some(f => f.kind === 'clipped-text' && f.element === '#tools'));
 });

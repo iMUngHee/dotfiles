@@ -41,10 +41,10 @@ screens, how they connect and what dominates each.
 
 ## 2. What the goal left out: objects × actions
 
-List every **object** a user can see or act on, the nouns of this app: a book, a bookmark, a page, a
-job, a message, a setting. For each, ask what people expect to do to such a thing, and look beyond
-the reference screenshots to related screens and help. Keep the columns that could apply and add
-those the domain brings (play, share, export, pin, retry).
+List every **object** people see or use, including marks and warnings. What would they expect
+to do with it? Look beyond screenshots to related screens and help. Keep applicable columns and
+add what the domain needs (play, share, retry). For **Open / explain**, start at the mark.
+Where can someone find what it means, when it appears or why the operation failed?
 
 | Object | Create / add | Open / explain | Rename / edit | Delete / remove | Move / sort | Find / filter | Select / let go | Undo | By mouse | By keyboard |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
