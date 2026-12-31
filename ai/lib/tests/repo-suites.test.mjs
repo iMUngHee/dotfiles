@@ -199,6 +199,21 @@ test("a Go failure stays visible above later passes", {
   assert.match(empty.output, /no tests ran/i);
 });
 
+test("the last 40 lines of Go and plain diagnostics report what was omitted", {
+  skip: isWindows && "shell stand-ins on PATH",
+}, () => {
+  const { root, main } = fixture();
+  for (const [runner, path] of [["go", "ai/tests/frontmatter"], ["nvim", "nvim/tests/file_ref_spec.lua"]]) {
+    mkdirSync(join(main, path), { recursive: true });
+    writeFileSync(join(root, runner), "#!/bin/bash\nfor i in {1..41}; do echo line-$i; done\nexit 1\n", { mode: 0o755 });
+    const result = repoSuites(main, "run", [path + "/fixture"], { ...baseEnv, PATH: root + ":" + baseEnv.PATH });
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.output, /^line-1$/m);
+    assert.match(result.output, /^line-41$/m);
+    assert.match(result.output, /TRUNCATED.*40 of 41 lines/);
+  }
+});
+
 test("each non-Node runner must report a passing test", { skip: isWindows && "shell stand-ins on PATH" }, () => {
   const { root, main } = fixture();
   const bin = join(root, "bin");
@@ -240,6 +255,8 @@ test("run reports each suite, keeps going after a failure and exits 1", () => {
   writeFileSync(f.skill("two"), "another reason\n");
   const both = repoSuites(f.main, "run", paths);
   assert.match(both.output, /long\n[\s\S]*another reason/, "a long failure does not hide the next one");
+
+  assert.match(both.output, /TRUNCATED.*\d+ of \d+ lines/);
 
   writeFileSync(file, working);
   writeFileSync(f.skill("one"), "good\n");
@@ -335,6 +352,23 @@ test("session checks only the files it is given that still differ from HEAD", ()
   const passed = repoSuites(f.main, "session", [notes]);
   assert.equal(passed.status, 0, passed.output);
   assert.match(passed.output, /^PASSED .*mine/);
+});
+
+test("session reports overlap with staged or untracked changes only for shared suites", () => {
+  const f = fixture("mine", "other");
+  writeFileSync(f.skill("mine"), "bad\n");
+  const notes = join(dirname(f.skill("mine")), "notes.md");
+  writeFileSync(notes, "new\n");
+  writeFileSync(f.skill("other"), "bad\n");
+  for (const staged of [false, true]) {
+    if (staged) f.git(f.main, "add", "ai/skills/mine/notes.md");
+    const failed = repoSuites(f.main, "session", [f.skill("mine")]);
+    assert.equal(failed.status, 1);
+    assert.match(failed.output, /SHARED .*mine\/skill\.test\.mjs/);
+    assert.doesNotMatch(failed.output, /other\/skill/);
+    const own = repoSuites(f.main, "session", [f.skill("mine"), notes]);
+    assert.doesNotMatch(own.output, /SHARED/);
+  }
 });
 
 test("session runs a linked worktree's suites on that worktree", () => {

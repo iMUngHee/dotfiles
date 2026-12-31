@@ -28,33 +28,18 @@ The CLI inherits cwd. Flag any directory mismatch. Never raise the 600-second ca
 Narrow scope first. Split only independent answers in parallel, preferably two, at most three
 at once. Feed each dependency's result into the next prompt. Keep integrated judgments in one call.
 
-For each call run `mktemp -d`. Stop if the path contains a single quote or newline.
-Use a file-writing tool to save the literal prompt in `prompt.txt` there. Pass it only on stdin.
-Never interpolate it into shell source, even quoted, in heredocs or in argv.
-Substitute only the directory for `PROMPT_DIR`. Remove file and directory even on failure.
-
-Use the logged-in account (`claude` then `/login` once for cached OAuth). No switching or fallback.
-Leave model and effort unset. Restricted mode ignores user, project and local settings.
-Keep MCP configurations and skills disabled. Preapprove only file readers and deny other permission
-requests. For files outside cwd add `--add-dir <containing-directory>`.
-If limited to the prompt, supply all needed excerpts, set `--tools ""` and omit `--allowedTools`.
+Run `bash "$HOME/.config/ai/lib/ask.sh" new` for each question. Use a file-writing tool
+to save the literal prompt in `prompt.txt` in the returned directory. Never put prompt
+text into shell source, a heredoc or an argument. Replace only PROMPT_DIR below.
+Keep the tool timeout at 720000 ms. The script passes stdin and removes the prompt.
 
 ```sh
-# macOS: gtimeout (brew install coreutils). Linux: timeout (GNU coreutils).
-TIMEOUT_BIN="$(command -v gtimeout || command -v timeout)" || {
-  echo "no timeout binary found (macOS: brew install coreutils)" >&2
-  exit 127
-}
-"$TIMEOUT_BIN" 600 claude -p \
-  --restricted --strict-mcp-config --disable-slash-commands \
-  --tools Read,Glob,Grep \
-  --allowedTools Read,Glob,Grep \
-  --permission-mode dontAsk \
-  --no-session-persistence \
-  --output-format text \
-  --append-system-prompt "You are responding to a delegated question from another CLI. Respond with analysis or answer only. Do not modify any files. If the request requires file changes, refuse and explain what would need to change." \
-  < 'PROMPT_DIR/prompt.txt'
+bash "$HOME/.config/ai/lib/ask.sh" claude 'PROMPT_DIR'
 ```
+
+Use the logged-in account without switching or fallback. Only Read, Glob and Grep
+are available. Supply necessary excerpts for paths outside cwd. For prompt-only
+questions use `claude-text` in place of `claude` to disable all tools.
 
 ## Report
 

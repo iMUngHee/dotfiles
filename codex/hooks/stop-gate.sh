@@ -76,12 +76,16 @@ if (( status == 124 )); then output+=$'\n'"FAILED: the suites did not finish wit
 count=$(cat "$counter_file" 2>/dev/null || true)
 [[ "$count" =~ ^[0-9]+$ ]] || count=0
 if (( count >= MAX_RETRIES )); then
-  say "stopped after ${MAX_RETRIES} retries although suites for this session's edits still fail:"$'\n'"$(grep '^FAILED' <<< "$output" || true)"
+  say "stopped after ${MAX_RETRIES} retries although suites for this session's edits still fail:"$'\n'"$(grep -E '^(FAILED|SHARED|TRUNCATED)' <<< "$output" || true)"
   allow_stop
 fi
 echo $((count + 1)) > "$counter_file"
 {
   echo "[codex final-gate] suites for files you edited failed (attempt $((count + 1))/${MAX_RETRIES}). Fix and retry."
-  grep -v '^PASSED ' <<< "$output" | head -n 120 || true
+  awk '
+    /^(SHARED |TRUNCATED:)/ { print; next }
+    !/^PASSED / && ++n <= 120 { print }
+    END { if (n > 120) print "TRUNCATED: showing first 120 of " n " lines of suite output" }
+  ' <<< "$output"
 } >&2
 exit 2

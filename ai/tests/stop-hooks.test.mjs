@@ -115,8 +115,40 @@ for (const tool of ["codex", "claude"]) {
       // A blocking Stop hook reaches the model through stderr alone.
       assert.equal(r.stdout, "");
       assert.match(r.stderr, /attempt 1\/2/);
+      assert.doesNotMatch(r.stderr, /SHARED/);
       assert.match(r.stderr, /one says good/);
       assert.deepEqual(f.suitesRun(), ["one"]);
+    });
+
+    test("reports shared coverage without blaming another edit or clearing a failure", () => {
+      const f = fixture(tool);
+      const a = f.session("a");
+      const notes = join(dirname(f.skill("one")), "notes.md");
+      a.edited(notes, "new\n");
+      writeFileSync(f.skill("one"), "bad\n");
+      const result = a.stop();
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /SHARED .*one\/skill\.test\.mjs/);
+      assert.match(result.stderr, /cause unknown/i);
+      assert.match(result.stderr, /one says good/);
+      writeFileSync(f.skill("one"), "good\n");
+      assert.equal(a.stop().status, 0);
+    });
+
+    test("counts only the lines sent to the model at the Stop limit", () => {
+      const f = fixture(tool);
+      const a = f.session("a");
+      a.edited(f.skill("one"), "bad\n");
+      for (const n of [120, 121]) {
+        writeFileSync(join(f.root, "ai/lib/repo-suites.sh"),
+          "echo PASSED other\nawk 'BEGIN {for(i=1;i<=" + n + ";i++) print i}'\nexit 1\n");
+        const result = a.stop();
+        assert.equal(result.status, 2);
+        assert.match(result.stderr, /^120$/m);
+        assert.doesNotMatch(result.stderr, /^121$|PASSED/m);
+        if (n === 120) assert.doesNotMatch(result.stderr, /TRUNCATED/);
+        else assert.match(result.stderr, /TRUNCATED.*120 of 121 lines/);
+      }
     });
 
     test("tests an edited file until it passes, then forgets it", () => {

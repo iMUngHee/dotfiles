@@ -31,6 +31,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 table() {
   cat <<'TABLE'
 ai/evals/grade.test.mjs <- ai/evals/*
+ai/lib/tests/ask.test.mjs <- ai/lib/ask.sh claude/skills/claude-ask-codex/SKILL.md codex/skills/codex-ask-claude/SKILL.md
 ai/lib/tests/owner-lock.test.mjs <- ai/lib/owner-lock.mjs
 ai/lib/tests/publish-guard.test.mjs <- ai/lib/publish-guard.sh ai/lib/publish-guard.mjs ai/lib/publish-rules.txt ai/lib/shell-commands.mjs codex/hooks/publish-guard.sh
 ai/lib/tests/session-binding-lifecycle.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs ai/skills/backlog/* ai/skills/design/SKILL.md
@@ -163,6 +164,16 @@ attempt() {
   fi
 }
 
+# Keep the end of a diagnostic without hiding how much preceded it.
+last_lines() {
+  awk -v limit=40 '
+    { lines[NR % limit] = $0 }
+    END {
+      if (NR > limit) print "TRUNCATED: showing last " limit " of " NR " lines"
+      for (i = (NR > limit ? NR - limit : 0) + 1; i <= NR; i++) print lines[i % limit]
+    }'
+}
+
 # reasons <mark> <runner>: the failures in the kept output, each name after the mark.
 reasons() {
   local count
@@ -174,7 +185,7 @@ reasons() {
       (reduce ($events[] | select(.Action == "fail" and .Test)) as $e
         ({}; .[$e.Package][$e.Test] = true)) as $failed |
       $events[] | select(.Test == null or $failed[.Package][.Test]) | .Output // empty
-    ' "$TEMP/output" | tail -n 40
+    ' "$TEMP/output" | last_lines
     return
   fi
   # Node lists the failures once more at the end, after every passing test.
@@ -184,9 +195,13 @@ reasons() {
     # failure must not hide the reasons of the others.
     grep '^✖ ' "$TEMP/failures" | tail -n +2 | sed "s/^✖/$1/"
     count=$(grep -c '^test at ' "$TEMP/failures")
-    awk -v share=$(( 90 / (count ? count : 1) )) '/^test at /{ n = 0 } n++ < (share < 9 ? 9 : share)' "$TEMP/failures" | head -n 110
+    awk -v share=$(( 90 / (count ? count : 1) )) '
+      /^test at / { n = 0 }
+      n++ < (share < 9 ? 9 : share) && shown < 110 { print; shown++ }
+      END { if (shown < NR) print "TRUNCATED: showing " shown " of " NR " lines of failure details" }
+    ' "$TEMP/failures"
   else
-    tail -n 40 "$TEMP/output"
+    last_lines < "$TEMP/output"
   fi
 }
 
@@ -287,9 +302,23 @@ run_suites() {
 
 common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2> /dev/null; }
 
+# Only on failure. An edit outside the recorded set can also be this session's
+# shell command. Overlap explains what to check, never who broke a test.
+report_overlap() {
+  local top="$1" paths="$2" script="$1/ai/lib/repo-suites.sh" entry others shared
+  others=$(git -C "$top" status --porcelain=v1 -z --no-renames -uall |
+    while IFS= read -r -d '' entry; do
+      printf '%s\n' "${entry:3}"
+    done | grep -Fvx -- "$paths") || return
+  shared=$(bash "$script" list <<< "$others" |
+    grep -Fxf <(bash "$script" list <<< "$paths")) || return
+  sed "s/^/SHARED /" <<< "$shared"
+  echo "SHARED coverage with changes outside the recorded edits; cause unknown. Check your changes in isolation before editing other files."
+}
+
 # Runs the suites for the absolute paths on stdin, checkout by checkout.
 run_session() {
-  local own file dir name top prefix state list="" tops="" status=0
+  local own file dir name top prefix state paths list="" tops="" status=0
   own=$(common_dir "$ROOT") || return 0
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
@@ -314,9 +343,13 @@ run_session() {
       echo "SKIPPED $top: this checkout has no ai/lib/repo-suites.sh"
       continue
     fi
-    while IFS=$'\t' read -r dir name; do
+    paths=$(while IFS=$'\t' read -r dir name; do
       if [[ "$dir" == "$top" ]]; then printf '%s\n' "$name"; fi
-    done <<< "$list" | bash "$top/ai/lib/repo-suites.sh" run || status=1
+    done <<< "$list")
+    if ! bash "$top/ai/lib/repo-suites.sh" run <<< "$paths"; then
+      status=1
+      report_overlap "$top" "$paths"
+    fi
   done <<< "$tops"
   return "$status"
 }

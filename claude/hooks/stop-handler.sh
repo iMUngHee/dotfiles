@@ -77,13 +77,17 @@ fi
 COUNT=$(cat "$COUNTER_FILE" 2>/dev/null)
 [[ "$COUNT" =~ ^[0-9]+$ ]] || COUNT=0
 if (( COUNT >= MAX_RETRIES )); then
-  say "stopped after ${MAX_RETRIES} retries although suites for this session's edits still fail:"$'\n'"$(grep '^FAILED' <<< "$OUTPUT")"
+  say "stopped after ${MAX_RETRIES} retries although suites for this session's edits still fail:"$'\n'"$(grep -E '^(FAILED|SHARED|TRUNCATED)' <<< "$OUTPUT")"
   allow_stop
 fi
 echo $((COUNT + 1)) > "$COUNTER_FILE"
 # A Stop hook that exits 2 reaches Claude through stderr alone.
 {
   echo "[final-gate] suites for files you edited failed (attempt $((COUNT + 1))/${MAX_RETRIES}). Fix and retry."
-  grep -v '^PASSED ' <<< "$OUTPUT" | head -n 120
+  awk '
+    /^(SHARED |TRUNCATED:)/ { print; next }
+    !/^PASSED / && ++n <= 120 { print }
+    END { if (n > 120) print "TRUNCATED: showing first 120 of " n " lines of suite output" }
+  ' <<< "$OUTPUT"
 } >&2
 exit 2

@@ -2,7 +2,7 @@
 name: ask-codex
 description: "Ask Codex CLI for a read-only second opinion only on explicit user request, even during another skill. Skip if required context cannot be shared."
 argument-hint: "<free-form instruction for Codex>"
-allowed-tools: ["Bash(timeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)", "Bash(gtimeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check -)"]
+allowed-tools: ["Bash(bash \"$HOME/.config/ai/lib/ask.sh\" new)", "Bash(bash \"$HOME/.config/ai/lib/ask.sh\" codex *)"]
 disable-model-invocation: false
 ---
 
@@ -17,21 +17,18 @@ The CLI inherits cwd. Flag any directory mismatch. Never raise the 600-second ca
 Narrow scope first. Split only independent answers in parallel, preferably two, at most three
 at once. Feed each dependency's result into the next prompt. Keep integrated judgments in one call.
 
-For each call run `mktemp -d`. Stop if the path contains a single quote or newline.
-Use Write to save the literal prompt in `prompt.txt` there. Pass it only on stdin.
-Never interpolate it into shell source, even quoted, in heredocs or in argv.
-Substitute only the directory for `PROMPT_DIR`. Remove file and directory even on failure.
-
-Use cached OAuth from `codex login`. Keep all flags. Never add `--model`. Omitting
-`--sandbox read-only` here grants full access. Use GNU `timeout` or substitute `gtimeout` on macOS (Homebrew coreutils).
-Stop if unavailable. Set Bash tool timeout to `720000` ms so it allows the inner command to finish.
-
-On Windows, read access can fail with `UnauthorizedAccessException`. Include necessary plan text,
-excerpts and command output on stdin and direct Codex to use only those.
+Run `bash "$HOME/.config/ai/lib/ask.sh" new` for each question. Use a file-writing tool
+to save the literal prompt in `prompt.txt` in the returned directory. Never put prompt
+text into shell source, a heredoc or an argument. Replace only PROMPT_DIR below.
+Keep the tool timeout at 720000 ms. The script passes stdin and removes the prompt.
 
 ```sh
-timeout 600 codex exec --sandbox read-only --ephemeral --skip-git-repo-check - < 'PROMPT_DIR/prompt.txt'
+bash "$HOME/.config/ai/lib/ask.sh" codex 'PROMPT_DIR'
 ```
+
+Use the cached login from `codex login`. On Windows, if file reads fail with
+`UnauthorizedAccessException`, provide the necessary excerpts on stdin and ask
+Codex to rely on them alone.
 
 ## Report
 
