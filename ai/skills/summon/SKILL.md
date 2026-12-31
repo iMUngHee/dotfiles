@@ -14,12 +14,13 @@ Use only on the user's request. For Discord require the paired `discord` store a
 ## Find it first
 
 1. Read `pager whoami`, `pager who --json` and `tmux -L summon list-sessions`.
-   Check the task and the canonical working folder against the requested tool and the work already assigned.
+   Match the requested tool, task, canonical folder and existing assignments.
    Reuse a matching live worker, including a suitable idle one in that folder. Exclude yourself.
-   Verify the pane or other live client. A Codex daemon can show an idle thread after its terminal exits.
+   Verify the pane or live client. Codex can list idle threads after their terminal exits.
    Resolve uncertain identity or liveness before opening another.
-2. Use the requested tool or your own. Set `root` to the absolute folder, `tool` to exactly `claude` or `codex`,
-   and `task` to a stable work ID. Use the same ID for a repeated request.
+2. Set `tool` to the requested `claude` or `codex` (default yours), `task` to a stable ID and
+   `root` to the absolute folder. For a new task editing a repo another session is changing, use a
+   separate worktree. Preserve plan and resume paths. Reuse the ID and folder on retries.
 3. Pass values as separate arguments. Never splice paths, task IDs or mail into shell source.
    In Bash, read literal data with a single-quoted here-document such as `<<'DATA'` (choose a delimiter
    absent from the data), then use double-quoted variables. Never paste the task into a terminal.
@@ -67,6 +68,6 @@ If survival is required and unavailable, stop and report that limitation. Instal
 - After the final reply, close only an idle worker you created for this job, unless the user wants it kept.
   One that reported on Discord stays until the user is done with it, since an ended session gets no replies.
   Recheck ownership, identity and that it is idle, use the CLI's normal exit, and confirm the pane is gone. Never stop the whole server.
-- In tmux type the exit with `tmux -L summon send-keys -t "=$key:" -l /exit` and capture the pane. Only if the whole input is
-  exactly `/exit`, run `tmux -L summon send-keys -t "=$key:" Enter`. If it does not show yet, capture again. If the user left
-  a draft there, take yours back with `tmux -L summon send-keys -t "=$key:" -N 5 BSpace`, leave the session open and say so.
+- In tmux capture the pane first. Only at an empty prompt run `tmux -L summon send-keys -t "=$key:" -l /exit`.
+  Capture again. Only if the full input is exactly `/exit`, run `tmux -L summon send-keys -t "=$key:" Enter`.
+  On a draft, change or doubt, send no more keys, leave it open and report why.
