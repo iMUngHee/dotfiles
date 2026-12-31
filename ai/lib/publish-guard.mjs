@@ -74,7 +74,7 @@ function decide() {
     + (isUnread ? " Discord could not be read just now: if 대협 has answered there, run the same again." : "");
   const word = (text) => `'${text.replaceAll("'", "'\\''")}'`;
   const card = isHidden ? " A card would not show all that this does. To ask on Discord, run it on its own and written out: no script, variable or $( ), the branch of a push and the number of a pull request."
-    : folder ? ` On Discord: meolli approve <address> --target ${word(target)} --folder ${word(folder)} --note '<what is lost, in Korean>' < ${word(record)} After the press, run the same command again, unchanged (one run per press).` : "";
+    : folder ? ` On Discord: meolli approve user@discord --target ${word(target)} --folder ${word(folder)} --note '<what is lost, in Korean>' < ${word(record)} After the press, run the same command again, unchanged (one run per press).` : "";
   block(`${why}${no} Do not work around this. Ask 대협 where they are.${card}`
     + ` In the terminal${orderCounts ? ", or typed on Discord" : ""}: ask in plain text, since a picked option is not recorded, and show the whole command: "${question}"`
     + ` After a yes, run it in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>${orderCounts ? "" : " (one run per answer)"}`);

@@ -230,7 +230,7 @@ const asked = async (command = DESTROYS, cwd = "mine") => { wrote({}); return gu
 test("one press on the card lets the command it shows through once", { skip: process.platform === "win32" }, async () => {
   const { status, stderr } = await asked();
   assert.equal(status, 2);
-  const [, target, folder, record] = /meolli approve <address> --target '(.*?)' --folder '(.*?)' --note '.*?' < '(.*?)'/.exec(stderr);
+  const [, target, folder, record] = /meolli approve user@discord --target '(.*?)' --folder '(.*?)' --note '.*?' < '(.*?)'/.exec(stderr);
   assert.deepEqual([target, folder, readFileSync(record, "utf8")], ["Owner/mine", join(root, "mine"), DESTROYS]);
   assert.equal(statSync(record).mode & 0o777, 0o600);
 
@@ -392,7 +392,7 @@ test("the line for the card survives a folder with a quote", async () => {
   mkdirSync(join(root, "it's"), { recursive: true });
   const { stderr } = await guard("npm publish", "it's");
   const [line] = /meolli approve .*?(?= After the press)/.exec(stderr);
-  const words = execFileSync("bash", ["-c", `meolli() { printf '%s\\n' "$@"; cat; }; ${line.replace("<address>", "a@discord")}`], { encoding: "utf8" }).split("\n");
+  const words = execFileSync("bash", ["-c", `meolli() { printf '%s\\n' "$@"; cat; }; ${line}`], { encoding: "utf8" }).split("\n");
   assert.equal(words[words.indexOf("--folder") + 1], join(root, "it's"));
   assert.equal(words.at(-1), "npm publish");
 });
