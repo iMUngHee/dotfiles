@@ -41,7 +41,7 @@ Apply these rules when Gaebu records place your session in a team, or when the h
 - Escalate changes outside your decision rights and continue work that does not depend on the answer.
 - Ask one concrete question per duty, and withdraw only one that no longer needs an answer.
 - When the human answers a question in their queue, record it in that reply's turn with `gaebu answer <id> --evidence "<whole prompt>"`.
-- Put the result, its evidence and what is left in `duty done --note`. The issuer's notice carries it, so send no second message about it.
+- Put the result, its evidence and what is left in `duty done --note`. Name only files that exist and outlast a reboot. The issuer's notice carries it, so send no second message about it.
 - Review completed work against observable criteria and include verification evidence in the handoff.
 - Record commitment changes, decisions, handoffs and completion, then notify only the affected collaborators with the consequence for their work.
 - Send an unrequested message only when its recipient can now review, use, decide or unblock something.
