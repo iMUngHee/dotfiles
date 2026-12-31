@@ -5,11 +5,11 @@ interpreting.
 
 ## From reference to direction
 
-A direction is: *this reference's look, adapted to this app's content and structure*. State
-it in one line that names the source — "Library and reader in the manner of <product>: near
-black canvas, cover-first grid, chrome that recedes" — then write the values.
+A direction is this reference's look, adapted to this app's content and structure. State it in one
+line that names the source, for example "Library and reader in the manner of <product>: near
+black canvas, cover-first grid, chrome that recedes". Then write the values.
 
-Take from the chosen reference, measured rather than estimated:
+Take from the chosen reference, measured instead of estimated:
 
 | Dimension | Write down |
 | --- | --- |
@@ -23,10 +23,10 @@ Take from the chosen reference, measured rather than estimated:
 | Motion | What moves, for how long, and what never moves, if you could observe it |
 | Signature | The one or two details that make the reference feel finished, and how this app will have its own equivalent |
 
-Every value says how it was arrived at, as one of:
+Every value says how it was arrived at:
 
-- `from <reference, screen>` — taken from the reference as measured (colours sampled, or
-  sizes read from its styles or from a capture at known scale);
+- `from <reference, screen>` — measured in the reference: colours sampled, or sizes read from its
+  styles or from a capture at known scale;
 - `derived: <how>` — worked out from reference values where the reference shows nothing (a
   light theme from a dark capture, a size between two measured ones, a size estimated from
   a capture at unknown scale);
@@ -36,39 +36,34 @@ Every value says how it was arrived at, as one of:
 A value with none of these is a default; replace it or account for it. Do not invent a
 source to make a value look measured.
 
-Then adapt structure to this app: its objects and journeys decide what dominates the window,
-what is persistent, and what appears on demand. Do not pour this app's content into the
-reference's layout unchanged, and do not keep a sidebar, toolbar or card grid merely because
-it is the usual shape — keep it when the content calls for it.
+Then adapt structure to this app: its objects and journeys decide what dominates the window, what is
+persistent, and what appears on demand. Do not pour this app's content into the reference's layout
+unchanged. Keep a sidebar, toolbar or card grid only when the content calls for it.
 
 Check the direction against three things before building:
 
 - **The host ceiling.** Everything in it can actually be drawn by this toolkit.
-- **Legibility.** Text and essential indicators are readable against their backgrounds in
-  every theme the surface supports, and state is never carried by colour alone.
+- **Legibility.** In every theme the surface supports, text and essential indicators are readable
+  and state is never carried by colour alone.
 - **A counterpart for every part.** For each kind of part (title bar, tree, tabs, row, code,
   menu, empty state) name the capture of a real product it follows; the owner's own earlier work
-  counts. A part without one is a default: that is how stock controls and generic cards get in.
+  counts. A part without one is a default.
 
 ## Candidates, when the owner is choosing
 
-Make two or three that differ in **what they make easy**: for each, you can name the journey
-it makes faster or clearer and what it gives up for that. Two candidates with the same answer
-are one candidate in two tints. Building each from a different reference is the usual way to
-get there. Same screen, same realistic content in each.
+Make two or three that differ in **what they make easy**: for each, you can name the journey it
+makes faster or clearer and what it gives up for that. Two candidates with the same answer are one
+candidate in two tints. Building each from a different reference usually gets there. Show the same
+screen with the same realistic content in each.
 
 - Produce each in the medium's own substrate where that is cheap, or as a faithful mock
   clearly marked as a mock (see `media.md`).
 - Say which you would pick, in one sentence, in the conversation, not on the page.
 - "2, but with the list from 1" is a request to redraw 2, not to splice.
-
-The owner is there for what only they can decide. Two things make a round of candidates
-tiring: flaws you could have found yourself, and too much to look at.
-
-- **Critique first.** Render each screen, run the checks of `review.md` on it, its questions to
-  a new reviewer and the owner's earlier remarks included, and the `impeccable` skill's critique
-  when it is installed. Fix what they find before the owner sees anything. A candidate with
-  clipped text is not a candidate.
+- **Critique first.** Render each screen and run the checks of `review.md` on it, with its questions
+  to a new reviewer and the owner's earlier remarks, and the `impeccable` skill's critique when it is
+  installed. Fix what they find before the owner sees anything: the owner is there for what only they
+  can decide.
 - **Show little.** Two or three screens that differ in kind settle the direction. Draw the
   rest afterwards. When there are more than four anyway, put the ones that settle the most
   first: the board opens on the first three.
@@ -104,9 +99,9 @@ What the answer means, by `kind`:
   references and draw two or three that are far from the rejected one and from each other.
   `says` may still hold remarks.
 
-Put questions of your own beside the drawing with `--ask ask.html`, a file in the same
-directory. Ask only what only the owner can decide and what changes the next drawing; three at
-most, and none is usual. Each is a `<fieldset>` of ordinary inputs, which the board styles:
+Put questions of your own beside the drawing with `--ask ask.html`, a file in the same directory.
+Ask only what only the owner can decide and what changes the next drawing: three at most, and
+usually none. Each is a `<fieldset>` of ordinary inputs, which the board styles:
 
 ```html
 <fieldset>
@@ -141,10 +136,9 @@ When there were remarks, show the next round with an account of every one:
 `[{"say": 1, "did": "카드 사이를 3px에서 10px로 넓혔습니다", "also": "표와 시간표의 줄 간격"},
 {"say": 2, "skip": "why not"}]`. `also` names where else you found and fixed the same problem,
 or what you searched when there was none. Mark every changed place in the pages with
-`data-fix="1"` (several numbers with spaces) and take out the marks of the round before: the
-board lists the marked screens under the remark and shows the places when it is pressed. That
-is how the owner checks the promise. The round is refused while a remark is missing or nothing
-has changed.
+`data-fix="1"` (several numbers with spaces) and take out the marks of the round before: the board
+lists the marked screens under the remark and shows the places when it is pressed. The round is
+refused while a remark is missing or nothing has changed.
 
 When the owner is on a phone or away from this computer, `board.mjs export <dir> board.html`
 writes the same page as one file: send it through a channel they use. Their answer is then
@@ -158,7 +152,6 @@ conversation instead, use that and run `board.mjs stop <dir>`.
 
 Visual System holds the direction line, the chosen reference, and the value table above.
 Component Rules holds how each component kind in use looks in each state, in those values.
-Do / Don't holds the few guardrails specific to this surface — the things that would quietly
-turn it generic.
+Do / Don't holds the few guardrails specific to this surface: what would quietly turn it generic.
 
 Write values, not adjectives. "Compact" is not a row height.

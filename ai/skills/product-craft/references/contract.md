@@ -1,23 +1,21 @@
 # design-contract.md
 
-The contract is the surface's working memory: what the next agent needs in order to continue
-it without re-deriving anything. It is not a ledger. There are no approval records, ids,
-hashes or status tables in it.
+The contract is the surface's working memory: what the next agent needs in order to continue it
+without re-deriving anything. It holds no approval records, ids, hashes or status tables.
 
 ## Rules
 
-- One contract per surface, next to the code it governs (repository root for a single-app
-  repository, the app's directory otherwise). A nearer contract overrides a parent's
-  sections it restates.
+- One contract per surface, next to the code it governs: the repository root for a single-app
+  repository, the app's directory otherwise. A nearer contract overrides a parent's sections it
+  restates.
 - Keep the section names and order below; other tooling and older contracts rely on them.
   Leave out a section that has nothing in it yet, except that an App-depth contract fills
   all of them.
 - Write values and concrete rules. An adjective is not a value.
-- Older contracts carry obligation tables, approval tokens and gate records from an earlier
-  format. Read them as evidence of what was decided. Do not extend those tables and do not
-  rewrite them; add new entries in the form below.
-- The build and the contract must agree. When the build changes a decision, change the
-  contract in the same piece of work.
+- In a public repository write what the owner meant instead of their words.
+- Read the obligation tables, approval tokens and gate records of an older contract as evidence of
+  what was decided. Do not extend or rewrite them; add new entries in the form below.
+- When the build changes a decision, change the contract in the same piece of work.
 - Write the contract only as part of work the owner asked for. An audit writes nothing.
 
 ## Template

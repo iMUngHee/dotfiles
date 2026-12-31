@@ -9,26 +9,23 @@ screens. Say which questions lack a goal, reference or recorded remarks. Scripts
 Run the real build with a copy of the owner's own material at its full size. Capture every
 in-scope screen and state at the medium's extremes (`media.md`). For build work, save captures
 in `.agents/design/review/`, out of version control, and mask what is private in them.
-In Audit mode, keep captures and tiles outside the project in a temporary directory,
-then discard them. Report observations and measurements in the reply. Leave the
-contract and build unchanged.
-Screens you could not capture are listed as not reviewed — never passed over in silence.
+Audit mode keeps them elsewhere (`../SKILL.md`). List the screens you could not capture as not
+reviewed.
 
 Menus, flyouts, tooltips, dropdowns and many dialogs are separate windows or layers that a
-window capture leaves out. Open each one and capture the screen region that contains it, so
-the reviewer sees them — cropped or masked to the app's own windows, so nothing else on the
-desktop ends up in the capture. Capture at the display scale the machine has and record it; do not
-change system settings to reach another scale — list other scales as not reviewed.
+window capture leaves out. Open each one and capture the screen region that contains it, cropped or
+masked to the app's own windows, so nothing else on the desktop ends up in the capture. Capture at
+the display scale the machine has and record it. Do not change system settings to reach another
+scale; list other scales as not reviewed.
 
-Look at every capture yourself before using it. Automation produces its own defects — a
-leftover dialog over seven screens, a state that never loaded — and a reviewer will report
-them as the app's. A capture set that turns out to be invalid is redone, and the review of
-it does not count as a round.
+Look at every capture yourself before using it. Automation leaves defects of its own, such as a
+leftover dialog or a state that never loaded, and a reviewer will report them as the app's. Redo an
+invalid capture set; a review of it does not count as a round.
 
 Replays act on copies only, never on the owner's real data. Note anything a replay
 leaves outside the fixture (files in the system trash, a file manager window).
 
-## 1. Tiles — see real pixels
+## 1. Tiles: see real pixels
 
 ```bash
 node <skill>/scripts/tiles.mjs <screenshot.png> <out-dir> --tile 1024x1024
@@ -48,7 +45,7 @@ toolbar, list row, dialog and form. In each, check:
 - **Edges**: nothing important under a title bar, scrollbar or fixed bar; borders meet at
   corners; images are not stretched or blurred.
 
-## 2. Measure — do not trust the eye for geometry
+## 2. Measure: do not trust the eye for geometry
 
 - **Web and web-based shells**: evaluate the contents of `<skill>/scripts/measure-dom.js` in the
   page (browser console or the session's page-script tool) once its content has loaded, in each
@@ -68,32 +65,31 @@ toolbar, list row, dialog and form. In each, check:
 The `.mjs` scripts print their usage with `--help`; the header comment of the other two says how
 to run them. Inspect each reported delta in a tile.
 
-## 3. Census — consistency lives in the source
+## 3. Census: consistency lives in the source
 
 ```bash
 node <skill>/scripts/style-census.mjs <ui source paths...>
 ```
 
 It lists every distinct colour written as a hex, `rgb()`/`rgba()` or `Color.FromArgb`/`FromRgb`
-literal (named colours, `hsl()` and the like are not seen), font size, weight, radius and spacing value in the UI
-source, how often each is used, and which are near-duplicates of each other. Three greys a
-shade apart, a size used once, a radius that appears on one card only — each is either a
-deliberate token or an inconsistency. Fold the accidents into the direction's values. A
-value defined once in a theme or token file is a definition, not a finding; a literal used
-once in UI code usually is one. `--json` gives every location.
+literal (named colours, `hsl()` and the like are not seen), font size, weight, radius and spacing
+value in the UI source, how often each is used, and which are near-duplicates of each other. Three
+greys a shade apart, a size used once, a radius on one card only: each is either a deliberate token
+or an inconsistency. Fold the accidents into the direction's values. A value defined once in a theme
+or token file is a definition, not a finding; a literal used once in UI code usually is one.
+`--json` gives every location.
 
 Then compare screens with each other: the same kind of thing (section header, secondary
 text, list row, primary button) looks the same everywhere it appears.
 
-Last, measure the contract's values on the build: a row height taken from the reference is often
-lost.
+Last, measure the contract's values on the build, such as the row height taken from the reference.
 
 ## 4. Use it
 
 Walk every journey in the contract on the running build, step by step, by actually
-operating it — with the pointer where a user would use the pointer and the keyboard where
+operating it: with the pointer where a user would use the pointer and the keyboard where
 they would use the keyboard. At each step confirm the user sees what the journey says.
-A step you could not perform is recorded as not replayed, not as passed. For each `yes` cell
+Record a step you could not perform as not replayed, not as passed. For each `yes` cell
 of the matrix, do it once, and check each component kind's baseline.
 
 Check the goal in the situation it names, the same way each round.
@@ -114,7 +110,7 @@ contract did not anticipate are findings too.
 
 ## 5. Ask someone who has never seen it
 
-Hand the captures to a reviewer who has seen neither the code nor the contract — a fresh agent
+Hand the captures to a reviewer who has seen neither the code nor the contract: a fresh agent
 in its own context, or another available session. If delegation or sharing the captures is
 unavailable or unauthorized, finish the other checks and report that independent review remains
 outstanding; a self-check cannot substitute for it.
@@ -142,18 +138,17 @@ can now tell. Then give it only:
 
 Give another new reviewer nothing but pairs: each part of the build beside its counterpart
 (`interface.md`), cut out at the same scale, unlabelled. Ask which is better made and what it does
-that the other does not. Each difference is a recorded departure or a finding, even a habit no
-ban list names yet.
+that the other does not. Each difference is a recorded departure or a finding.
 
 Hold the answers against what the contract says each screen and control is for. A wrong guess
 or an "I don't know" is a finding of at least `degrades`, even when the reviewer listed no
 defect there. Check every other finding against the capture before accepting it: a reviewer who
 cannot see a control in a still may report it missing.
 
-With many captures, split them between two reviewers by area rather than handing one everything.
-Where the session can drive the app, give the reviewer the role, starting material, goal and
-expected outcome as well, without menu names or click sequences, and ask where they stopped and
-what they needed to continue. Record when they could only see captures.
+With many captures, split them between two reviewers by area. Where the session can drive the app,
+give the reviewer the role, starting material, goal and expected outcome as well, without menu names
+or click sequences, and ask where they stopped and what they needed to continue. Record when they
+could only see captures.
 
 ## 6. Hold it against what the owner has said
 
@@ -171,7 +166,7 @@ Record each finding as:
 
 - **blocks**: a journey cannot be completed, content cannot be read or reached, or the owner
   would have to repeat a remark.
-- **degrades**: works, but looks broken or unfinished, or slows the user down — a
+- **degrades**: works, but looks broken or unfinished, or slows the user down: a
   misaligned icon, a mid-word break, three greys for one role, a missing rename.
 - **polish**: a competent reviewer would mention it but not mind.
 
@@ -184,12 +179,11 @@ paths to the contract. Report unrelated findings with severity. During review ru
 checks only. Run the full suite once at the end.
 
 A round is the capture and steps 1 to 6 on what changed, step 5 with a **new** reviewer; your own
-re-check does not close one. **Stop after the
-round that finds nothing above polish, and after the third in any case, then show the owner what
-is left.**
+re-check does not close one. **Stop after the round that finds nothing above polish, and after the
+third in any case, then show the owner what is left.**
 
 ## Reporting
 
 State what was reviewed and how, what was found and fixed, what remains with its severity,
-how far the goal was reached, and what was not reviewed. For build work, attach the build
-beside its reference.
+how far the goal was reached, and what was not reviewed. Show it in the order of Reporting in
+`../SKILL.md`.

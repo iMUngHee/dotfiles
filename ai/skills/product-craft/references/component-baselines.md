@@ -1,8 +1,8 @@
 # Component Baselines
 
 What each kind of component is expected to do without being asked. Check every kind the
-surface uses. A baseline may be dropped only on purpose, with the reason in **Decided for
-you**. Where a component library provides the behaviour, use the library's — do not rebuild it.
+surface uses. Drop a baseline only on purpose, with the reason in **Decided for you**. Where a
+component library provides the behaviour, use the library's instead of rebuilding it.
 
 ## Everything interactive
 
@@ -15,10 +15,10 @@ you**. Where a component library provides the behaviour, use the library's — d
 ## Text and code
 
 - **Code block**: syntax highlighting for the language, a monospace face, a copy control,
-  the language or file name shown, horizontal scroll rather than overflow, tabs and
+  the language or file name shown, horizontal scroll instead of overflow, tabs and
   indentation preserved. Long blocks may collapse. Inline code is visibly distinct from prose.
 - **Rendered Markdown or rich text**: headings, lists, tables, links, quotes, images and code
-  all styled — not just paragraphs. Links look like links and say where they go.
+  are all styled. Links look like links and say where they go.
 - **Long text**: wraps at word boundaries for its language (Korean at 어절 boundaries; Chinese
   and Japanese by their own rules), never mid-word. Unbroken strings (URLs, paths, ids)
   wrap, scroll or truncate with a way to see the whole value.
@@ -44,8 +44,8 @@ you**. Where a component library provides the behaviour, use the library's — d
 ## Input
 
 - **Form field**: a visible label (a placeholder is not a label), help where the format is
-  not obvious, validation that says what is wrong and how to fix it, next to the field, at a
-  sensible moment — not on every keystroke, not only after submit.
+  not obvious, validation next to the field that says what is wrong and how to fix it, at a
+  sensible moment: not on every keystroke, not only after submit.
 - **Form**: Enter submits where that is expected, the primary action is obvious, unsaved
   changes are not lost silently, submitting shows progress and prevents double submission.
 - **File or drop target**: says what it accepts, reacts while something is dragged over it,
@@ -84,5 +84,5 @@ you**. Where a component library provides the behaviour, use the library's — d
   a clear save, and a way to return to defaults for anything risky.
 - **First run**: the empty app says what it is for and offers the first action.
 - **Light and dark**: both supported, or the choice to support one made on purpose.
-- **Shortcuts**: discoverable — in menus, tooltips or a list — and written with the keys of the
+- **Shortcuts**: discoverable in menus, tooltips or a list, and written with the keys of the
   machine in use (⌘K on a Mac).
