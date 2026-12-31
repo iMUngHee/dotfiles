@@ -52,6 +52,7 @@ platform-neutral in form.
 | `scripts/install-gaebu.ps1` | gaebu built from source with the GNU toolchain (no MSVC linker needed), staged, smoke-tested and swapped into `~/.local/bin`; skipped when present unless `-Force`, which `buu` passes; warns when its release differs from the copied `claude/mods/gaebu` | `lib/agent-clis.sh` (`ensure_gaebu`) |
 | `scripts/vendor.ps1` | vendored-code check / sync | `ai/scripts/vendor.sh` (runs it under Git Bash) |
 | `scripts/pack-skills.ps1` | Cowork skill zips | — |
+| `tests/config-link.ps1` | checks that `New-ConfigLink` keeps a real folder or file; CI runs it in both PowerShells | — |
 | `dist/` | build output (gitignored) | — |
 | `private.ps1` | machine-local overrides (gitignored) | `zsh/private.sh` |
 

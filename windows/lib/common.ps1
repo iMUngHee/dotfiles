@@ -185,8 +185,18 @@ function New-ConfigLink {
     # a stale junction is never followed into the source tree.
     if (Test-Path $Link) {
         $existing = Get-Item $Link -Force
-        if ($existing.PSIsContainer -and -not $existing.LinkType) {
-            Remove-Item $Link -Recurse -Force
+        if ($existing.LinkType -notin 'SymbolicLink', 'Junction') {
+            # A real folder or file holds settings that exist nowhere else.
+            # Rename-Item, because Move-Item in PowerShell 7 goes on file by file
+            # when a program has the folder open, and can stop halfway.
+            $kept = "$(Split-Path $Link -Leaf).bak.$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
+            try {
+                Rename-Item -LiteralPath $Link -NewName $kept -ErrorAction Stop
+            } catch {
+                Add-Warn "$Link is no link and could not be renamed, so it stays as it is ($($_.Exception.Message))"
+                return $false
+            }
+            Write-Ok "$Link was no link, kept as $kept"
         } elseif ($existing.PSIsContainer) {
             [System.IO.Directory]::Delete($existing.FullName)
         } else {

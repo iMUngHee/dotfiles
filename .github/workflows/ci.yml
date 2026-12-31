@@ -41,6 +41,11 @@ jobs:
           version: stable
       - if: runner.os == 'Windows'
         run: choco install yq --yes --no-progress
+      - if: runner.os == 'Windows'
+        run: |
+          for shell in powershell pwsh; do
+            "$shell" -NoProfile -ExecutionPolicy Bypass -File windows/tests/config-link.ps1
+          done
       # Ubuntu blocks the user namespaces that Chromium's own sandbox needs.
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
