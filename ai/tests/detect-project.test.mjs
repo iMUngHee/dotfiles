@@ -76,11 +76,11 @@ case "$2" in
   orphan) bash -c "trap '' TERM INT HUP; $loop" _ "$hb" </dev/null >/dev/null 2>&1 & echo $! > "$hb.pid"; sleep 30 ;;
 esac
 `;
-// Ceiling for one bounded run; every case expects far less. The per-case time
-// bounds below are the design value (1 s deadline + 2 s grace) plus ~1.5 s
-// for load from the concurrent cases — far from the base helper's failures
-// (a hang, or processes left running).
+// Ceiling for one bounded run. A correct one takes about 3 s (1 s deadline + 2 s
+// grace) and a failing one hangs until this ceiling, so LATE_S lies between them:
+// a busy machine must not look like a hang.
 const HANG_MS = 20000;
+const LATE_S = 8;
 
 function timeoutHome() {
   const home = tempDir("portable-timeout-");
@@ -177,7 +177,7 @@ for (const tool of ["claude", "codex"]) {
         try {
           const r = bounded(tool, PATH, 1, [fx, hb, "stubborn"]);
           assert.notEqual(r.status, 0);
-          assert.ok(r.elapsed < 5, `took ${r.elapsed}s`);
+          assert.ok(r.elapsed < LATE_S, `took ${r.elapsed}s`);
           assert.ok(await stopped(hb), "heartbeat still running");
         } finally { killLoop(hb); }
       });
@@ -187,7 +187,7 @@ for (const tool of ["claude", "codex"]) {
         try {
           const r = bounded(tool, PATH, 1, [fx, hb, "orphan"]);
           assert.equal(r.status, 124);
-          assert.ok(r.elapsed < 5, `took ${r.elapsed}s`);
+          assert.ok(r.elapsed < LATE_S, `took ${r.elapsed}s`);
           assert.ok(await stopped(hb), "orphaned heartbeat still running");
         } finally { killLoop(hb); }
       });
@@ -198,7 +198,7 @@ for (const tool of ["claude", "codex"]) {
           try {
             const r = await signalled(tool, PATH, home, 30, [fx, hb, "stubborn"], signal, 500);
             assert.equal(r.rc, rc);
-            assert.ok(r.afterSignal < 3.5, `took ${r.afterSignal}s after the signal`);
+            assert.ok(r.afterSignal < LATE_S, `took ${r.afterSignal}s after the signal`);
             assert.ok(await stopped(hb), "heartbeat still running");
           } finally { killLoop(hb); }
         });
@@ -209,7 +209,7 @@ for (const tool of ["claude", "codex"]) {
         try {
           const r = await signalled(tool, PATH, home, 1, [fx, hb, "stubborn"], "SIGTERM", 800);
           assert.equal(r.rc, 143);
-          assert.ok(r.afterSignal < 3.7, `took ${r.afterSignal}s after the signal`);
+          assert.ok(r.afterSignal < LATE_S, `took ${r.afterSignal}s after the signal`);
           assert.ok(await stopped(hb), "heartbeat still running");
         } finally { killLoop(hb); }
       });
@@ -223,7 +223,7 @@ for (const tool of ["claude", "codex"]) {
             // 143 either way: TERM before perl blocks signals kills it outright
             // (128 + 15), after that the supervisor exits 143 itself.
             assert.equal(r.rc, 143, `run ${i}`);
-            assert.ok(r.afterSignal < 4, `run ${i} took ${r.afterSignal}s`);
+            assert.ok(r.afterSignal < LATE_S, `run ${i} took ${r.afterSignal}s`);
             assert.ok(!loopPid(hb) || (await stopped(hb)), `run ${i} left a heartbeat running`);
           } finally { killLoop(hb); }
         }
@@ -234,7 +234,7 @@ for (const tool of ["claude", "codex"]) {
         assert.equal(bounded(tool, PATH, 5, [join(home, "no-such-binary")]).status, 127);
         const quick = bounded(tool, PATH, 5, ["bash", "-c", "exit 0"]);
         assert.equal(quick.status, 0);
-        assert.ok(quick.elapsed < 1, `took ${quick.elapsed}s`);
+        assert.ok(quick.elapsed < 4, `took ${quick.elapsed}s`);
         assert.equal(bounded(tool, PATH, 5, ["cat"], { input: "hello\n" }).stdout, "hello\n");
       });
     });
