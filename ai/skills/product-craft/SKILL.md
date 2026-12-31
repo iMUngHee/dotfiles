@@ -59,8 +59,9 @@ Then find **what the owner has already said** about this surface and others like
 contract's Decision Log, the project's notes, and their own prompts in the tools' histories
 (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`). Read the prompts through instead of searching
 for a word; people write "why is this here", not "UI". Copy every remark that would apply here
-into Product Context, in their words and without anything private. Each is an answer: follow it,
-never ask it again, and reread the list before showing anything.
+into Product Context, in their words (their meaning in a public repository) and without anything
+private. Each is an answer: follow it, never ask it again, and reread the list before showing
+anything.
 
 ### 2. Materials — `references/materials.md`
 

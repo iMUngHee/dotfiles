@@ -145,8 +145,8 @@ writes the same page as one file: send it through a channel they use. Their answ
 text they paste or confirm there. Use it too when a sandbox forbids listening on a port, and
 fall back to pictures and a question in the conversation when Node is missing.
 
-Record the answer in the Decision Log in the owner's words. When they answer in the
-conversation instead, use that and run `board.mjs stop <dir>`.
+Record the answer in the Decision Log. When they answer in the conversation instead, use that and
+run `board.mjs stop <dir>`.
 
 ## Writing it into the contract
 
