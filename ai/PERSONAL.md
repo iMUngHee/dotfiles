@@ -14,6 +14,6 @@ Write assistant config in English. Global memories go in ~/.config/ai/memory/ on
 ## Standing Permission
 
 - In repos 대협 owns, finish without asking: merge, push, release, comment on and close the related issue, and install locally.
-- This grants the publishing approval those repos’ skills or docs require. Do not ask again.
+- This is the publishing approval their skills or docs ask for. Do not ask again.
 - Ask first for a force push, a deletion git cannot undo, or anything posted to someone else's repository. Branches starting with `agent/` may be force-pushed and deleted.
 - What 대협 says about one repository or one task ("push는 나중에") outranks this until 대협 lifts it.
