@@ -21,7 +21,7 @@
 #           {ver} replaced and AI_VENDOR_DIR resolved (npm), in the checkout (source)
 #
 # name    kind     source                              ref                                       dest         post
-archify   release  https://github.com/tt-a1i/archify   v*                                        -            node archify/bin/archify.mjs doctor
+research-visuals  release  https://github.com/google-gemini/demolab  19edd061dae1c4d792928177b7b8a16f0de8e7b6  -  -
 rea       npm      rea-agents                          latest                                    -            npm install --prefix "$AI_VENDOR_DIR/rea" --no-save --no-package-lock rea-agents@{ver}
 eli5      skill    https://github.com/DreambigOu/ELI5  a766623b062331fdde53467001379b4ddf3acc2f  skills/eli5  -
 a2ui      skill    https://github.com/a2ui-project/a2ui  96fa7d51b46cc252bea9a0c9f456087b1d57becc  skills/a2ui  -

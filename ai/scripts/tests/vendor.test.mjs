@@ -856,3 +856,10 @@ test("odd states give readable rows and vendor messages (L10)", () => {
     assert.equal(f.run(["check"]).status, 2);
   }
 });
+
+test("research-visuals stays a pinned reference, never a second skill or installer", () => {
+  const entries = readFileSync(join(repo, "ai", "scripts", "vendor.manifest"), "utf8")
+    .split("\n").filter(line => /^research-visuals\s/.test(line));
+  assert.equal(entries.length, 1);
+  assert.match(entries[0], /^research-visuals\s+release\s+https:\/\/github\.com\/google-gemini\/demolab\s+[a-f0-9]{40}\s+-\s+-$/);
+});

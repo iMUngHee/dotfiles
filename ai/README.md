@@ -160,13 +160,13 @@ Third-party code this config uses but does not carry. `ai/scripts/vendor.manifes
 
 ```
 vendor.sh                     # check (read-only): installed vs upstream, one row per entry
-vendor.sh sync archify eli5   # install / update by name; name@ref overrides the ref for one run
+vendor.sh sync research-visuals eli5   # install / update by name; name@ref overrides the ref for one run
 vendor.sh sync --all
 ```
 
 | Kind | What it is | Used for |
 |---|---|---|
-| `release` | a git tag or commit, read in place | archify, the diagram engine |
+| `release` | a git tag or commit, read in place | research-visuals for charts, diagrams and illustrations |
 | `skill` | the same, plus a link into `~/.claude/skills` and `~/.agents/skills` | eli5, upstream DreambigOu/ELI5 verbatim; a2ui, upstream a2ui-project/a2ui's agent skill verbatim; statechart from pstack in cursor/plugins (MIT, `pstack/LICENSE`); impeccable, upstream pbakaus/impeccable's released Claude skill verbatim (Apache-2.0); motion-design, upstream LottieFiles/motion-design-skill verbatim (MIT) |
 | `npm` | a package whose own installer does the work | REA supplies a CLI and the reverse-engineer-anything skill. The [browser skill](skills/browser/SKILL.md) uses agent-browser for Chromium and chrome-devtools-mcp for background tabs, sign-in and the Puppeteer live loop. Manual MCP registration uses `--no-usage-statistics --no-performance-crux` and `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1`. |
 | `source` | a checkout, cloned when missing and only ever built afterwards | machine-only entries |
@@ -179,7 +179,7 @@ Machine-only entries — internal hosts, MCP servers carrying local patches — 
 
 `statechart` keeps `disable-model-invocation: true`, so it runs only when named (`/statechart`). It model-checks TLA+ with TLC: on first use it installs Temurin and a checksum-pinned `tla2tools.jar` through mise (in the Brewfile and `windows/packages.ps1`; on Arch the Omarchy base provides it and `arch/bootstrap.sh` uses it when present), or uses `TLA2TOOLS` when that is set, with `JAVA` or else the `java` on PATH. It also draws a Lean 4 proof, for the one Lean release it was built against, and installs that release when none is present; elaborating a proof runs the package's own code. On macOS mise only pins toolchains: it is not activated in the shell, and fnm owns node.
 
-`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and the diagram router falls back to Mermaid. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
+`bootstrap.sh` never calls it, so deploys stay offline-safe. Every pull in the main checkout does: `githooks/post-merge` (and `post-rewrite` after a rebase pull) runs `check`, prints the table and syncs the `update` and `missing` rows by name. A pinned entry moves only when the manifest does, with one exception: when upstream re-points the pinned tag itself the row reads `update (tag moved)` and the hook syncs it like any other update. Otherwise an `upstream moved` or `latest` note in its row is the cue to edit the manifest. A new machine needs `vendor.sh sync --all` once after bootstrap; until then every manifest entry is absent, and visual can still draw with local HTML and SVG. Lookups in `check` give up after `AI_VENDOR_TIMEOUT` seconds (a positive whole number, default 20) and print `unreachable` instead of hanging; `AI_VENDOR_DIR` must be absolute. On Windows run `windows\scripts\vendor.ps1`, which runs the same script under Git Bash.
 
 If you previously ran `rea setup`, compare its copies of
 `reverse-engineer-anything` in `~/.claude/skills` and `~/.agents/skills` with
@@ -224,10 +224,9 @@ If a sync reports a skill path as "not a working link to this skill", a real dir
 is in the way (a Windows deploy without symlink rights copies instead of linking):
 delete it and sync again. On Windows the links need Developer Mode.
 
-### Diagram engine
+### Still visuals
 
-The vendor manifest installs archify outside the skill directories as a release.
-Use an exact release tag to pin the engine.
+[visual](skills/visual/SKILL.md) is the shared entry point. The manifest pins [research-visuals](https://github.com/google-gemini/demolab/tree/19edd061dae1c4d792928177b7b8a16f0de8e7b6/skills/research-visuals) to a commit outside both skill lists. Codex generates text-free cutouts, including for Claude through a read-only call. The local renderer combines them with labels and data without a Gemini key.
 
 ## Decisions
 

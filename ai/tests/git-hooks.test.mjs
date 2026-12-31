@@ -35,7 +35,7 @@ function fixture() {
   }
   script("ai/scripts/bootstrap.sh", 'echo "deploy" >> "$CALLS"; exit "${DEPLOY_EXIT:-0}"');
   script("ai/scripts/vendor.sh", `case "$1" in
-check) printf 'NAME KIND REF INSTALLED STATE\\narchify release latest 1 %s\\n' "\${VENDOR_STATE:-update}"; exit "\${CHECK_EXIT:-0}" ;;
+check) printf 'NAME KIND REF INSTALLED STATE\\nresearch-visuals release latest 1 %s\\n' "\${VENDOR_STATE:-update}"; exit "\${CHECK_EXIT:-0}" ;;
 sync) echo "vendor \${*:2}" >> "$CALLS"; exit "\${SYNC_EXIT:-0}" ;;
 esac`);
   const run = (cwd, args, extra = {}) => {
@@ -66,12 +66,12 @@ esac`);
 test("a merge and a rebase in the main checkout deploy it and sync vendored code", () => {
   const merged = fixture();
   merged.run(merged.main, ["merge", "-q", "next"]);
-  assert.equal(merged.calls(), "deploy\nvendor archify\n");
+  assert.equal(merged.calls(), "deploy\nvendor research-visuals\n");
 
   const rebased = fixture();
   rebased.commit(rebased.main, "note.txt", "local\n");
   rebased.run(rebased.main, ["rebase", "-q", "next"]);
-  assert.equal(rebased.calls(), "deploy\nvendor archify\n");
+  assert.equal(rebased.calls(), "deploy\nvendor research-visuals\n");
 });
 
 for (const command of ["merge", "rebase"]) {
