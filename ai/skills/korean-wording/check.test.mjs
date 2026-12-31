@@ -39,13 +39,14 @@ const FIXTURE = [
 function run(args, input) {
   const r = spawnSync(process.execPath, [script, ...args], { input, encoding: "utf8" });
   const lines = r.stdout.split("\n").filter(Boolean);
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr, hits: lines.filter((l) => !l.startsWith("korean-wording:")) };
+  const judged = lines.filter((l) => l.startsWith("judge "));
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, judged, hits: lines.filter((l) => !l.startsWith("korean-wording:") && !judged.includes(l)) };
 }
 const check = (input, extra = [], list = fixtureList(FIXTURE)) => run(["--list", list, ...extra, "-"], input);
 
 // --- behaviour (fixture list) -------------------------------------------------
 
-test("finds grep rows and skips code, URLs and judge rows", () => {
+test("finds grep rows and skips code and URLs", () => {
   const r = check("배선을 바꿨다.\n문장—부가설명\n핵심은 이거다.\n`배선` 코드\nhttps://example.com/배선\n축이 있다.\n");
   assert.equal(r.status, 1, r.stderr);
   assert.deepEqual(r.hits, [
@@ -54,6 +55,58 @@ test("finds grep rows and skips code, URLs and judge rows", () => {
     "<stdin>:3: 핵심은 → 지운다 (군더더기)",
   ]);
   assert.match(r.stdout, /^korean-wording: 3 hit\(s\)$/m);
+});
+
+test("lists judge rows found in the text once each, without changing the exit code", () => {
+  const r = check("축이 있다.\n`축` 코드\n그 축과 축이다.\n구축했다.\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "judge <stdin>:1,3: 축 → 기준 (조어·비유)\nkorean-wording: 0 hit(s)\n");
+});
+
+test("judge rows follow the hits and keep the note that tells when they apply", () => {
+  const list = fixtureList([["시험 (테스트 뜻)", "테스트", "억지 한국어화", "global", "judge"], ["배선", "연결", "억지 한국어화", "global", "grep"]]);
+  const r = check("시험과 배선\n", [], list);
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.stdout, "<stdin>:1: 배선 → 연결 (억지 한국어화)\njudge <stdin>:1: 시험 (테스트 뜻) → 테스트 (억지 한국어화)\nkorean-wording: 1 hit(s)\n");
+});
+
+// The lines of the input (one sentence each) on which a single judge row shows up.
+const judgedLines = (expression, sentences, extra = []) => {
+  const { judged } = check(sentences.join("\n"), extra, fixtureList([[expression, "대체", "조어·비유", "global", "judge"]]));
+  return judged.flatMap((line) => line.match(/^judge <stdin>:([\d,]+): /)[1].split(",").map((n) => sentences[n - 1]));
+};
+
+test("a judge verb in its base form is found conjugated", () => {
+  const forms = {
+    "나가다 (호출 뜻)": ["요청이 나간다.", "나갔다.", "나갈 때", "나간 요청", "나갑니다.", "나가는 값", "나가서", "나가지 않는다.", "나가기", "나가도록", "나가거나", "나가야", "나가니"],
+    들여다보다: ["들여다봤다.", "들여다본다.", "들여다봐야 한다.", "들여다볼 것", "들여다보고", "들여다봅니다."],
+    풀리다: ["풀렸다.", "풀린다.", "풀려", "풀리면"],
+    닿다: ["닿으면", "닿습니다.", "닿는 곳", "닿았다.", "닿을 때"],
+    풀다: ["푼다.", "푸는 법", "풀었다.", "풀어", "풉니다.", "풀고", "풀려고", "풀기"],
+    세다: ["세지 않는다.", "셌다.", "센다.", "세는 법"],
+    검토하다: ["검토했다.", "검토해", "검토한 뒤", "검토하기"],
+    전달되다: ["전달됐다.", "전달돼", "전달된다.", "전달되면"],
+  };
+  for (const [verb, sentences] of Object.entries(forms)) assert.deepEqual(judgedLines(verb, sentences), sentences);
+});
+
+test("a judge verb is not found in other words", () => {
+  assert.deepEqual(judgedLines("세다", ["세션이 3개다.", "세 개", "센터", "빈 셀, 셀 너비", "세부", "거세지 않다"]), []);
+  assert.deepEqual(judgedLines("풀다", ["풀 리퀘스트", "풀이", "푼돈"]), []);
+  assert.deepEqual(judgedLines("박다", ["박스", "박 씨"]), []);
+  assert.equal(check("나가는 값\n", [], fixtureList([["나가다", "호출되다", "조어·비유", "global", "grep"]])).status, 0, "a grep row stays literal");
+});
+
+test("a one-syllable judge word is found alone or before particles, not inside a longer word", () => {
+  const found = ["결이 다르다", "두 결에서", "결에는 셋", "결까지", "그 결입니다", "결.", "결"];
+  assert.deepEqual(judgedLines("결", [...found, "결과와 결정", "결로가 생겼다", "연결"]), found);
+  assert.deepEqual(judgedLines("~함", ["확인함.", "바꿨음, 확인함", "결함을 고쳤다", "함께 포함한다", "보관함에 넣는다"]), ["확인함.", "바꿨음, 확인함"]);
+});
+
+test("judge rows honor --scope", () => {
+  const list = fixtureList([["축", "기준", "조어·비유", "docs", "judge"]]);
+  assert.deepEqual(check("축\n", [], list).judged, []);
+  assert.equal(check("축\n", ["--scope", "docs"], list).judged.length, 1);
 });
 
 test("clean text exits 0 and says so", () => {
@@ -128,6 +181,9 @@ test("exit 2 on usage errors, unreadable input and malformed lists", () => {
   assert.equal(run(["--list", fixtureList(FIXTURE), join(tempDir(), "missing.md")]).status, 2, "missing file");
   assert.equal(check("x\n", [], fixtureList([["배선", "연결", "억지 한국어화", "global"]])).status, 2, "four columns");
   assert.equal(check("x\n", [], fixtureList([["배선", "연결", "억지 한국어화", "global", "maybe"]])).status, 2, "bad check value");
+  for (const wordless of ["(비유 뜻)", "축 · (비유 뜻)", "~", "다"]) {
+    assert.equal(check("x\n", [], fixtureList([[wordless, "기준", "조어·비유", "global", "judge"]])).status, 2, `no word to find in ${wordless}`);
+  }
   const noHeader = join(tempDir(), "list.tsv");
   writeFileSync(noHeader, "배선\t연결\t억지 한국어화\tglobal\tgrep\n");
   assert.equal(run(["--list", noHeader, "-"], "x\n").status, 2, "missing header");
@@ -199,9 +255,14 @@ test("--allow of another scope's alternative does not turn that scope on", () =>
   ]);
 });
 
-test("--allow of a judge alternative does not turn judge rows on", () => {
+test("--allow of a judge alternative drops it from the judge rows", () => {
   const r = withAllow("축\n", "축과 갈래와 배선\n");
   assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.judged, ["judge <stdin>:1: 갈래 → 종류 (조어·비유)"]);
+  const list = fixtureList([["계약 · 실행 계약", "보장", "조어·비유", "global", "judge"]]);
+  assert.deepEqual(withAllow("계약\n", "실행 계약\n", [], list).judged, ["judge <stdin>:1: 실행 계약 → 보장 (조어·비유)"], "an exempted word is not named");
+  const noted = fixtureList([["닿다 · 가닿다 (전달 뜻)", "적용된다", "조어·비유", "global", "judge"]]);
+  assert.deepEqual(withAllow("가닿다\n", "닿는다\n", [], noted).judged, ["judge <stdin>:1: 닿다 (전달 뜻) → 적용된다 (조어·비유)"], "the note stays");
   assert.deepEqual(r.hits, ["<stdin>:1: 배선 → 연결 (억지 한국어화)"]);
 });
 
@@ -234,8 +295,12 @@ test("--allow usage errors each say what is wrong", () => {
   }
 });
 
-test("usage names --allow", () => {
+test("usage names --allow and --help explains it", () => {
   assert.match(run([]).stderr, /\[--allow <file>\]/);
+  const help = run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /^usage: check\.mjs .*\[--allow <file>\]/);
+  assert.match(help.stdout, /one per line/);
 });
 
 // --- em dash placeholder cells in GFM tables (fixture list) --------------------
@@ -430,6 +495,13 @@ test("shipped list: permanent exclusions stay out", () => {
 test("shipped list: ordinary sentences are not flagged", () => {
   const r = run(["-"], NEGATIVES.join("\n") + "\n");
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("shipped list: judge rows show up in ordinary sentences", () => {
+  const r = run(["-"], "단위 시험을 돌렸다.\n오류가 나는 곳을 들여다봤다.\n");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^judge <stdin>:1: 시험 \(테스트 뜻\) → 테스트/m);
+  assert.match(r.stdout, /^judge <stdin>:2: 들여다보다/m);
 });
 
 test("shipped list: a table's placeholder dash is not flagged", () => {

@@ -20,15 +20,14 @@ Established terms in any language and precise meaning outrank suggestions.
   Keep natural wording. Never add a diagnosis, example value or promise to a factual report.
 
 Run `node ~/.config/ai/skills/korean-wording/check.mjs [--scope docs] <file>`. Use `-` for stdin,
-`--scope docs` for documents and `--scope <project>` for project rows. Always include `global`.
-Exit 0 means no literal hits, 1 warns. Report other exits as errors. A lone em dash in a table cell is exempt.
+`--scope docs` for documents and `--scope <project>` for project rows.
+Exit 0 means no hits, 1 warns. Report other exits as errors.
 
-The checker searches `grep` rows. Consult relevant `judge` rows in adjacent `wordlist.tsv` for ambiguity,
-every applicable row for a list audit. Review each suggestion in context. Recheck edits.
+Review each suggestion in context. A `judge` line, printed at either exit, applies only in the meaning its
+row notes. Rows naming a habit or placeholder cannot be searched. Consult relevant ones in adjacent
+`wordlist.tsv`, every applicable row for a list audit. Recheck edits.
 
-Honor `--allow <file>` in manual review too. Give each exception its own line and reason on a separate
-`#` line. Blank lines and comments are ignored. Unknown or combined alternatives exit 2.
-Allowing `갈린다` leaves `갈리는` flagged. Exempt both `~되어진다` and `~되어진` to cover `사용되어진다`.
+`--allow <file>` exempts words, in manual review too. `--help` gives its format.
 
 ## Adding rows
 
@@ -37,13 +36,13 @@ the rule's own vocabulary and permanent exclusions in `check.test.mjs`. Show 대
 
 - Tab-separated columns in order: `expression`, `replacement`, category (억지 한국어화, 조어·비유,
   군더더기, 구어체, 서술 습관), scope (`global`, `docs` or project), check (`grep` or `judge`).
-- Separate alternatives with ` · ` outside parentheses. List conjugations separately.
-  Hangul matches exclude a preceding Hangul syllable unless prefixed with `~`.
-  Narrow patterns that start unrelated words.
+- Separate alternatives with ` · ` outside parentheses. List conjugations separately for
+  `grep`. A `judge` verb in its base form finds common ones. Hangul matches exclude a preceding
+  Hangul syllable unless prefixed with `~`. Narrow patterns that start unrelated words.
 - Use `judge` for context. Reserve `grep` for repeated, rarely legitimate literal patterns.
   Add a natural counterexample to `NEGATIVES` when available for a `grep` row.
-  Run `node --test ~/.config/ai/skills/korean-wording/check.test.mjs`.
+  Then run `check.test.mjs` with `node --test`.
 
-Keep copies byte-identical across machines and projects. Projects use local allow files.
-Tell owners the commit after merge. Include `LICENSE-im-not-ai` with every list copy. Some rows come
-from https://github.com/epoko77-ai/im-not-ai (`skills/humanize-korean/references/lexicon.json`, e9793d7, MIT).
+Projects use local allow files. Tell owners the commit after merge. Include `LICENSE-im-not-ai` with
+every list copy. Some rows come from
+https://github.com/epoko77-ai/im-not-ai (`skills/humanize-korean/references/lexicon.json`, e9793d7, MIT).

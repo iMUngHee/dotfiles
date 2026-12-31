@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Warn about listed Korean expressions in text. Only rows with check=grep are
-// searched; judge rows need a reader. Exit 0 = no hits, 1 = hits (a warning,
-// not a failure), 2 = usage error, unreadable input or malformed list.
+// Warn about listed Korean expressions in text. HELP below says how to use it.
 //
 // Uses only Node built-ins and finds wordlist.tsv beside itself, so a project
 // can copy this file and the list together and run them unchanged.
@@ -10,6 +8,22 @@ import { pathToFileURL } from "node:url";
 
 const HEADER = "expression\treplacement\tcategory\tscope\tcheck";
 const HANGUL = /[가-힣]/;
+const NOTE = /\s*\(.*\)\s*$/;
+const USAGE = "usage: check.mjs [--scope <name>]... [--list <tsv>] [--allow <file>] (<file>... | -)";
+const HELP = `${USAGE}
+
+Prints a line for each grep row found, then one "judge" line for each judge row whose
+words occur. A judge row applies only in the meaning it notes, so a reader decides.
+Code, URLs and a lone em dash in a table cell are skipped.
+Exit 0 = no hits, 1 = hits (a warning, not a failure; judge lines do not count),
+2 = usage error, unreadable input or malformed list.
+
+--scope  Add the rows of "docs" or of a project to the "global" ones.
+--list   Use this list instead of the wordlist.tsv beside the script.
+--allow  Skip the list alternatives named in this file, one per line. Give the reason on a
+         separate # line. Blank lines and # lines are ignored, unknown entries exit 2.
+         Each form needs its own line: 갈린다 leaves 갈리는 flagged, and 사용되어진다
+         passes only with both ~되어진다 and ~되어진.`;
 
 // " · " separates alternatives only outside parentheses; a note in (…) may use it.
 export function splitAlternatives(expression) {
@@ -33,7 +47,7 @@ export function splitAlternatives(expression) {
 
 // The comparable form of an alternative: no leading "~", no trailing note.
 export function normalizeAlternative(alt) {
-  return alt.replace(/^~/, "").replace(/\s*\(.*\)\s*$/, "").trim();
+  return alt.replace(/^~/, "").replace(NOTE, "").trim();
 }
 
 class ListError extends Error {}
@@ -52,7 +66,9 @@ function parseList(text, path) {
     if (cells.length !== 5 || cells.some((c) => c === "")) throw new ListError(`${path}:${i + 1}: expected 5 non-empty tab-separated columns`);
     const [expression, replacement, category, scope, check] = cells;
     if (check !== "grep" && check !== "judge") throw new ListError(`${path}:${i + 1}: check must be grep or judge, got ${check}`);
-    rows.push({ alternatives: splitAlternatives(expression), replacement, category, scope, check });
+    const alternatives = splitAlternatives(expression);
+    if (check === "judge" && alternatives.some((a) => /^다?$/.test(normalizeAlternative(a)))) throw new ListError(`${path}:${i + 1}: an alternative has no word to find`);
+    rows.push({ alternatives, replacement, category, scope, check });
   });
   if (!sawHeader) throw new ListError(`${path}: no header line`);
   return rows;
@@ -229,22 +245,67 @@ function matches(line, alt) {
   return false;
 }
 
+// Judge rows are searched in decomposed text (NFD), where 나갔다 starts with the letters
+// of 나가. A verb in its base form then finds its conjugations.
+const nfd = (text) => text.normalize("NFD");
+const NOT_AFTER = "(?<![ᄀ-ᇿ])", NOT_BEFORE = "(?![ᄀ-ᇿ])";
+const PARTICLES = nfd("(?:은|는|이|가|을|를|의|에|도|만|에서|으로|까지|부터|처럼|보다|마다|이다|이고|이라|이며|이나|이지만|인데|이었다|입니다)*");
+const ENDING = nfd("(?:고|느|지|며|더|서|게|기|거나|도록|니|려|야|으|아|어|여|습)");
+const CLOSES = nfd(`(?:다|데|지|${NOT_BEFORE})`);
+// ㅗ→ㅘ, ㅜ→ㅝ, ㅣ→ㅕ, ㅚ→ㅙ, 하→해: 들여다봐, 줘, 풀려, 돼, 해.
+const CONTRACTIONS = [["\u1169", "\u116A"], ["\u116E", "\u116F"], ["\u1175", "\u1167"], ["\u116C", "\u116B"], [nfd("하"), nfd("해")]];
+
+function verbPattern(stem) {
+  const last = stem.at(-1), head = stem.slice(0, -1);
+  const n = `\u11AB${CLOSES}`, b = `\u11B8${nfd("니")}`; // -ㄴ다, -ㅂ니다
+  if (last === "\u11AF") return `${stem}${ENDING}|${head}(?:${nfd("느")}|${n}|${b})`; // 풀어, 푸는, 푼다
+  if (!/[\u1161-\u1175]/.test(last)) return stem + ENDING;
+  const contracted = CONTRACTIONS.filter(([from]) => stem.endsWith(from)).map(([from, to]) => `|${stem.slice(0, -from.length)}${to}`);
+  // 나갈 and 나감, but not 셀, which is a cell far more often than a form of 세다.
+  const nominal = stem.length > 2 ? `|[\u11AF\u11B7]${CLOSES}` : "";
+  return `${stem}(?:${ENDING}|${n}|${b}|\u11BB${nominal})${contracted.join("")}`; // 나가고, 나갔다
+}
+
+function judgePattern(alt) {
+  const attached = alt.startsWith("~");
+  const bare = normalizeAlternative(alt);
+  const word = nfd(bare).replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  let found = `${word}(?![\u11A8-\u11C2])`;
+  // One syllable starts many words: 결 also 결과, 함 also 함께.
+  if (bare.length === 1) found = word + (attached ? "(?=\\s*(?:[.,;:!?)|]|$))" : PARTICLES + NOT_BEFORE);
+  if (bare.endsWith("다")) found += `|${verbPattern(word.slice(0, -2))}`;
+  return `${attached || !HANGUL.test(bare[0]) ? "" : NOT_AFTER}(?:${found})`;
+}
+
+// The note on the last alternative holds for the whole row, so it stays when that one is allowed.
+function judgeRow({ alternatives, note, replacement, category }) {
+  const words = alternatives.join(" · ");
+  return { words: words.endsWith(note) ? words : words + note, pattern: new RegExp(alternatives.map(judgePattern).join("|")), replacement, category };
+}
+
 function check(text, label, rows) {
-  const hits = [];
+  const hits = [], judged = new Map();
   const lines = text.replace(/\r/g, "").split("\n");
   const { masked, fenced } = maskCode(lines);
   blankTableDashes(lines, masked, tableRows(lines, fenced)).forEach((line, i) => {
+    const decomposed = nfd(line);
     for (const row of rows) {
+      if (row.pattern) {
+        if (!row.pattern.test(decomposed)) continue;
+        if (!judged.has(row)) judged.set(row, []);
+        judged.get(row).push(i + 1);
+        continue;
+      }
       const alt = row.alternatives.find((a) => matches(line, a));
       if (alt) hits.push(`${label}:${i + 1}: ${alt} → ${row.replacement} (${row.category})`);
     }
   });
-  return hits;
+  return { hits, judged: [...judged].map(([row, at]) => `judge ${label}:${at}: ${row.words} → ${row.replacement} (${row.category})`) };
 }
 
 function usage(message) {
   if (message) console.error(`korean-wording: ${message}`);
-  console.error("usage: check.mjs [--scope <name>]... [--list <tsv>] [--allow <file>] (<file>... | -)");
+  console.error(USAGE);
   return 2;
 }
 
@@ -261,6 +322,9 @@ function main(argv) {
       else if (arg === "--list") listPath = value;
       else if (allowPath !== null) return usage("--allow given more than once");
       else allowPath = value;
+    } else if (arg === "--help") {
+      console.log(HELP);
+      return 0;
     } else if (arg.startsWith("--")) return usage(`unknown option ${arg}`);
     else inputs.push(arg);
   }
@@ -292,11 +356,12 @@ function main(argv) {
     }
   }
   const rows = all
-    .filter((r) => r.check === "grep" && scopes.has(r.scope))
-    .map((r) => ({ ...r, alternatives: r.alternatives.filter((a) => !allowed.has(normalizeAlternative(a))) }))
-    .filter((r) => r.alternatives.length > 0);
+    .filter((r) => scopes.has(r.scope))
+    .map((r) => ({ ...r, note: r.alternatives.at(-1).match(NOTE)?.[0] ?? "", alternatives: r.alternatives.filter((a) => !allowed.has(normalizeAlternative(a))) }))
+    .filter((r) => r.alternatives.length > 0)
+    .map((r) => (r.check === "judge" ? judgeRow(r) : r));
 
-  const hits = [];
+  const hits = [], judged = [];
   for (const input of inputs) {
     let text;
     try {
@@ -306,9 +371,11 @@ function main(argv) {
       console.error(`korean-wording: cannot read ${input}: ${e.message}`);
       return 2;
     }
-    hits.push(...check(text, input === "-" ? "<stdin>" : input, rows));
+    const found = check(text, input === "-" ? "<stdin>" : input, rows);
+    hits.push(...found.hits);
+    judged.push(...found.judged);
   }
-  for (const hit of hits) console.log(hit);
+  for (const line of [...hits, ...judged]) console.log(line);
   console.log(`korean-wording: ${hits.length} hit(s)`);
   return hits.length ? 1 : 0;
 }
