@@ -178,7 +178,7 @@ lua/
     80_formatter.lua      -- mason-tool-installer, nvim-lint, conform.nvim
     90_misc.lua           -- trouble, todo-comments, zen-mode
   utils/
-    root.lua              -- Project root detection (project.nvim -> vim.fs.root -> cwd)
+    root.lua              -- Project root detection (nearest marker -> cwd)
     buffer_stack.lua      -- Closed-buffer stack for bufferline reopen (<leader>bu)
     file_ref.lua          -- @path references for <leader>l/L
   private/                -- git-ignored; machine-local plugin specs (see private/README.md)

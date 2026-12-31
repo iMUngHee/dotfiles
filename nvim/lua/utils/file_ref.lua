@@ -9,7 +9,7 @@ end
 ---Repository root of a buffer: the nearest .git ancestor, else the cwd.
 ---@param buf? integer
 function M.root(buf)
-  return canonical(vim.fs.root(buf or 0, ".git") or vim.fn.getcwd())
+  return canonical(require("utils.root").find(buf, { ".git" }) or vim.fn.getcwd())
 end
 
 ---Path of `abs` relative to `root` after resolving symlinks, or nil when the

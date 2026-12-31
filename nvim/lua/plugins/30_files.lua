@@ -103,18 +103,13 @@ return {
     opts = {
       manual_mode = false,
       detection_methods = { "pattern" },
-      patterns = {
-        ".git",
-        "Cargo.toml",
-        "Makefile",
-        ".project_root",
-        "pyproject.toml",
-        ".stylua.toml",
-        "go.mod",
-      },
     },
     config = function(_, opts)
       require("project_nvim").setup(opts)
+      -- One lookup for the cwd and for the pickers.
+      require("project_nvim.project").find_pattern_root = function()
+        return require("utils.root").find(), "pattern"
+      end
     end,
   },
   {
