@@ -4,10 +4,11 @@
 // connection after 5 seconds, which leaves a prompt without effect on screen, and every retry adds another one.
 // This process asks once and waits. The daemon then takes over the approved connection through a loopback address
 // with a random path that accepts a single client. The process ends together with that connection, so its PID also
-// tells whether the approval still holds.
+// tells whether the approval still holds. A later POST to the same address only opens the agent window.
 const { spawn } = require("node:child_process");
 const { createHash, randomBytes, randomUUID } = require("node:crypto");
 const { createServer, request } = require("node:http");
+const { ClientFrames } = require("./window.js");
 
 const approvalWait = 60000;
 const approvalNotice = "Approve the connection in the browser. Waiting up to " + approvalWait / 1000 + " seconds.";
@@ -81,11 +82,16 @@ function hold(endpoint) {
     const unused = setTimeout(() => process.exit(1), 15000);
     const end = socket => socket.setNoDelay(true).on("error", () => {}).on("close", () => process.exit());
     end(browser);
-    const server = createServer((_, res) => res.writeHead(404).end());
+    let frames;
+    const server = createServer((req, res) => {
+      const known = frames && req.method === "POST" && req.url === path;
+      if (known) frames.openWindow();
+      res.writeHead(known ? 204 : 404).end();
+    });
     server.on("upgrade", (req, client, first) => {
-      if (req.url !== path) return client.destroy();
+      if (frames || req.url !== path) return client.destroy();
       clearTimeout(unused);
-      server.close();
+      frames = new ClientFrames();
       end(client);
       // RFC 6455, section 4.2.2. Neither side was offered an extension, so the frames pass through unchanged.
       const accept = createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
@@ -95,8 +101,8 @@ function hold(endpoint) {
           "\r\n\r\n"
       );
       client.write(early);
-      browser.write(first);
-      browser.pipe(client).pipe(browser);
+      frames.write(first);
+      browser.pipe(client).pipe(frames).pipe(browser);
     });
     server.listen(0, "127.0.0.1", () =>
       process.send({ address: "ws://127.0.0.1:" + server.address().port + path })

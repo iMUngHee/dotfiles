@@ -24,7 +24,7 @@ Use a connector or API for data alone, a real browser to show or control it. Reu
 
 Save the full ID after `--session` on stderr. Continue with `node "$browser" --session "$id"`.
 
-- Match IDs in `list_pages` even if selected (`*`). `open URL [URL ...] --brief` can take focus (10 tabs max). Keep visible results in front with `focus t3`. Locate and inspect popups. `close_page t3` closes only tabs this client opened.
+- Match IDs in `list_pages` even if selected (`*`). `open URL [URL ...] --brief` can take focus (10 tabs max). In an attached personal browser your tabs gather in one separate window, signed in like the user's. Its first tab is 에이전트 창. Point the user there. Keep visible results in front with `focus t3`. Locate and inspect popups. `close_page t3` closes only tabs this client opened.
 - `brief t3` lists controls. `take_snapshot t3` adds context, frames and custom controls. Use `@e7` for `[ref=e7]` or known CSS. Inspect again after navigation, switching tabs or stale refs.
 - `read t3 [CSS] [--html]` returns visible matches. Wait within CSS or page-wide with `--until TEXT` or `--until-gone TEXT`. Continue reads or snapshots with `--offset N` on unchanged documents. Session `fetch` uses cookies in a new tab then closes it.
 - `read-links t3 @e2 @e5 --css article` keeps HTTP link tabs. Click scripted links. Compare with `read-many t4 t5 --css article` or `brief t4 t5`.

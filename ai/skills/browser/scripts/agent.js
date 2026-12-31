@@ -5,8 +5,10 @@ const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { interact, print, readCommand, readReady } = require("./actions.js");
 const { approvalNotice, approvalWait, approve, held } = require("./approval.js");
+const drawing = require("./drawing.js");
 const { attachmentProfile, executableFor, profileFor } = require("./selection.js");
 const { extract, report } = require("./read.js");
+const { closeHome, newTab } = require("./window.js");
 
 const help = [
   "Chromium via agent-browser (Node 22.12+), or native Safari on macOS.",
@@ -160,6 +162,11 @@ async function run({
         );
       }
       const stop = () => {
+        try {
+          if (state?.gate && held(state.holder)) closeHome(invoke);
+        } catch {
+          // A start page that stays explains itself. Ending the connection matters more.
+        }
         invoke(["close"]);
         rmSync(record, { force: true });
       };
@@ -200,9 +207,11 @@ async function run({
             name,
             endpoint: endpoint && hash(endpoint),
             holder,
+            gate: holder && address.replace("ws:", "http:"),
             owners: [],
             tabs: {},
-            headless,
+            // The caller's display says nothing about a browser that was already running.
+            headless: !attaching && headless,
           };
         }
         if (!resume) {
@@ -223,6 +232,24 @@ async function run({
           }
           return;
         }
+        const own = tab => state.tabs[tab.tabId]?.target === tab.targetId;
+        // A tab of the user's must not believe that it has the focus, so only the agent's own come here.
+        function keepDrawing(tab) {
+          if (state.headless) return;
+          drawing.keepDrawing(invoke, tab, (state.silent ??= []));
+          save();
+        }
+        function select(tab) {
+          invoke(["tab", tab.targetId]);
+          keepDrawing(tab);
+        }
+        async function blank() {
+          // Only a personal browser has a window of the user's to stay out of.
+          if (state.gate) return newTab(state.gate, invoke, tabs, select);
+          const page = invoke(["tab", "new", "about:blank"]);
+          keepDrawing(page);
+          return page;
+        }
         function navigate(address) {
           // Start observing the new target before the page sends its first fetch.
           batch([
@@ -232,7 +259,7 @@ async function run({
         }
         if (action === "fetch") {
           const { selector, html } = readOptions(options);
-          const page = invoke(["tab", "new", "about:blank"]);
+          const page = await blank();
           try {
             navigate(url.href);
             return report(readReady(batch, readCommand(selector, html)));
@@ -240,8 +267,8 @@ async function run({
             if (!isolated) invoke(["tab", "close", page.targetId]);
           }
         }
-        function open(address, selector) {
-          const page = invoke(["tab", "new", "about:blank"]);
+        async function open(address, selector) {
+          const page = await blank();
           remember(page);
           console.log("Page " + page.tabId);
           navigate(address);
@@ -258,7 +285,7 @@ async function run({
           print(view);
         }
         if (action === "open") {
-          for (const address of urls) open(address);
+          for (const address of urls) await open(address);
           return;
         }
         if (action === "read-many" || (action === "brief" && options[0]?.startsWith("t"))) {
@@ -272,7 +299,9 @@ async function run({
           )
             throw new Error("Use 1 to 10 distinct current tabs.");
           for (const id of pages) {
+            const tab = current.find(tab => tab.tabId === id);
             invoke(["tab", id]);
+            if (own(tab)) keepDrawing(tab);
             console.log("Page " + id);
             if (action === "brief") print(batch([["snapshot", "-i"]])[0]);
             else report(readReady(batch, readCommand(selector, false)), 0);
@@ -295,6 +324,7 @@ async function run({
             throw new Error("Tab changed. Refresh brief before using refs.");
           invoke(["tab", page.targetId]);
         }
+        if (own(page)) keepDrawing(page);
         if (action === "focus") return;
         if (action === "read-links") {
           const selector = options.at(-2) === "--css" ? options.splice(-2)[1] : "body";
@@ -313,7 +343,7 @@ async function run({
           });
           for (const [index, address] of links.entries()) {
             console.log(options[index]);
-            open(address, selector);
+            await open(address, selector);
           }
           return;
         }
@@ -342,4 +372,4 @@ async function daemonPid(vendor, session, seconds) {
   return info.active && info.pid;
 }
 
-module.exports = { daemonPid, help, run };
+module.exports = { daemonPid, driver, help, run };

@@ -1,6 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
@@ -10,6 +10,7 @@ import { mkdtemp, rm, readFile, mkdir, writeFile, access } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { createRequire } from "node:module";
 const requireModule = createRequire(import.meta.url);
 
@@ -376,6 +377,23 @@ test(
     t.after(() => browser.close());
     const keeper = await browser.newPage();
     await keeper.goto(base + "/late");
+    const windowOf = async page => {
+      const cdp = await page.createCDPSession();
+      return (await cdp.send("Browser.getWindowForTarget").finally(() => cdp.detach())).windowId;
+    };
+    const user = await windowOf(keeper);
+    // Addresses by window: the user's, then those the agent opened.
+    const windows = async () => {
+      const found = new Map([[user, []]]);
+      for (const page of await browser.pages()) {
+        // The dialog of a new Brave Origin profile is a page without a browser window.
+        const id = await windowOf(page).catch(() => null);
+        if (!id) continue;
+        found.set(id, [...(found.get(id) ?? []), page.url().replace(/^data:.*/s, "start")].sort());
+      }
+      return [...found.values()];
+    };
+    const own = await windows();
     // Stands in for a browser with approved debugging: it serves no discovery, prompts for every connection and
     // answers once the user decides. A prompt outlives a client that stopped waiting.
     const target = new URL(browser.wsEndpoint());
@@ -422,13 +440,52 @@ test(
     try {
       assert.match(attached.err, /approve/i);
       assert.equal((await browser.pages()).filter(page => page.url() === base + "/late").length, 1);
+      assert.deepEqual(await windows(), own, "attaching must open nothing");
       const page = (await run([...session, "open", base + "/links"], null, 0, env)).out.match(/Page (t\d+)/)[1];
+      assert.deepEqual(await windows(), [...own, [base + "/links", "start"]]);
+      await keeper.bringToFront();
       await run([...session, "screenshot", page, join(root, "approved.png")], null, 0, env);
       assert.match((await run([...session, "fetch", base + "/late", "main"], null, 0, env)).out, /Ready 57/);
       const other = await run(["attach", "brave"], null, 0, env);
       assert.notEqual(other.err.match(/--session (\S+)/)[1], session[1]);
       assert.equal(prompts, 2, "one approval must serve the whole session and later clients");
+      await run([...session, "open", base + "/second", base + "/orders"], null, 0, env);
+      const opened = [base + "/links", base + "/orders", base + "/second"];
+      assert.deepEqual(await windows(), [...own, [...opened, "start"]], "later tabs belong beside the first one");
+      // Only the agent's tab in use keeps drawing out of sight, and never one of the user's.
+      const listed = async () => {
+        const list = `require(process.argv[1]).driver(...process.argv.slice(2))
+          .then(({ invoke }) => console.log(JSON.stringify(invoke(["tab", "list"]).tabs)))`;
+        const agent = requireModule.resolve("../scripts/agent.js");
+        // In a process of its own, because this one has to pass the connection on meanwhile.
+        const args = ["-e", list, agent, vendor, session[1].split(".")[0]];
+        return JSON.parse((await promisify(execFile)(process.execPath, args)).stdout);
+      };
+      const drawing = async () => (await listed()).filter(tab => tab.keep === "live").map(tab => tab.url);
+      assert.deepEqual(await drawing(), [base + "/orders"]);
+      await run([...session, "brief", page], null, 0, env);
+      assert.deepEqual(await drawing(), [base + "/links"]);
+      const last = (await listed()).find(tab => tab.url === base + "/orders").tabId;
+      const personal = (await listed()).find(tab => tab.url === base + "/late").tabId;
+      await run([...session, "brief", personal], null, 0, env);
+      assert.deepEqual(await drawing(), [base + "/links"]);
+      await run([...session, "brief", last, personal], null, 0, env);
+      assert.deepEqual(await drawing(), [base + "/orders"]);
+      await run([...session, "open", base + "/dialog"], null, 0, env);
+      assert.deepEqual(await drawing(), [base + "/dialog"]);
+      const asking = (await run([...session, "list_pages"], null, 0, env)).out.match(/(t\d+).*\/dialog/)[1];
+      await run([...session, "click", asking, "button"], null, 0, env);
+      const since = Date.now();
+      await run([...session, "brief", page], null, 0, env);
+      assert.ok(Date.now() - since < 10000, "a tab that waits in a dialog must not hold up the next one");
+      await run([...session, "close_page", asking], null, 0, env);
+      await run([...session, "brief", last], null, 0, env);
+      assert.deepEqual(await drawing(), [base + "/orders"], "a dialog must leave no other tab drawing for good");
       await run([...session, "close_page", page], null, 0, env);
+      for (const tab of await browser.pages()) if (tab.url().startsWith("data:")) await tab.close();
+      await delay(800);
+      await run([...session, "fetch", base + "/late", "main"], null, 0, env);
+      assert.deepEqual(await windows(), [...own, opened.slice(1), ["start"]], "a closed window is replaced");
 
       decide = async () => true;
       for (const client of approved) client.destroy();
@@ -436,9 +493,12 @@ test(
       assert.equal(prompts, 2, "a lost connection must not prompt until the next attach");
       session = ["--session", (await run(["attach", "brave"], null, 0, env)).err.match(/--session (\S+)/)[1]];
       assert.equal(prompts, 3);
+      await run([...session, "open", base + "/links"], null, 0, env);
+      assert.deepEqual(await windows(), [...own, opened.slice(1), [base + "/links", "start"]], "a new session finds it");
     } finally {
       await run([...session, "stop"], null, 0, env);
     }
+    assert.deepEqual(await windows(), [...own, [base + "/orders", base + "/second"], [base + "/links"]]);
     for (let i = 0; approved.size && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(approved.size, 0, "stop must release the approved connection");
     assert.ok(browser.connected);

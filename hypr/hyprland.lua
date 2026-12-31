@@ -30,3 +30,7 @@ require("default.hypr.require_optional").module("hypr.private")
 
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
+
+-- The tabs an agent opens in the personal browser gather in a window of their own, see
+-- ai/skills/browser/scripts/window.js. It opens on an empty workspace and leaves the focus where it is.
+o.window({ initial_title = "에이전트 창.*" }, { no_initial_focus = true, workspace = "empty silent" })
