@@ -207,7 +207,7 @@ test("screen input remains possible during continuous animation", async t => {
     const end = performance.now() + 20;
     while (performance.now() < end);
     if (calls > 60 && image.data[4 * (image.width * 80 + 150)] > 200) return {key:"red",click:[150,80]};
-  }`, "/animate", "--screen");
+  }`, "/animate", "--screen", "--seconds", "40");
   assert.equal((await live.finish()).reason, "done");
 });
 

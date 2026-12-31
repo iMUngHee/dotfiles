@@ -58,12 +58,12 @@ function setup({ wrongAccount, already, ambiguous, redirect, differentSender, pa
     },
   };
   const client = {
+    async openPage(url) {
+      const id = url.startsWith("https://mail.naver.com/") ? 2 : 1;
+      events.push("open" + id);
+      return id;
+    },
     async call(name, args) {
-      if (name === "new_page") {
-        const id = args.url.startsWith("https://mail.naver.com/") ? 2 : 1;
-        events.push("open" + id);
-        return { pages:[{id,selected:true}] };
-      }
       if (name === "close_page") events.push("close" + args.pageId);
     },
     async evaluate(id,fn,...args) {

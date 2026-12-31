@@ -119,6 +119,8 @@ const server = createServer((req, res) => {
     "/empty": "<main></main>",
     "/later": "<main></main><script>setTimeout(()=>document.body.innerHTML='<h2>Delayed heading</h2>',1000)</script>",
     "/redirect": "<script>setTimeout(()=>location.replace('/links'),300)</script>",
+    ...Object.fromEntries([20, 40, 60, 80, 100].map(ms =>
+      ["/redirect-" + ms, `<script>setTimeout(()=>location.replace('/links'),${ms})</script>`])),
   };
   if (req.url === "/500") res.statusCode = 500;
   else if (!Object.hasOwn(pages, req.url.split("?")[0])) res.statusCode = 404;
@@ -265,6 +267,18 @@ test("daemon status keeps CLI session identity and brief waits for rendering and
     assert.match(group.out, /Topics/);
     assert.match(group.out, /Page \d+ error: Page still empty/);
     assert.match(group.out, /\/ping \(0\/0 controls/);
+  } finally { await resume("stop"); }
+});
+
+test("a page that redirects as soon as it has loaded still opens", async () => {
+  // DevTools lists the tabs right after a navigation, and the redirect interrupts that read.
+  const paths = [20, 40, 60, 80, 100].map(ms => "/redirect-" + ms);
+  const { resume, opened } = await openTab(paths[3], "--temporary", "--headless", "--brief");
+  try {
+    assert.match(opened.out, /Topics/);
+    const group = await resume("open", ...paths.map(path => base + path), "--brief");
+    assert.equal(group.code, 0, group.out + group.err);
+    assert.equal(group.out.match(/heading "Topics"/g).length, paths.length, group.out);
   } finally { await resume("stop"); }
 });
 

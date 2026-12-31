@@ -206,6 +206,9 @@ async function main(args) {
       owners.set(page, ownerKey);
       saveOwned();
     }
+    function forget(page) {
+      if (owners.delete(page)) saveOwned();
+    }
     const listPages = async timeout => {
       let result;
       try {
@@ -284,7 +287,7 @@ async function main(args) {
       }
       if (action === "close_page") {
         await daemon.call("close_page", { pageId: Number(target) });
-        if (owners.delete(Number(target))) saveOwned();
+        forget(Number(target));
         return;
       }
       if (action === "focus") {
@@ -385,18 +388,16 @@ async function main(args) {
         return;
       }
       const background = resume && (batch || Boolean(personalTabs)) && !options.includes("--show");
-      const existing = batch && resume ? (await daemon.call("list_pages", {})).pages ?? [] : [];
-      const { pages } = await daemon.call("new_page", { url: url.href, background, timeout: 15000 });
-      const page = pages?.find(item => item.selected)?.id;
-      if (!page || existing.some(item => item.id === page)) throw new Error("Navigation failed. Check the URL and browser.");
+      const page = await daemon.openPage(url.href, background, remember);
       if (batch) {
         try {
           await read(daemon, page, extraction);
         } finally {
           if (resume) {
-            try { await daemon.call("close_page", { pageId: page }); }
-            catch {
-              remember(page);
+            try {
+              await daemon.call("close_page", { pageId: page });
+              forget(page);
+            } catch {
               console.error("Could not close the temporary tab. Check page " + page + " with list_pages.");
               process.exitCode ||= 1;
             }
@@ -404,7 +405,6 @@ async function main(args) {
         }
         return;
       }
-      remember(page);
       console.error("Continue with --session " + handle() + " take_snapshot " + page);
       keep = true;
       const result = await overview(daemon, page, options.includes("--brief") && { limit: 80 });

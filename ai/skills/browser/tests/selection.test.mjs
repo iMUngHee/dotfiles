@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,7 +17,7 @@ function fakeDaemon(bin) {
   writeFileSync(join(bin, "../utils/logger.js"), "exports.redactDaemonArgsForLogging = args => args;");
   writeFileSync(join(dir, "client.js"), `
     const fs = require("node:fs");
-    exports.sendCommand = ({ method, tool }, id) => {
+    exports.sendCommand = ({ method, tool, args }, id) => {
       const data = value => ({success:true, result:JSON.stringify(value)});
       if (method === "status") {
         if (fs.existsSync("busy")) throw new Error("timeout");
@@ -28,7 +28,17 @@ function fakeDaemon(bin) {
       }
       if (tool === "new_page") {
         fs.writeFileSync("tab", "3");
-        return data({structuredContent:{pages:[{id:3, selected:true}]}});
+        // The new tab closed at once and the user's own tab is selected instead.
+        if (fs.existsSync("stolen")) return data({structuredContent:{pages:[{id:2, selected:true, url:"https://example.org/personal"}]}});
+        return data({structuredContent:{pages:[{id:3, selected:true, url:"about:blank"}]}});
+      }
+      if (tool === "navigate_page") {
+        fs.writeFileSync("navigated", JSON.stringify(args));
+        if (args.url.endsWith("/dialog")) return data({isError:true, structuredContent:{dialog:{type:"alert", message:"Hello"}}});
+        if (args.url.endsWith("/redirect")) return data({isError:true, content:[{type:"text",
+          text:"Execution context was destroyed, most likely because of a navigation."}]});
+        return data({structuredContent:{message:args.url.endsWith("/refused") ?
+          "Unable to navigate in the selected page: net::ERR_CONNECTION_REFUSED." : "Successfully navigated to " + args.url}});
       }
       if (tool === "take_snapshot") return data({content:[{type:"text",text:"Whale tab"}]});
       if (tool === "evaluate_script") return data({structuredContent:{message:'\\x60\\x60\\x60json\\n{"code":0}\\n\\x60\\x60\\x60'}});
@@ -40,7 +50,10 @@ function fakeDaemon(bin) {
         if (fs.existsSync("tab")) pages.push({id:3,url:"https://example.org/owned?hidden"});
         return data({structuredContent:{pages}});
       }
-      if (tool === "close_page") return data({});
+      if (tool === "close_page") {
+        fs.appendFileSync("closes", args.pageId + "\\n");
+        return data({});
+      }
       throw new Error("Unexpected tool " + tool);
     };
   `);
@@ -136,6 +149,16 @@ test("Whale uses its own executable and profile, including on resume", t => {
   assert.equal(args[args.indexOf("--executablePath") + 1], exe);
   assert.notEqual(args[args.indexOf("--userDataDir") + 1], profile);
   assert.equal(invoke("--session", session, "take_snapshot", "3").stdout.trim(), "Whale tab");
+  // DevTools reports an interrupted tab list as a failure although the page has moved on.
+  const redirected = invoke("--session", session, "open", "https://example.org/redirect");
+  assert.equal(redirected.status, 0, redirected.stderr);
+  assert.match(redirected.stderr, /take_snapshot 3/);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "navigated"))),
+    { pageId: 3, type: "url", url: "https://example.org/redirect", timeout: 15000 });
+  const refused = invoke("--session", session, "open", "https://example.org/refused");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Navigation failed. Check the URL/);
+  assert.equal(readFileSync(join(dir, "closes"), "utf8"), "3\n");
 });
 
 for (const [name, win, linux] of [
@@ -171,6 +194,17 @@ for (const [name, win, linux] of [
   assert.equal(args[args.indexOf("--userDataDir")+1],profile);
   assert.match(invoke("--session",token,"close_page","2").stderr,/not opened/i);
   assert.equal(invoke("--session",token,"list_pages").stdout.trim(),"2 https://example.org");
+  writeFileSync(join(dir,"stolen"), "");
+  for (const command of ["open", "fetch"]) {
+    const stolen = invoke("--session",token,command,"https://example.org/new");
+    assert.equal(stolen.status, 1);
+    assert.match(stolen.stderr, /Could not identify the new tab/);
+  }
+  assert.ok(!existsSync(join(dir,"navigated")), "the user's own tab was navigated");
+  rmSync(join(dir,"stolen"));
+  const dialog = invoke("--session",token,"open","https://example.org/dialog");
+  assert.match(dialog.stderr, /Open dialog .*dialog 3/);
+  assert.equal(invoke("--session",token,"close_page","3").status, 0, "a tab stuck on a dialog can be closed");
 });
 
 test("attach brave uses an existing Origin profile without launching a browser", {

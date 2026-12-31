@@ -72,6 +72,9 @@ async function client(session) {
       if (tool === "handle_dialog") throw new Error("Could not handle dialog. Check whether it is still open.");
       if (/Element uid .*not found/.test(data.errorMessage)) throw new Error("Element unavailable. Refresh brief on page " + args.pageId + ".");
       if (/Could not find option/.test(data.errorMessage)) throw new Error("Option unavailable. Inspect available options with take_snapshot.");
+      // The page loaded, then redirected while the tool was listing the tabs. No message confirms the address.
+      if (tool === "navigate_page" &&
+          result.content?.some(c => /^Execution context was destroyed/.test(c.text))) return data;
       throw new Error(failure);
     }
     if (textOnly) return result.content.filter(c => c.type === "text").map(c => c.text).join("\n") + "\n";
@@ -84,7 +87,24 @@ async function client(session) {
     if (!match) throw new Error("No page result. Check the tab.");
     return JSON.parse(match[1]);
   }
-  return { call, evaluate, status };
+  // If the new tab closes at once, DevTools selects another one. Only an empty tab may be navigated.
+  async function openTab(background, remember) {
+    const { pages } = await call("new_page", { url: "about:blank", background, timeout: 15000 });
+    const pageId = pages?.find(item => item.selected && item.url === "about:blank")?.id;
+    if (!Number.isSafeInteger(pageId)) throw new Error("Could not identify the new tab.");
+    remember?.(pageId);
+    return pageId;
+  }
+  async function openPage(url, background, remember) {
+    const pageId = await openTab(background, remember);
+    const { message } = await call("navigate_page", { pageId, type: "url", url, timeout: 15000 });
+    if (message?.startsWith("Unable to navigate")) {
+      await call("close_page", { pageId }).catch(() => {});
+      throw new Error("Navigation failed. Check the URL, connection and browser.");
+    }
+    return pageId;
+  }
+  return { call, evaluate, openTab, openPage, status };
 }
 
 module.exports = { vendor, devtools, client };

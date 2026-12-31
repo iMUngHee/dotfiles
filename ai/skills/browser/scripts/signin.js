@@ -60,15 +60,9 @@ function completeLogin(address, code) {
   return "submitted";
 }
 
-async function signIn({ call, evaluate }, address, timeout = 90000) {
+async function signIn({ call, evaluate, openPage }, address, timeout = 90000) {
   if (!/^[a-z0-9._-]+@naver\.com$/i.test(address)) throw new Error("Supply one Naver email address via stdin.");
   address = address.toLowerCase();
-  const open = async url => {
-    const { pages } = await call("new_page", { url, background: true, timeout: 15000 });
-    const page = pages.find(item => item.selected)?.id;
-    if (!Number.isSafeInteger(page)) throw new Error("Could not identify the new tab.");
-    return page;
-  };
   const wait = async (check, ms, failure) => {
     const end = Date.now() + ms;
     do {
@@ -78,14 +72,14 @@ async function signIn({ call, evaluate }, address, timeout = 90000) {
     } while (Date.now() < end);
     throw new Error(failure);
   };
-  const site = await open("https://buymeacoffee.com/login");
+  const site = await openPage("https://buymeacoffee.com/login", true);
   const state = await wait(async () => {
     const current = await evaluate(site, loginState);
     return current !== "waiting" && current;
   }, 8000, "Login form unavailable.");
   if (state === "signed-in") return site;
   if (state !== "email") throw new Error("Check the login tab. Manual verification is required.");
-  const inbox = await open("https://mail.naver.com/");
+  const inbox = await openPage("https://mail.naver.com/", true);
   try {
     const initial = await wait(() => evaluate(inbox, mailbox, address), 8000, "Sign in to Naver Mail first.");
     if (!initial.seen) throw new Error("The mailbox does not match. No email was requested.");

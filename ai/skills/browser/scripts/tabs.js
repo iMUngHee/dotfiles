@@ -138,7 +138,7 @@ function parse(action, args) {
   return { items, values };
 }
 
-async function group(action, args, { call, evaluate }, remember) {
+async function group(action, args, { call, evaluate, openTab }, remember) {
   const { items, source, values } = parse(action, args);
   const summary = action === "open" || action === "brief";
   if (source !== undefined) {
@@ -162,11 +162,8 @@ async function group(action, args, { call, evaluate }, remember) {
   if (action === "open" || source !== undefined) {
     // Page creation is exclusive in DevTools. Navigate the new tabs concurrently.
     for (const item of items) {
-      try {
-        const { pages } = await call("new_page", { url: "about:blank", background: true, timeout: 15000 });
-        item.page = pages.find(p => p.selected).id;
-        remember(item.page);
-      } catch { item.error = "Could not open tab."; }
+      try { item.page = await openTab(true, remember); }
+      catch { item.error = "Could not open tab."; }
     }
   }
   const deadline = Date.now() + 3500;
