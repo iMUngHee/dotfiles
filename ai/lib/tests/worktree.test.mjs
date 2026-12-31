@@ -652,12 +652,13 @@ test("provisional cancellation removes only clean commit-free worktrees", async 
 test("a worktree is kept while it holds ignored files the engine did not make", async (t) => {
   const { root } = await fixture();
   t.after(() => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, ".gitignore"), ".agents/\nbuild/\n*.local\n");
+  await writeFile(join(root, ".gitignore"), ".agents/\nbuild/\nnode_modules/\ntarget/\n*.local\n");
   git(root, "add", ".gitignore");
   git(root, "commit", "-m", "ignore");
   const left = [
     { file: "notes.local", named: "notes.local" },
     { file: "build/deep/output.bin", named: "build/" },
+    { file: "target/CACHEDIR.TAG", named: "target/" },
     { file: " leading.local", named: " leading.local" },
     { file: ".agents/reports/finding.md", named: ".agents/reports/" },
     { file: ".agents/state/answers.json", named: ".agents/state/" },
@@ -673,14 +674,15 @@ test("a worktree is kept while it holds ignored files the engine did not make", 
       await assert.rejects(pruneManagedWorktree({ root, plan: mapped.plan }), (error) => error.message.includes(`ignored files: ${named};`), named);
       assert.equal(await readFile(path, "utf8"), "only copy\n");
       await rm(path);
-      if (named === "build/") await rm(join(mapped.execution_root, named), { recursive: true });
+      if (/^[a-z]+\/$/.test(named)) await rm(join(mapped.execution_root, named), { recursive: true });
     }
-    for (const leftover of ["current.txt.tmp-1-2", ".current.lock.tmp-1-a/owner-a.json"]) {
-      const path = join(mapped.execution_root, ".agents", "state", leftover);
+    for (const leftover of [".agents/state/current.txt.tmp-1-2", ".agents/state/.current.lock.tmp-1-a/owner-a.json",
+      "node_modules/pkg/index.js", "target/CACHEDIR.TAG", "target/debug/app"]) {
+      const path = join(mapped.execution_root, leftover);
       await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, "left by a crash\n");
+      await writeFile(path, "Signature: 8a477f597d28d172789f06886806bc55\n");
     }
-    assert.equal((await pruneManagedWorktree({ root, plan: mapped.plan })).removed, true, "the links and the pointer of the engine hold nothing back");
+    assert.equal((await pruneManagedWorktree({ root, plan: mapped.plan })).removed, true, "what can be made again holds nothing back");
     assert.notEqual(git(root, "show-ref", "--verify", `refs/heads/${mapped.branch}`), "");
   }
 

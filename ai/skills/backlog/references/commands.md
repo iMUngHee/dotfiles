@@ -52,7 +52,8 @@ On `execution root mismatch`, switch to the plan worktree. Never execute plans i
   links use `complete` instead.
 - `reclassify KEY <id> --plan P --status done|dropped [--reason TEXT]` corrects an exact closed pair.
   Dropped requires a reason. Done forbids one and removes stale reasons.
-- `worktree validate --all` checks mappings. `worktree prune --plan P` requires a terminal plan.
+- `worktree validate --all` checks mappings. `worktree prune --plan P` requires a terminal plan and
+  refuses while ignored files would be lost.
 
 ## Erroneous records
 

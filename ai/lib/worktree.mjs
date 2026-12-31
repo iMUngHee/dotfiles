@@ -956,13 +956,20 @@ async function ensureMappedCurrent({ result }) {
 }
 
 // `git worktree remove` deletes ignored files without a word. What this engine puts into every
-// worktree can be made again; whether anything else can is for the caller to find out. Git names an
-// ignored folder as a whole, but .agents holds the engine's own entries, so that one is read by file.
+// worktree can be made again, and so can node_modules and a folder that its tool tagged as a cache
+// (https://bford.info/cachedir/, Cargo's target among them); whether anything else can is for the
+// caller to find out. Git names an ignored folder as a whole, but .agents holds the engine's own
+// entries, so that one is read by file.
 function ignoredFiles(target) {
   const list = (...args) => runGit(target, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", ...args], { trim: false }).split("\0").filter(Boolean);
   const own = /^\.agents\/(tasks|plans|state\/(current\.txt(\.(tmp|tx)-\d+-\d+)?|current\.lock\/.*|\.current\.lock\.tmp-.*))$/;
   const inAgents = list("--", ".agents").filter((path) => !own.test(path)).map((path) => path.replace(/^(\.agents\/[^/]+\/).*/s, "$1"));
-  return [...list("--directory").filter((path) => !path.startsWith(".agents/")), ...new Set(inAgents)];
+  const tagged = (path) => {
+    try { return readFileSync(join(target, path, "CACHEDIR.TAG"), "utf8").startsWith("Signature: 8a477f597d28d172789f06886806bc55"); }
+    catch { return false; }
+  };
+  const cache = (path) => path.endsWith("/") && (/(^|\/)node_modules\/$/.test(path) || tagged(path));
+  return [...list("--directory").filter((path) => !path.startsWith(".agents/") && !cache(path)), ...new Set(inAgents)];
 }
 
 export async function cancelProvisional({ root = process.cwd(), id }) {
