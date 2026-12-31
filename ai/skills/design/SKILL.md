@@ -82,6 +82,11 @@ branch or path; never guess or fall back to main.
 - The backlog: `"$pm" list`, or `"$pm" get <id>` for the item's note, task and memory.
 - The code: every place that has the pattern being changed. A fix in one place while others keep the
   old form is not done.
+- What a change to shared code can reach, when a search stops at names that many places share. Where
+  gosanja is installed and the root has a Go, Rust or TypeScript project, in one command:
+  `map="$(mktemp -d)" && gosanja index --root . --out "$map" && gosanja impact "$map" <name | path:line>`.
+  Read its answer as candidates to check, together with its last section. No recorded use is no proof
+  that the code can go. Delete the map afterwards.
 - What the repository has outgrown: `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
   When it names a device, add to your report the one line that the file it points to describes.
 
