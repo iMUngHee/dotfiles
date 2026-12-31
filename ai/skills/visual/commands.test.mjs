@@ -14,7 +14,7 @@ test("the documented image request passes only the brief to read-only Codex in a
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const brief = "A green memory module. $(echo substituted)";
   const output = execFileSync("bash", ["-ec", `
-    export TMPDIR="$PWD"
+    mktemp() { [[ "$*" == -d ]] && command mktemp -d "$PWD/XXXXXX"; }
     codex() {
       [[ "$#" == 10 && "$*" == "exec --sandbox read-only --ephemeral --skip-git-repo-check -C $dir -o $dir/path -" ]] || return 1
       [[ "$dir" == "$PWD"/* && -d "$dir" && -z "$(ls -A "$dir")" ]] || return 1
