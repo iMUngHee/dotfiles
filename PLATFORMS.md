@@ -256,4 +256,4 @@ Everything here passed on Linux on 2026-12-30.
       project and reports an error for `theorem t : 1 = 2 := rfl`; where `mise.toml` pins
       `github:tlaplus/tlaplus`, `:TLC` finishes a model check.
 - [ ] **Windows / Omarchy** — `~/.claude/skills/statechart/scripts/statechart` on a small TLA+
-      spec installs Temurin 25 and `tla2tools.jar` through mise and finishes.
+      spec installs Temurin and `tla2tools.jar` through mise and finishes.
