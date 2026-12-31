@@ -23,7 +23,7 @@ description.
   such as "구현해", "최대한 작업해" or "ㄱㄱ". A reviewer's `APPROVED`, silence, and work that looks finished
   are not, nor is the request that started the design unless it says to go on without asking.
 - **Implement only an `active` plan**, in its execution root.
-- **Change a plan's status only with the commands in step 7**, and say so: "✅ status: draft → active".
+- **Change a plan's status only with the commands in step 7 or `/retro`**, and say so: "✅ status: draft → active".
   A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. Only `/retro`
   sets `done`; no reply such as `완료` does.
 - **Check off each step with `"$pm" plan-step check <plan> <N>` as soon as its PASS output is there**,
@@ -71,7 +71,7 @@ A plain `<base-ref>` names the local branch, which the fetch does not move. Pass
 base that exists only locally or whose local commits the remote does not have yet. When both
 sides have commits of their own, ask which one to start from.
 
-Announce the returned base ref and commit, branch and execution root. Then read the project
+Announce the returned status, base ref and commit, branch and execution root. Then read the project
 instructions (`CLAUDE.md` or `AGENTS.md`) of that root, and run all later file, Git, build and test
 work there. Stop on an unclear base, a store conflict, an `unsupported legacy store`, or an occupied
 branch or path; never guess or fall back to main.
@@ -215,7 +215,7 @@ Otherwise present in one message:
 | Reply | What you do |
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
-| `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
+| `취소` / `cancel` | Close the plan as `dropped` and clean up as [retro](../retro/SKILL.md) says. |
 | A change | Edit the plan and ask again. When the change alters the approach, have the changed parts reviewed first, as step 6 says. |
 
 Once active, continue through the approved steps without asking to proceed after each one.

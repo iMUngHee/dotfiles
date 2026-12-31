@@ -627,6 +627,7 @@ test("provisional cancellation shares the PM lock and rechecks durable plan owne
 test("provisional cancellation removes only clean commit-free worktrees", async (t) => {
   const { root } = await fixture();
   t.after(() => rm(root, { recursive: true, force: true }));
+  git(root, "config", "status.showUntrackedFiles", "no");
   const clean = await ensureManagedWorktree({ root, id: "cancel-clean", base: "main" });
   assert.equal((await cancelProvisional({ root, id: "cancel-clean" })).reason, "cancelled");
   assert.equal(git(root, "worktree", "list", "--porcelain").includes(clean.execution_root.replaceAll("\\", "/")), false);
@@ -645,6 +646,50 @@ test("provisional cancellation removes only clean commit-free worktrees", async 
   await writeFile(join(current.execution_root, ".agents", "state", "current.txt"), "in-flight.md\n");
   assert.equal((await cancelProvisional({ root, id: "cancel-current" })).reason, "current");
   assert.equal(git(root, "worktree", "list", "--porcelain").includes(current.execution_root.replaceAll("\\", "/")), true);
+});
+
+// `git worktree remove` deletes ignored files without a word, so the engine has to name them.
+test("a worktree is kept while it holds ignored files the engine did not make", async (t) => {
+  const { root } = await fixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, ".gitignore"), ".agents/\nbuild/\n*.local\n");
+  git(root, "add", ".gitignore");
+  git(root, "commit", "-m", "ignore");
+  const left = [
+    { file: "notes.local", named: "notes.local" },
+    { file: "build/deep/output.bin", named: "build/" },
+    { file: " leading.local", named: " leading.local" },
+    { file: ".agents/reports/finding.md", named: ".agents/reports/" },
+    { file: ".agents/state/answers.json", named: ".agents/state/" },
+    { file: ".agents/state/current.txt.bak", named: ".agents/state/" },
+  ];
+  for (const status of ["done", "dropped"]) {
+    const mapped = await mappedPlan(root, `ignored-${status}`, { status });
+    await writeFile(join(mapped.execution_root, ".agents", "state", "current.txt"), "");
+    for (const { file, named } of left) {
+      const path = join(mapped.execution_root, file);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "only copy\n");
+      await assert.rejects(pruneManagedWorktree({ root, plan: mapped.plan }), (error) => error.message.includes(`ignored files: ${named};`), named);
+      assert.equal(await readFile(path, "utf8"), "only copy\n");
+      await rm(path);
+      if (named === "build/") await rm(join(mapped.execution_root, named), { recursive: true });
+    }
+    for (const leftover of ["current.txt.tmp-1-2", ".current.lock.tmp-1-a/owner-a.json"]) {
+      const path = join(mapped.execution_root, ".agents", "state", leftover);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "left by a crash\n");
+    }
+    assert.equal((await pruneManagedWorktree({ root, plan: mapped.plan })).removed, true, "the links and the pointer of the engine hold nothing back");
+    assert.notEqual(git(root, "show-ref", "--verify", `refs/heads/${mapped.branch}`), "");
+  }
+
+  const reserved = await ensureManagedWorktree({ root, id: "ignored-reserved", base: "main" });
+  await writeFile(join(reserved.execution_root, "notes.local"), "only copy\n");
+  assert.deepEqual(await cancelProvisional({ root, id: "ignored-reserved" }), { removed: false, reason: "ignored", files: ["notes.local"] });
+  assert.equal(await readFile(join(reserved.execution_root, "notes.local"), "utf8"), "only copy\n");
+  await rm(reserved.execution_root, { recursive: true });
+  assert.equal((await cancelProvisional({ root, id: "ignored-reserved" })).removed, true, "a folder deleted by hand holds nothing back");
 });
 
 test("provisional cancellation clears a reservation whose worktree is already gone", async (t) => {
@@ -748,6 +793,7 @@ test("validate --all warns about the worktrees that finished plans leave behind"
 test("prune requires a terminal plan, refuses current/dirty worktrees, and preserves the branch", async (t) => {
   const { root } = await fixture();
   t.after(() => rm(root, { recursive: true, force: true }));
+  git(root, "config", "status.showUntrackedFiles", "no");
   const ensured = await ensureManagedWorktree({ root, id: "feature-c", base: "main" });
   await unlink(reservationPaths(root, "feature-c").json);
   const planRel = ".agents/plans/2026-07-13-feature-c.md";

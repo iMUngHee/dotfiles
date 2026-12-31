@@ -38,9 +38,10 @@ class TargetCurrentConflictError extends Error {
   }
 }
 
-function runGit(cwd, args, { allowFailure = false } = {}) {
+function runGit(cwd, args, { allowFailure = false, trim = true } = {}) {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const output = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    return trim ? output.trim() : output;
   } catch (error) {
     if (allowFailure) return null;
     const detail = error?.stderr?.toString().trim() || error?.message || String(error);
@@ -954,6 +955,16 @@ async function ensureMappedCurrent({ result }) {
   return reconciled;
 }
 
+// `git worktree remove` deletes ignored files without a word. What this engine puts into every
+// worktree can be made again; whether anything else can is for the caller to find out. Git names an
+// ignored folder as a whole, but .agents holds the engine's own entries, so that one is read by file.
+function ignoredFiles(target) {
+  const list = (...args) => runGit(target, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", ...args], { trim: false }).split("\0").filter(Boolean);
+  const own = /^\.agents\/(tasks|plans|state\/(current\.txt(\.(tmp|tx)-\d+-\d+)?|current\.lock\/.*|\.current\.lock\.tmp-.*))$/;
+  const inAgents = list("--", ".agents").filter((path) => !own.test(path)).map((path) => path.replace(/^(\.agents\/[^/]+\/).*/s, "$1"));
+  return [...list("--directory").filter((path) => !path.startsWith(".agents/")), ...new Set(inAgents)];
+}
+
 export async function cancelProvisional({ root = process.cwd(), id }) {
   const main = mainCheckout(root);
   return withReservationLock(main, id, async ({ json, stage }) => {
@@ -978,8 +989,10 @@ export async function cancelProvisional({ root = process.cwd(), id }) {
       }
       const pointer = (await readText(join(target, ".agents", "state", "current.txt"))).trim();
       if (pointer) return { removed: false, reason: "current", plan: pointer };
-      const dirty = runGit(target, ["status", "--porcelain"], { allowFailure: true });
+      const dirty = runGit(target, ["status", "--porcelain", "--untracked-files=normal"], { allowFailure: true });
       if (dirty) return { removed: false, reason: "dirty" };
+      const files = await exists(target) ? ignoredFiles(target) : [];
+      if (files.length) return { removed: false, reason: "ignored", files };
       const head = runGit(target, ["rev-parse", "HEAD"], { allowFailure: true });
       if (head && head !== (reservation.start_commit || reservation.base_commit)) return { removed: false, reason: "committed" };
       runGit(main, ["worktree", "remove", target]);
@@ -1010,7 +1023,11 @@ export async function pruneManagedWorktree({ root = process.cwd(), plan }) {
     if (samePath(runGit(root, ["rev-parse", "--show-toplevel"]), target)) throw new Error("refusing to prune the caller's current worktree");
     return withCurrentLock(target, async (current) => {
       if (current) throw new Error(`refusing to prune a worktree with current pointer ${current}`);
-      if (runGit(target, ["status", "--porcelain"])) throw new Error("refusing to prune a dirty worktree");
+      if (runGit(target, ["status", "--porcelain", "--untracked-files=normal"])) throw new Error("refusing to prune a dirty worktree");
+      const ignored = ignoredFiles(target);
+      if (ignored.length) {
+        throw new Error(`refusing to prune a worktree with ignored files: ${ignored.join(", ")}; move out what a build cannot make again, delete the rest and prune again`);
+      }
       runGit(main, ["worktree", "remove", target]);
       return { removed: true, branch, plan };
     });

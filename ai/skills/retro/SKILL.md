@@ -100,24 +100,18 @@ and pitfalls. Outside the close transaction, add or update each by title through
 
 ## Verify and clean up
 
-After closing, run both once and report their output. Worktrees left by finished plans appear in `warnings`.
+After closing, run both once and report their output. `warnings` names worktrees of finished plans.
 
 ```bash
 "$pm" validate
 "$pm" worktree validate --all
 ```
 
-Work from the main checkout. Cleanup without asking applies only to the worktree and branch this session created for this plan.
+Work from the main checkout. Clean up without asking only what this session created for this plan: its first
+`ensure` answered `created`. Leave any other and say so.
 
-- For `done`, keep both the worktree and branch until you verify that the plan's commits are merged into its `base_branch`. Only then prune the worktree and delete the branch.
-- On explicit drop, prune only the worktree this session created for the plan. Always keep the branch, even if merged.
+- For `done`, keep worktree and branch until you verify that the plan's commits are merged into its `base_branch`. Then prune the worktree and run `git branch -d <branch>`.
+- On drop, prune only the worktree and always keep the branch, even if merged.
 
-Before pruning, inspect ignored files. Pruning destroys them, so move out anything a build or install cannot recreate.
-
-```bash
-git -C <worktree> status --short --ignored
-"$pm" worktree prune --plan <plan-path>
-```
-
-Pruning refuses dirty or shared worktrees. Only for a merged `done` plan, use `git branch -d <branch>` after pruning.
-Respect holds and refusals. Never force either operation.
+`"$pm" worktree prune --plan <plan-path>` refuses a dirty or shared worktree, and names the ignored files it would
+destroy. Move out what a build or install cannot recreate, delete the rest and retry. Respect holds and other refusals. Never force.

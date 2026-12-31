@@ -91,7 +91,7 @@ async function save(f, { id, key, steps = ["first", "second"] }) {
   const values = {
     "<id>": id, "<KEY>": key ?? "", "<plan>": plan, "YYYY-MM-DD": "2027-01-02", "<plan title>": `Plan ${id}`,
     "<injected session tool>": "claude", "<exact injected session id>": `session/${id}`,
-    "<why>": "not needed", "<complete plan>": `${frontmatter}\n# Plan ${id}\n\n## Implementation Steps\n\n${steps
+    "<complete plan>": `${frontmatter}\n# Plan ${id}\n\n## Implementation Steps\n\n${steps
       .map((name, i) => step[1].replace("N", i + 1).replace("<step>", name).replace("<output>", "ok")).join("\n")}\n\n## Post-Implementation Notes\n`,
   };
   f.ok(fill(command(design, "stage-plan"), values));
@@ -127,13 +127,19 @@ test("a plan of a backlog item is saved, bound, approved and closed", async (t) 
   assert.equal(JSON.parse(f.ok(fill(command(retro, " worktree prune "), closing))).removed, true);
 });
 
-test("a cancelled standalone plan ends as dropped and leaves no worktree", async (t) => {
+test("a cancelled plan ends as dropped and leaves its branch but no worktree", async (t) => {
+  assert.match(design, /^\| `취소`.*\(\.\.\/retro\/SKILL\.md\)/m);
   const f = await setup(t);
-  const { values, saved, read } = await save(f, { id: "alone" });
-  assert.match(saved, /^session_binding: bound$/m);
-  f.ok(fill(command(design, " complete --standalone "), values));
-  assert.match(await read(), /^status: dropped$/m);
-  assert.equal(JSON.parse(f.ok(fill(command(design, " worktree prune "), values))).removed, true);
+  f.ok('"$pm" task create APP --title App');
+  for (const key of [undefined, "APP"]) {
+    const { plan, values, worktree, saved, read } = await save(f, { id: key ? "linked" : "alone", key });
+    assert.match(saved, /^session_binding: bound$/m);
+    const closing = { ...values, "<plan-path>": plan, "<why abandoned>": "not needed" };
+    f.ok(fill(command(retro, key ? " complete <KEY> " : " complete --standalone ", "--status dropped"), closing));
+    assert.match(await read(), /^status: dropped$/m);
+    assert.equal(JSON.parse(f.ok(fill(command(retro, " worktree prune "), closing))).removed, true);
+    f.ok(`git show-ref --verify "refs/heads/${worktree.branch}"`);
+  }
   assert.match(f.ok('"$pm" validate'), /0 errors/);
 });
 
