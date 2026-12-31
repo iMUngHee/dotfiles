@@ -771,9 +771,7 @@ test("three simultaneous isolated reads return their own documents", async () =>
   assert.deepEqual(results.map(result => result.out), ["Guest", "Remembered", "Public story"]);
 });
 
-test("a cold Brave startup can retry before navigation, never after it", {
-  skip: process.platform !== "win32",
-}, async t => {
+test("a browser that hangs while starting is started again once, never after navigation", async t => {
   const bin = join(work, "chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin");
   await mkdir(bin, { recursive: true });
   await mkdir(join(bin, "../daemon"), { recursive: true });
@@ -783,10 +781,10 @@ test("a cold Brave startup can retry before navigation, never after it", {
       if (method === "status") throw new Error("Daemon is not running.");
       fs.appendFileSync("calls", tool+"\\n");
       if (tool === "list_pages") {
-        if (timeout !== 8000) throw new Error("Unexpected initialization deadline");
+        fs.appendFileSync("deadlines", timeout+"\\n");
         if (!fs.existsSync("started")) {
           fs.writeFileSync("started", "");
-          throw new Error("Cold startup timed out");
+          throw new Error("Timeout waiting for daemon response");
         }
         return {success:true,result:"{}"};
       }
@@ -797,7 +795,7 @@ test("a cold Brave startup can retry before navigation, never after it", {
     const fs = require("node:fs");
     const command = process.argv[4];
     fs.appendFileSync("calls", command + "\\n");
-    if (command === "start" && !fs.existsSync(require("node:path").join(require("node:os").homedir(),".local/share/ai/browser.brave.lock"))) process.exit(1);
+    if (process.platform === "win32" && command === "start" && !fs.existsSync(require("node:path").join(require("node:os").homedir(),".local/share/ai/browser.brave.lock"))) process.exit(1);
     console.log("{}");
   `);
   const original = { ...process.env };
@@ -814,6 +812,8 @@ test("a cold Brave startup can retry before navigation, never after it", {
   assert.match(result.err, /Check the URL/);
   assert.deepEqual((await readFile(join(work, "calls"), "utf8")).trim().split("\n"),
     ["start", "list_pages", "stop", "start", "list_pages", "new_page", "stop"]);
+  assert.match(result.err, /Retrying the empty temporary browser once/);
+  assert.equal(await readFile(join(work, "deadlines"), "utf8"), "8000\n15000\n");
 });
 
 test("fill accepts distinct field pairs in one action and rejects duplicates before typing", async () => {

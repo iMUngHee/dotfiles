@@ -352,22 +352,26 @@ async function main(args) {
           if (headless) start.push("--chromeArg=--window-size=1440,900");
           if (executable) start.push("--executablePath", executable);
         }
-        if (process.platform === "win32" && start.some(arg => /[\\/]brave\.exe$/i.test(arg))) {
-          // Simultaneous cold launches of Brave Origin can hang on the first page command.
-          // Initialize the first tab under the lock, then navigate independently.
-          await withOwnerLock(join(homedir(), ".local/share/ai/browser.brave.lock"), "launch Brave", async () => {
-            for (let attempt = 0; ; attempt++) {
-              await run(...start);
-              try {
-                await daemon.call("list_pages", {}, { timeout: 8000 });
-                break;
-              } catch {
-                if (!temporary || attempt > 0) throw new Error("Brave did not initialize. Check the browser window or set BROWSER_EXECUTABLE.");
-                console.error("Brave did not initialize. Retrying the empty temporary browser once.");
-                await run("stop");
-              }
+        // The first page command launches the browser, and that launch can hang.
+        // Only a temporary browser is empty, so only it may be stopped and started again.
+        const launch = async () => {
+          for (let attempt = 0; ; attempt++) {
+            await run(...start);
+            try {
+              return await daemon.call("list_pages", {}, { timeout: attempt ? 15000 : 8000 });
+            } catch {
+              if (!temporary || attempt > 0) throw new Error("The browser did not start. Check the browser window or set BROWSER_EXECUTABLE.");
+              console.error("The browser did not start. Retrying the empty temporary browser once.");
+              await run("stop");
             }
-          }, { retries: 600, retryMs: 50 });
+          }
+        };
+        if (process.platform === "win32" && start.some(arg => /[\\/]brave\.exe$/i.test(arg))) {
+          // Simultaneous cold launches of Brave Origin hang more often, so they take turns.
+          await withOwnerLock(join(homedir(), ".local/share/ai/browser.brave.lock"), "launch Brave", launch,
+            { retries: 600, retryMs: 50 });
+        } else if (temporary) {
+          await launch();
         } else {
           try { await run(...start); }
           catch (error) {
