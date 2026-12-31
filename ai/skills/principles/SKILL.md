@@ -25,8 +25,9 @@ Keep both sections together within about 40 lines in `AGENTS.md`. Have `CLAUDE.m
 `@AGENTS.md`. Edit sources for generated files. In public files omit quotes, private project names
 and personal details.
 
-- `## Goals` in priority order. Give the visible outcome, current value, target and measurement.
-  Separate a subsystem only if its goal can conflict with the whole.
+- `## Goals` in priority order. Give the visible outcome, and a number only if it is a fixed limit or
+  an automated check keeps it current. Separate a subsystem only if its goal can conflict with the
+  whole.
 - Open `## Principles` with “When options both work, choose by these and name the line that decided.
   When 대협 overturns a choice, change the line in the same work.”
   Give trade-offs (`X over Y` and when to reverse), defaults when unspecified and prohibitions.
