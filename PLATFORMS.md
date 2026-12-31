@@ -57,7 +57,7 @@ and an untrusted hook is skipped in silence. `codex/README.md` says how to check
   that were running.
 - The pm engine no longer reads a backlog in the form it had before June 2026
   (`.agents/ROADMAP.md`, `.agents/inbox.md`) and says so. To convert such a repository,
-  check out `45008de` of this config elsewhere and run its `pm-roadmap.ts migrate`, which
+  check out `0492ba4` of this config elsewhere and run its `pm-roadmap.ts migrate`, which
   only previews, then `migrate --apply`.
 - The scripts that loaded MCP secrets from the OS store are gone. If an MCP server in
   `~/.codex/config.toml` runs through one, change its `command` first.
