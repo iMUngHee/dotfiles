@@ -14,16 +14,17 @@ A proof covers only its model or bound. Verify integrated behavior at runtime.
 
 Install only after the maintainer agrees. The TLA+ and Lean workflows below are examples. For direct code checks, pin tools in the stack's toolchain files, run harnesses in step 2, skip 3 and break only code in 4.
 
-1. **Pin a one-command setup.** For TLA+ use `mise install` with this `.mise.toml`. Enable `mise.lock` to reproduce the Java patch version.
+1. **Pin a one-command setup.** For TLA+ let mise pick the current releases.
 
-   ```toml
-   [tools]
-   java = "temurin-25"
-   "http:tla2tools" = { version = "1.7.4", url = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar", checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88" }
+   ```sh
+   mise use --pin java@lts 'github:tlaplus/tlaplus[asset_pattern=tla2tools.jar]'
+   mise lock
    ```
 
-   List elan as a prerequisite for this Lean workflow. Pin the exact release in the Lake project's `spec/lean/lean-toolchain` (e.g. `leanprover/lean4:v4.36.0`). Start with core's list, arithmetic and permutation lemmas to avoid Mathlib's build and storage cost.
-2. **Run directly from one script.** For example, `scripts/model-check.sh <Spec>` runs `mise exec -- java -cp "$(mise where http:tla2tools)/tla2tools.jar" tlc2.TLC -workers auto -metadir "$(mktemp -d)" -config spec/<Spec>.cfg spec/<Spec>.tla`. Keep temporary output outside the tree and remove it on exit. An invariant violation prints a counterexample and exits nonzero.
+   Commit `mise.toml` (exact versions) and `mise.lock` (checksums). `mise install` repeats the setup.
+
+   List elan as a prerequisite for this Lean workflow. Pin the release `mise latest lean` prints as `leanprover/lean4:v<version>` in the Lake project's `spec/lean/lean-toolchain`. Start with core's list, arithmetic and permutation lemmas to avoid Mathlib's build and storage cost.
+2. **Run directly from one script.** For example, `scripts/model-check.sh <Spec>` runs `mise exec -- java -cp "$(mise where github:tlaplus/tlaplus)/tla2tools.jar" tlc2.TLC -workers auto -metadir "$(mktemp -d)" -config spec/<Spec>.cfg spec/<Spec>.tla`. Keep temporary output outside the tree and remove it on exit. An invariant violation prints a counterexample and exits nonzero.
 
    For Lean, every run in `spec/lean` must `lake build` then `#print axioms <theorem>` for every protected theorem. Fail on missing theorems, unverifiable dependencies, `sorryAx` or axioms outside the explicit project allowlist. Insert a temporary `sorry`, confirm failure and restore.
 3. **Check correspondence.** State assumptions and bounds in the header. Use project terms, point each model part at code and make only indivisible operations atomic. Before trusting a property, replay existing code tests as Lean `#guard` cases or TLA+ configurations fixing inputs and asserting results as invariants. These are spot checks. Where executable, compare on identical generated inputs or check runtime traces against the spec.
@@ -35,7 +36,7 @@ Install only after the maintainer agrees. The TLA+ and Lean workflows below are 
    - Run `scripts/check.sh --sync-formal NAME` only after reviewing covered changes against the model. [unchecked: review the rerun and model correspondence]
    - Replay counterexamples on code. Never weaken a property to pass. [unchecked: judged by replaying the counterexample]
 
-Offer installed `/statechart` for the shortest TLA+ violation path. Compatible builds with Lean support (currently `v4.34.1`) can show lemma dependencies, proof trees and failures. Keep the project pin. Explain native tool output in the guide.
+Offer installed `/statechart` for the shortest TLA+ violation path. If it accepts the project's Lean release it also shows lemma dependencies, proof trees and failures. Keep the project pin. Explain native tool output in the guide.
 
 ## Bringing a formal check back in step
 

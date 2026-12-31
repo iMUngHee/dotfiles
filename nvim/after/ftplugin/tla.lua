@@ -1,12 +1,15 @@
 -- :TLC [cfg] model-checks the current spec with the TLA+ tools the project pins in
--- .mise.toml ("http:tla2tools"), using <spec>.cfg beside it unless a cfg is given.
+-- mise.toml ("github:tlaplus/tlaplus"), using <spec>.cfg beside it unless a cfg is given.
 vim.api.nvim_buf_create_user_command(0, "TLC", function(opts)
   local spec = vim.api.nvim_buf_get_name(0)
   local dir = vim.fs.dirname(spec)
   local cfg = opts.args ~= "" and vim.fn.fnamemodify(opts.args, ":p") or spec:gsub("%.tla$", ".cfg")
-  local where = vim.system({ "mise", "where", "http:tla2tools" }, { cwd = dir, text = true }):wait()
+  local where = vim.system({ "mise", "where", "github:tlaplus/tlaplus" }, { cwd = dir, text = true }):wait()
   if where.code ~= 0 then
-    vim.notify("TLC: pin http:tla2tools in the project's .mise.toml and run `mise install`", vim.log.levels.ERROR)
+    vim.notify(
+      "TLC: run mise install, or pin first: mise use --pin java@lts 'github:tlaplus/tlaplus[asset_pattern=tla2tools.jar]'",
+      vim.log.levels.ERROR
+    )
     return
   end
   local jar = vim.trim(where.stdout) .. "/tla2tools.jar"

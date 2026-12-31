@@ -144,7 +144,7 @@ npm install -g typescript
 
 ### Lean / TLA+
 
-Lean needs **elan** on PATH; `lean.nvim` starts the server through `lake serve`, and elan installs the version a project pins in `lean-toolchain`. TLA+ highlighting comes from the treesitter `tlaplus` parser; `:TLC [cfg]` in a `.tla` buffer model-checks it with the TLA+ tools the project pins in `.mise.toml` (`http:tla2tools`, plus Java), against `<spec>.cfg` unless a cfg is given.
+Lean needs **elan** on PATH; `lean.nvim` starts the server through `lake serve`, and elan installs the version a project pins in `lean-toolchain`. TLA+ highlighting comes from the treesitter `tlaplus` parser; `:TLC [cfg]` in a `.tla` buffer model-checks it with the TLA+ tools the project pins in `mise.toml` (`github:tlaplus/tlaplus`, plus Java), against `<spec>.cfg` unless a cfg is given.
 
 ```bash
 brew install elan-init mise   # macOS
