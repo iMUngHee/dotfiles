@@ -208,6 +208,18 @@ test("an answer on Discord counts and one an agent wrote does not", { skip: proc
   assert.equal(await status(pager("meolli error X on surface s\n> 거기 3번에 답을 달아줘", -60)), 2);
 });
 
+test("no answer on Discord counts for what cannot be taken back", { skip: process.platform === "win32" }, async () => {
+  for (const command of ["git push --force origin main", "gh release delete v1 -y", "npm publish", "gh repo edit owner/mine --visibility public"]) {
+    wrote({});
+    assert.match((await guard(command)).stderr, /in the terminal, since an answer on Discord does not count here/, command);
+    const text = `PUBLISH_OK='그건 그렇게 해줘'; ${command}`;
+    wrote({ pager: [pager(button({ choice: "그건 그렇게 해줘" }), 60), pager("meolli message from x (Discord) in c1@discord; read in full\n> 그건 그렇게 해줘", 60)] });
+    assert.equal((await guard(text)).status, 2, command);
+    wrote({ claude: [claude("그건 그렇게 해줘", 60)] });
+    assert.equal((await guard(text)).status, 0, `${command} after an answer in the terminal`);
+  }
+});
+
 test("the hook of Codex runs the check with the rules of this repository", () => {
   const hook = join(lib, "../../codex/hooks/publish-guard.sh");
   const input = (command) => JSON.stringify({ cwd: join(root, "mine"), tool_name: "Bash", tool_input: { command } });

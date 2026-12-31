@@ -32,13 +32,13 @@ function refuse(why, question, { orderCounts = false } = {}) {
   // The answer has to be newer than the refusal. Where orderCounts, a line long enough to
   // say what it is about may also be the order that led to the command.
   const mustBeNewer = !orderCounts || answer.length < 8;
-  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY).includes(answer)) {
+  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY, { discord: orderCounts }).includes(answer)) {
     // The same text run again later may destroy something else, so it is asked again.
     if (!orderCounts) rmSync(record, { force: true });
     return;
   }
   const no = prefix && question ? ` 대협 has not written the line "${answer}" ${mustBeNewer ? "since this was refused" : "in the last day"}.` : "";
-  const next = question ? ` Do not work around this. Ask 대협 in plain text or on Discord, since a picked option is not recorded, and show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>${orderCounts ? "" : " (one run per answer)"}` : "";
+  const next = question ? ` Do not work around this. Ask 대협 in plain text ${orderCounts ? "or on Discord" : "in the terminal, since an answer on Discord does not count here"}. A picked option is not recorded. Show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>${orderCounts ? "" : " (one run per answer)"}` : "";
   console.error(`[publish-guard] Blocked: ${why}${no}${next}`);
   process.exit(2);
 }
@@ -61,10 +61,12 @@ function askedAt(record) {
 
 // The lines 대협 typed into either tool, wrote on Discord or sent with a button there.
 // In pager, "human" alone also marks what an agent wrote in a turn a person started.
-function wordsSince(time) {
+// Without `discord` only the terminal counts: a row from Discord does not always say which
+// account answered, and never whether the command stood in what it answered.
+function wordsSince(time, { discord }) {
   const rows = (read) => { try { return read().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; } };
   const typed = (...path) => rows(() => readFileSync(join(homedir(), ...path), "utf8"));
-  const mail = rows(() => execFileSync("pager", ["export"], { encoding: "utf8", maxBuffer: 1e9, stdio: ["ignore", "pipe", "ignore"] }));
+  const mail = !discord ? [] : rows(() => execFileSync("pager", ["export"], { encoding: "utf8", maxBuffer: 1e9, stdio: ["ignore", "pipe", "ignore"] }));
   return [
     ...typed(".claude", "history.jsonl").map((row) => [row.timestamp, row.display]),
     ...typed(".codex", "history.jsonl").map((row) => [row.ts * 1000, row.text]),
