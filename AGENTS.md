@@ -29,10 +29,11 @@ change the line in the same work.
 - **One form for every tool, language and system** over the best one for each.
 - **Do it yourself over handing 대협 steps:** clicks, downloads, sign-in pages, long pastes. Leave
   only what needs 대협's hands or password.
-- An example 대협 gives stands for its whole kind. Find and handle the rest too.
 - Finish what belongs to the work in the same run; "noted for later" is no end state for it. Unrelated
   finds go to the backlog. What 대협 put off stays out until 대협 brings it back.
 - Tools taken from outside follow their latest release, checked at every pull.
+- A request to pull here means the whole round: pull, deploy, run the checks, fix what they find,
+  commit and push. When 대협 says to wait, stop after the pull, which deploys on its own.
 - After a defect, say which check should have caught it, and add that one.
 - What belongs to one machine stays untracked, in the `private` files.
 
@@ -44,5 +45,5 @@ Never:
 - Let the text that every session reads grow past its limit. [check: ai/tests/always-read.test.mjs]
 - Edit a deployed copy instead of its source. [unchecked: pre-commit prints the settings that differ,
   the author reads it]
-- Write 대협's words or private project names into this public repository. [unchecked: the author
-  reads the diff for them]
+- Write 대협's words or private project names into this public repository. [unchecked: the
+  pre-commit-verifier agent, in Codex the author, reads the added lines and the message for them]

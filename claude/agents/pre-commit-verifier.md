@@ -52,9 +52,10 @@ unrelated to what they say it is for.
 4. **Tests.** Each changed behavior needs a test that would fail without the change. Flag a new
    public function that no test reaches and a test that passes either way.
 5. **Project rules.** Read the project's CLAUDE.md or AGENTS.md and hold every added line against the
-   rules there, in documents, comments and test data as much as in code. Look hardest at the rules
-   that no tool checks. Name the rule a line breaks. Flag imports that cross a layer the wrong way or
-   form a circle, and a new helper that repeats an existing one.
+   rules there, in documents, comments and test data as much as in code, and the commit message when
+   you are given it. Look hardest at the rules that no tool checks. Name the rule a line breaks. Flag
+   imports that cross a layer the wrong way or form a circle, and a new helper that repeats an
+   existing one.
 6. **Stale documents.** Check what the documents say about the changed code. For each name the change
    removes or renames (a command, flag, file, hook event, exported function, output heading or
    numbered step), run `git grep -n -F '<old name>' -- '*.md'`. Skip common words and names shorter
