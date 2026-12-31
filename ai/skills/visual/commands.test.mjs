@@ -26,14 +26,12 @@ test("the documented image request passes only the brief to read-only Codex in a
   assert.equal(output.trim().split("\n").at(-1), brief);
 });
 
-test("the export command passes a chosen shell or leaves the choice to the renderer", () => {
-  const command = guide.match(/^BROWSER_EXECUTABLE=.*render\.mjs.*$/m)?.[0];
+test("the documented export requests a sharp new PNG and keeps browser overrides", () => {
+  const command = guide.match(/^.*node .*render\.mjs.*$/m)?.[0];
   assert.ok(command);
-  const run = shell => execFileSync("bash", ["-ec", `
-    shell=$1
-    node() { printf '%s' "$BROWSER_EXECUTABLE"; }
+  const output = execFileSync("bash", ["-ec", `
+    node() { printf '%s\\n' "$BROWSER_EXECUTABLE" "\${@:2}"; }
     ${command}
-  `, "export", shell], { encoding: "utf8", stdio: "pipe" });
-  assert.equal(run(""), "");
-  assert.equal(run("/browser cache/chrome-headless-shell"), "/browser cache/chrome-headless-shell");
+  `], { encoding: "utf8", env: { ...process.env, BROWSER_EXECUTABLE: "/chosen browser" } });
+  assert.deepEqual(output.trim().split(/\r?\n/), ["/chosen browser", "scene.html", "figure.png", "--2x", "--next"]);
 });

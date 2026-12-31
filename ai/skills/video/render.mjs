@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { vendor } from "../browser/scripts/devtools.js";
-import { executableFor } from "../browser/scripts/selection.js";
+import { renderBrowser } from "./browser.mjs";
 
 const fps = 30;
 
@@ -21,7 +21,7 @@ async function openBrowser() {
   }
   const { loadBrowser } = await import(pathToFileURL(entry).href);
   const { puppeteer } = await loadBrowser();
-  const executablePath = executableFor(process.platform, process.env);
+  const executablePath = renderBrowser();
   if (!executablePath || !existsSync(executablePath)) throw new Error("Install Chromium or set BROWSER_EXECUTABLE to its executable.");
   const browser = await puppeteer.launch({
     executablePath, headless: true, pipe: true, timeout: 15000, protocolTimeout: 15000,
@@ -56,15 +56,31 @@ async function encode(output, frames) {
   }
 }
 
-async function render([source, output = "", at, extra]) {
+async function savePng(output, png, next) {
+  for (let n = 1; ; n++) {
+    const file = n === 1 ? output : output.slice(0, -4) + "-" + n + ".png";
+    try {
+      await writeFile(file, png, { flag: "wx" });
+      if (next) console.log(file);
+      return;
+    } catch (error) {
+      if (!next || error.code !== "EEXIST") throw error;
+    }
+  }
+}
+
+async function render([source, output = "", ...args]) {
   const still = output.endsWith(".png");
+  const next = still && args.includes("--next");
+  const deviceScaleFactor = still && args.includes("--2x") ? 2 : 1;
+  const [at, extra] = still ? args.filter(arg => arg !== "--next" && arg !== "--2x") : args;
   const time = Number(at ?? 0);
   if (!source || extra !== undefined || (still
     ? at?.trim() === "" || !Number.isFinite(time) || time < 0
     : !output.endsWith(".mp4") || at !== undefined)) {
-    throw new Error("Usage: node render.mjs scene.html clip.mp4 | node render.mjs scene.html frame.png [seconds]");
+    throw new Error("Usage: node render.mjs scene.html clip.mp4 | node render.mjs scene.html frame.png [seconds] [--2x] [--next]");
   }
-  if (existsSync(output)) throw new Error(`Already exists: ${output}`);
+  if (!next && existsSync(output)) throw new Error(`Already exists: ${output}`);
   if (!existsSync(dirname(resolve(output)))) throw new Error(`No such folder: ${dirname(output)}`);
   if (!existsSync(source)) throw new Error(`No such file: ${source}`);
   if (!still) {
@@ -85,7 +101,7 @@ async function render([source, output = "", at, extra]) {
       if (reason !== "net::ERR_ABORTED") fault ??= new Error(`${reason}: ${request.url()}`);
     });
     await page.setOfflineMode(true);
-    await page.setViewport({ width: 1920, height: 1080 });
+    await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor });
     await page.goto(`${pathToFileURL(source)}#render`, { timeout: 10000 });
     const { size, duration, ready } = await page.evaluate(() => ({
       size: window.size ?? [1920, 1080], duration: window.duration, ready: typeof window.seek === "function",
@@ -98,7 +114,7 @@ async function render([source, output = "", at, extra]) {
     if (time > duration) throw new Error("Time exceeds scene duration.");
     if (size[0] !== 1920 || size[1] !== 1080) {
       // Scenes may measure the window once, while loading.
-      await page.setViewport({ width: size[0], height: size[1] });
+      await page.setViewport({ width: size[0], height: size[1], deviceScaleFactor });
       await page.reload({ timeout: 10000 });
     }
 
@@ -114,7 +130,7 @@ async function render([source, output = "", at, extra]) {
     }
 
     if (still) {
-      await writeFile(output, await shot(time), { flag: "wx" });
+      await savePng(output, await shot(time), next);
       return;
     }
     async function* frames() {

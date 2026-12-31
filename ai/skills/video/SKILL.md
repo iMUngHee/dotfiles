@@ -1,7 +1,7 @@
 ---
 name: video
 description: "Make requested videos or animations. Otherwise animate only if text or stills cannot convey timing, order or transitions. Export HTML to MP4 or PNG."
-argument-hint: "<scene.html> <output.mp4 | output.png> [seconds for PNG]"
+argument-hint: "<scene.html> <output.mp4 | output.png> [seconds for PNG] [--2x] [--next]"
 disable-model-invocation: false
 ---
 
@@ -23,8 +23,11 @@ Define these on `window` before load completes.
 - Optional `size` in even pixels, default `[1920, 1080]`.
 - `seek(seconds)` drawing at absolute time including zero. Return a promise for async drawing.
 
-Use Node 22.12+, the browser skill's Chromium and driver, and new output paths.
-PNG defaults to 0 seconds. Silent 30 fps H.264 MP4 requires FFmpeg with libx264.
+Use Node 22.12+ and the browser skill's driver. Set `BROWSER_EXECUTABLE` to override
+Playwright's cached headless shell and the Chromium fallback. Brave requires an explicit choice.
+Use new output paths. PNG defaults to 0 seconds and 1×. For PNG, `--2x` doubles resolution
+without changing layout. `--next` picks the first unused name (frame.png, frame-2.png, …)
+and prints its path. Silent 30 fps H.264 MP4 requires FFmpeg with libx264.
 Other tools may call the script directly.
 
 ```sh

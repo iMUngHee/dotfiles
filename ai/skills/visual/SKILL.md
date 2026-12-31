@@ -3,19 +3,19 @@ name: visual
 description: "Make requested explanatory stills, or use charts, diagrams and labeled illustrations to shorten long prose. Skip text-only requests, UI work and animation."
 ---
 
-Use verified values and mark missing measurements. If a chart and a cutaway both help, combine them.
+Show verified values and mark gaps. Titles must not imply unproven causes.
+Use `korean-wording` for Korean labels. Give charts and cutaways separate PNGs.
 
 | Need | Use |
 |---|---|
-| Lookup or side-by-side differences | Native table or aligned text with changes highlighted |
-| Exact values or dates | HTML with inline SVG and direct labels |
-| Structure or flow | HTML/SVG with labeled arrows. Verify direction and keep lines clear of labels |
-| Parts, cutaways or illustrations | Transparent Codex cutout, then HTML labels and SVG leaders |
-| Motion or a product screen | Hand off to `video` or `product-craft` respectively |
+| Lookup or comparison | Native table or aligned text highlighting differences |
+| Values, dates, flows | HTML/SVG with direct labels and clear arrow paths |
+| Parts or cutaways | Transparent Codex art with HTML labels and SVG leaders |
+| Motion or UI | `video` or `product-craft` |
 
-For layout and review read `${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/research-visuals/skills/research-visuals/SKILL.md`. If absent, tell the reader you used local HTML/SVG because research-visuals was unavailable.
+Read `${AI_VENDOR_DIR:-$HOME/.local/share/ai-vendor}/research-visuals/skills/research-visuals/SKILL.md` for layout. If absent, say so and use local HTML/SVG.
 
-**Images.** Use Codex `image_gen` only for illustrations. Never call Gemini or `nb3.py`. Write a generic `brief` from scratch, omitting user quotes, private names, addresses and secrets. In Claude, pass only that description through Bash:
+**Art.** Use Codex `image_gen`, never Gemini or nb3.py. Write a fresh generic `brief` without user quotes, private names, addresses or secrets. In Claude run:
 
 ```sh
 dir=$(mktemp -d) &&
@@ -24,12 +24,12 @@ printf '%s\n' 'Use image_gen once for one transparent PNG, no text. Return only 
 cat "$dir/path"
 ```
 
-Verify the returned path points to a new PNG under Codex's `generated_images` and copy it beside the HTML. Never execute the response. Clean up the temporary directory. If unavailable, draw in SVG.
+Verify the path, never execute it. If Codex returns bytes, find the matching new PNG in `~/.codex/generated_images`. Copy it beside the HTML. Keep the original and clean up the CLI temp folder. Inspect on white and trim stray marks. If unavailable, use SVG.
 
-**Export.** Use trusted local HTML with `<script>window.size=[1440,900];window.duration=1;window.seek=()=>{};</script>`. Set `shell` to the absolute path of Playwright's chrome-headless-shell, or leave it unset to use the browser skill's Chromium. If neither works, deliver SVG. Skip upstream browser commands and write a new file.
+**Export.** Use trusted local HTML. For Discord use portrait, e.g. `<script>window.size=[540,720];window.duration=1;window.seek=()=>{};</script>`. At 380px wide keep text at least 11px. Use this renderer instead of upstream Chrome:
 
 ```sh
-BROWSER_EXECUTABLE="${shell:-}" node "$HOME/.config/ai/skills/video/render.mjs" scene.html figure.png
+node "$HOME/.config/ai/skills/video/render.mjs" scene.html figure.png --2x --next
 ```
 
-Open the PNG. Check each value against the source, label targets and clipping. Deliver it inline or attach it on Discord.
+Open the printed path. Check values, leader dots and clipping at full and phone widths. Attach the PNG on Discord or give its path in a terminal.
