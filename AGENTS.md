@@ -6,12 +6,14 @@ system.
 
 ## Goals
 
-1. **대협's turn comes back only for what 대협 alone can decide or do.** Reach 0 questions about
-   something already allowed; count them in the transcripts.
-2. **Nothing private or unapproved leaves the machine.** Reach 0 cases.
-3. **The harness never keeps 대협 waiting.** Its own hooks take about 30 ms for a prompt and 5 ms for
-   a command. Stay under 100 ms; a turn that changed no file ends without a test run.
-4. **The same request gives the same result** in Claude Code and Codex, on all three systems.
+1. **대협 can use the first result as it is.** When this conflicts with finishing sooner or asking less,
+   this wins.
+2. **대협's turn comes back only for what 대협 alone can decide or do.** Reach 0 questions about
+   something already allowed.
+3. **Nothing private or unapproved leaves the machine.** Reach 0 cases.
+4. **The harness never keeps 대협 waiting.** Its own hooks stay under 100 ms; a turn that changed no
+   file ends without a test run.
+5. **The same request gives the same result** in Claude Code and Codex, on all three systems.
 
 ## Principles
 
