@@ -94,11 +94,7 @@ test("statusline, pm-band and pre-commit contracts contain no checkout-current r
   assert.match(band, /PM_SESSION_ID: sessionId/);
   assert.match(band, /await \$\.session\.id\(\)/);
   assert.doesNotMatch(band, /current\.txt/);
-  assert.match(verifier, /validated_plan_path/);
-  assert.match(verifier, /validated_plan_status/);
   assert.doesNotMatch(verifier, /current\.txt/);
-  assert.match(invocation, /validated_plan_path/);
-  assert.match(invocation, /session-routing block/);
   assert.doesNotMatch(invocation, /current\.txt/);
 });
 

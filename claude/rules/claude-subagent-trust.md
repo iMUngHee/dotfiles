@@ -1,1 +1,1 @@
-Before committing, give pre-commit-verifier the staged paths. Only pass validated_plan_path (absolute) and validated_plan_status for an active plan in the session-routing block. Stop on sensitive findings.
+Before committing, give pre-commit-verifier the staged paths and one sentence on what the change is for. Stop on sensitive findings.

@@ -43,7 +43,7 @@ ai/skills/design/commands.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs 
 ai/skills/product-craft/scripts/fixtures/measure/browser.test.mjs <- ai/skills/browser/scripts/selection.js ai/skills/product-craft/scripts/measure-dom.js ai/skills/product-craft/scripts/fixtures/measure/*
 ai/skills/project-bootstrap/tests/growth.test.mjs <- ai/skills/design/SKILL.md ai/skills/retro/SKILL.md
 ai/skills/video/render.test.mjs <- ai/skills/browser/scripts/devtools.js ai/skills/browser/scripts/selection.js ai/scripts/vendor.manifest
-ai/tests/agent-definitions.test.mjs <- claude/agents/*.md
+ai/tests/agent-definitions.test.mjs <- claude/agents/*.md codex/scripts/pre-commit-sensitive-scan.sh
 ai/tests/always-read.test.mjs <- AGENTS.md ai/AGENTS.manifest ai/PERSONAL.md ai/guardrails.md ai/rules/*.md ai/skills/*/SKILL.md claude/CLAUDE.md claude/rules/* claude/skills/*/SKILL.md codex/DEVGUARD.md codex/skills/*/SKILL.md
 ai/tests/bash-3.test.mjs <- *.sh githooks/* ai/skills/backlog/pm ai/skills/project-bootstrap/assets/pre-push
 ai/tests/detect-project.test.mjs <- claude/hooks/lib/detect-project.sh codex/hooks/lib/detect-project.sh
