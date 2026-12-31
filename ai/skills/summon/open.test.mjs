@@ -7,11 +7,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const script = join(import.meta.dirname, "open.sh");
 
-test("summon isolates the server and opens one pane per tool, folder and task", async (t) => {
+function setup(t) {
   if (spawnSync("tmux", ["-V"]).error?.code === "ENOENT") return t.skip("tmux unavailable");
 
   // A short, private socket path keeps the test off the user's server, including on macOS.
-  const tmp = realpathSync(mkdtempSync("/tmp/summon-"));
+  const tmp = realpathSync(mkdtempSync(process.platform === "darwin" ? "/tmp/summon-" : "/var/tmp/summon-"));
   const env = {
     HOME: tmp, TMUX_TMPDIR: tmp, PATH: tmp + ":" + process.env.PATH, SHELL: "/bin/sh",
     CLAUDE_CONFIG_DIR: tmp, CODEX_HOME: tmp,
@@ -37,6 +37,47 @@ mv "$TMUX_TMPDIR/${tool}.tmp" "$TMUX_TMPDIR/${tool}.out"
 exec sleep 60
 `, { mode: 0o755 });
   }
+  return { tmp, env, run, mux };
+}
+
+test("resume starts on a fresh server and refuses failed or ambiguous lookups", (t) => {
+  const fixture = setup(t);
+  if (!fixture) return;
+  const { tmp, env, run, mux } = fixture;
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const key = run("bash", script, "claude", tmp, "first", id);
+  assert.equal(mux("list-sessions", "-F", "#{session_name}"), key);
+  const other = run("bash", script, "claude", tmp, "other");
+  const active = "1" + id.slice(1);
+  const resume = () => spawnSync("bash", [script, "claude", tmp, "again", active], { env, encoding: "utf8", timeout: 8000 });
+  const sessions = () => mux("list-sessions", "-F", "#{session_name}");
+  const original = sessions();
+  for (const name of [key, other]) mux("set-option", "-t", "=" + name + ":", "@pager_id", active);
+  const duplicate = resume();
+  assert.equal(duplicate.status, 1);
+  assert.match(duplicate.stderr, /ambiguous/);
+  assert.equal(duplicate.stdout, "");
+  assert.equal(sessions(), original);
+
+  mux("set-option", "-u", "-t", "=" + other + ":", "@pager_id");
+  const real = run("sh", "-c", "command -v tmux");
+  writeFileSync(join(tmp, "tmux"), `#!/bin/sh
+for arg do
+  if [ "$arg" = list-sessions ]; then exit 1; fi
+done
+exec "$REAL_TMUX" "$@"
+`, { mode: 0o755 });
+  env.REAL_TMUX = real;
+  const failed = resume();
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout, "");
+  assert.equal(run(real, "-L", "summon", "list-sessions", "-F", "#{session_name}"), original);
+});
+
+test("summon isolates the server and opens one pane per tool, folder and task", async (t) => {
+  const fixture = setup(t);
+  if (!fixture) return;
+  const { tmp, env, run, mux } = fixture;
   const folder = join(tmp, "C#Samples #() #{pane_id} ' $(pwd) \`pwd\`");
   mkdirSync(folder);
   const task = "read #1 $(pwd) \`pwd\`";

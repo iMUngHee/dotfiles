@@ -43,9 +43,17 @@ key=$(printf '%s\0' "${identity[@]}" | "${hash[@]}" | cut -c1-16)
 
 mux=("$tmux_bin" -L summon -f "$skill/tmux.conf")
 if [[ $# == 4 ]]; then
-  # It may still run in the pane that it was first opened in.
-  open=$("${mux[@]}" list-sessions -F '#{@pager_id} #{session_name}' 2>/dev/null | sed -n "s/^$4 //p") || true
-  key=${open:-$key}
+  # start-server lets an empty server return an empty list. A failed lookup must
+  # never start a second writer for a history already open under its task key.
+  open=$("${mux[@]}" start-server \; list-sessions -F '#{@pager_id} #{session_name}' | sed -n "s/^$4 //p")
+  if [[ -n $open ]]; then
+    if [[ ! $open =~ ^[0-9a-f]{16}$ ]]; then
+      echo "ambiguous or unexpected session name for this history" >&2
+      exit 1
+    fi
+    printf '%s\n' "$open"
+    exit 0
+  fi
 fi
 if ! "${mux[@]}" has-session -t "=$key" 2>/dev/null; then
   # Bash 3.2 with nounset rejects expanding an empty array.
