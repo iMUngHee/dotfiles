@@ -1,7 +1,6 @@
 # Finding work
 
-When 대협 asks for ideas, investigate read-only and offer about three solid candidates.
-Start none. Check all four sources.
+When 대협 asks for ideas, check all four sources read-only. Offer about three candidates. Start none.
 
 1. Read the full prompt histories for repeated corrections across sessions, instructions repeated
    until followed and unmet wishes. For shared tools or settings include every project's prompts.
@@ -21,13 +20,14 @@ Start none. Check all four sources.
    ```
 
 3. Compare recently closed plans with `AGENTS.md` goals and README promises. Try the most important one.
-4. Compare a leading outside example or the latest upstream release. Keep only ideas filling local gaps.
+4. Compare a leading outside example or the latest upstream release for local gaps. With a new model,
+   shortlist tasks the previous model could not finish.
 
 ## What to offer
 
-Verify each problem still exists against later commits, tests and docs. Exclude rejected or deferred
+Recheck each problem against later commits, tests and docs. Exclude rejected or deferred
 work. Rank by turns cost to 대협. Give the problem, the repair and one line on its effect.
-Show evidence with dated words, a path or a command with its count. Prefer fewer solid candidates to padding.
+Show evidence with dated words, a path or a command with its count. Skip weak candidates.
 
 Under a separate heading list **every** tree finding, however small, one line per path.
 Recommend the first change. Let 대협 choose and add the selection with `pm add`.

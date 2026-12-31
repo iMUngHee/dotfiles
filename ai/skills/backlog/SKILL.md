@@ -30,13 +30,13 @@ even with an empty list. Offer about three candidates with evidence.
 
 ## Editing
 
-Read freely. Write only on explicit request or an authorized lifecycle step. Use `pm` for all
-task writes. Keep task files out of git. Write single-line English values except quoted triggers.
-Put long text in the plan.
+Read freely. Write via `pm` on explicit request or during an authorized lifecycle step.
+In user-owned repos, also log unrelated findings when project rules require it.
+Keep tasks out of git. Use single-line English except quoted triggers. Put long text in the plan.
 
 - `task create KEY` starts a task. Use project-wide unique kebab-case ids. Never reuse closed ids.
-- `add <id> <title> --task KEY [--owner SESSION]` adds an item. Substitute `--inbox` for `--task KEY`
-  to await triage.
+- `add <id> <title> --task KEY [--owner SESSION]` adds an item. For triage,
+  replace `--task KEY` with `--inbox`.
 - `claim KEY <id> SESSION` fails if someone else holds it. `owner KEY <id> SESSION` replaces
   the holder, `-` clears it. `list --json` omits unassigned owners. Assignment neither locks
   nor selects a plan.
