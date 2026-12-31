@@ -70,6 +70,25 @@ Run `npm test` in `ai/skills/backlog` for the tests in `tests/`. After upgrading
 existing sessions so they discover the new skill path. If the former skill directory
 contains only an untracked `node_modules/`, that dependency cache can be removed.
 
+## The tools around this config
+
+Six programs with their own repositories under `github.com/iMUngHee`. Pick by the situation, then
+see whether it is there: `command -v`, or the app itself for pager-box. When it is not installed,
+say so before proposing it.
+
+| Tool | Situation | Needs | Installed by |
+|---|---|---|---|
+| pager | Sessions on one machine have to tell each other something. | nothing | the package layer; hooks deliver the mail |
+| gaebu | Several sessions work as a team, with duties, holds and one Schedule. | pager | the package layer; hooks show the position card |
+| meolli | The person is away from the terminal and has to read, choose or answer on Discord. | pager, a Discord bot | hand, then `meolli discord setup` |
+| switchboard | Sessions on two machines exchange pager mail for longer than one round. It repeats the relay over ssh, so do not write a loop for that. | pager on both machines; itself only on the one that can reach the other, so look there too. `pager peer ls` lists the paired stores, of which `discord` is meolli. | hand, with `GOBIN=~/.local/bin` |
+| pager-box | The person reads, answers or signs pager mail on a Mac. | pager | hand, macOS only |
+| gosanja | Two versions of a codebase are compared by what depends on what, or held to declared rules. `gosanja llms` explains the commands. | an adapter for the language, or a SCIP index | hand |
+
+pager is the floor and needs none of the others. Without it, gaebu still shows cards but its command
+line refuses every change, the meolli service cannot start, and switchboard and pager-box have no
+mail. gosanja depends on none of them. The hooks here skip pager or gaebu when it is absent.
+
 ## Deploy model
 
 | Source | Claude target | Codex target |
