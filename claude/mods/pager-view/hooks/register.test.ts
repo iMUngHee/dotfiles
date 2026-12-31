@@ -527,7 +527,7 @@ describe('chats', () => {
     w.messages = [
       MAIL(60),
       { id: 61, to: 'buni', from: 'wogi', fromSession: 'sid-a', body: 'reply\nsecond line' },
-      { id: 62, to: 'wogi', from: 'gola', fromSession: 'sid-h', body: 'from 대협', human: true },
+      { id: 62, to: 'wogi', from: 'gola', fromSession: 'sid-h', body: 'operator note', human: true },
       MAIL(63, 'someone-else'),
     ]
     await started($, w)
@@ -541,18 +541,52 @@ describe('chats', () => {
     expect(text).not.toContain('kiwi')
     expect(text).not.toContain('PEERS')
     expect(text).not.toContain('no messages yet')
-    expect(text).toContain('you: reply ⏎ second line')
+    expect(text).toContain('you: reply …')
+    expect(text).not.toContain('second line')
     expect(text).toContain('58m')
     expect(text).not.toContain('mail 63')
-    // Two lines a chat, the cursor bar on the first: presence, name and tool, then who said what.
-    expect(text).toMatch(/▌\n○\ngola\n\n58m\n/)
-    expect(text).toMatch(/▌\n\(human\) gola: from 대협\n/)
-    expect(text).toMatch(/○\nbuni\ncodex\n\n59m\n/)
+    // Sender details stay above the summary, including the human attribution.
+    expect(text).toMatch(/▌\n○\ngola\n\(human\)\n\n58m\n/)
+    expect(text).toMatch(/▌\noperator note\n/)
+    expect(text).toMatch(/○\nbuni\ncodex · other\n\n59m\n/)
     expect(text).toContain('down')
     expect(text).toContain('· click a name')
 
     const desktop = await $.ui.mount({ plugin: 'pager-view', surface: 'desktop', component: 'Pane', props: PANE_PROPS, requestId: PANE })
     expect(textOf(await desktop.drawn())).toContain('click a name to open its chat')
+  })
+
+  test('a placed pane behind a tab keeps the badge and the room unread', async ($, on) => {
+    const w = world(on)
+    await started($, w)
+    w.messages.push(MAIL(11))
+    await w.clock.advance(POLL)
+    w.isShown = false
+    const ui = await opened($, w)
+    expect(await bandText($)).toContain('1 new')
+    await ui.press({ key: 'chat-buni' })
+    await ui.press({ key: 'back' })
+    expect(textOf(await ui.drawn())).toContain('1 unread')
+  })
+
+  test('a summary keeps its own line, folder and count when presence is unknown', async ($, on) => {
+    const w = world(on, { 'baseline:sid-a': 10 })
+    w.who = 'NAME  TOOL  ROOT  HOST  LAST  THREAD\nbuni  codex  C:\\work\\sample  unknown  3m ago  unknown\n'
+    const summary = '검사 결과가 준비됐습니다'
+    w.messages = [{ ...MAIL(11), body: summary + '\nDetails only in the chat' }]
+    await started($, w)
+    const ui = await opened($, w)
+    const text = textOf(await ui.drawn())
+    expect(text).toContain('codex · sample')
+    expect(text).toContain('1 unread')
+    expect(text).toContain(summary + ' …')
+    expect(text).not.toContain('Details')
+    expect(await bandText($)).not.toContain('Details')
+    await ui.press({ key: 'chat-buni' })
+    const room = textOf(await ui.drawn())
+    expect(room).toContain('unknown')
+    expect(room).not.toContain('gone')
+    expect(room).toContain('Details')
   })
 
   test('with no conversation the chats say so, under the live count', async ($, on) => {
@@ -578,14 +612,14 @@ describe('chats', () => {
     let text = textOf(await ui.drawn())
     expect(text).toContain(' · 2 unread')
     expect(await chips(ui, ' 1 ')).toHaveLength(2)
-    const preview = (await ui.findAll({ type: 'Text' })).find(one => one.text === 'lopu: hey')
+    const preview = (await ui.findAll({ type: 'Text' })).find(one => one.text === 'hey')
     expect(preview?.props.dimColor).toBe(false)
 
     await ui.press({ key: 'chat-buni' })
     await ui.press({ key: 'back' })
     text = textOf(await ui.drawn())
     expect(text).toContain(' · 1 unread')
-    const read = (await ui.findAll({ type: 'Text' })).find(one => one.text === 'buni: mail 11')
+    const read = (await ui.findAll({ type: 'Text' })).find(one => one.text === 'mail 11')
     expect(read?.props.dimColor).toBe(true)
     await w.clock.advance(POLL)
     expect(textOf(await ui.drawn())).toContain(' · 1 unread')
@@ -608,7 +642,7 @@ describe('chats', () => {
     const ui = await opened($, w)
     const seen = async () => {
       const text = textOf(await ui.drawn())
-      return [text.includes('oldpeer: mail 1'), /\d+ unread/.exec(text)?.[0]]
+      return [text.includes('oldpeer') && text.includes('mail 1\n'), /\d+ unread/.exec(text)?.[0]]
     }
     expect(await seen()).toEqual([true, '200 unread'])
 

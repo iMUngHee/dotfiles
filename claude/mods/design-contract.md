@@ -69,6 +69,7 @@
 | /pager room | unread at open | a `new` divider before the first unread message; the window opens with it at the top; those messages and any arriving while the room is open are whole | leaving the room clears the divider |
 | /pager room | an older message over 8 lines | the first 8 lines cut at a word boundary with `…`, then `▾ <N> more lines` (the newest and the unread at open are never folded by default) | press it: unfolds; `▴ fold` folds again; `e` unfolds or folds them all |
 | /pager room | body over 6,000 characters | the first 6,000 (unfolded), then `… N more characters · full text: pager export (#id)` | run `pager export` |
+| /pager room | pager reports unknown presence | `? unknown` | next refresh |
 | /pager room | the peer left pager's roster | the room stays while messages exist; presence `○ gone` | — |
 | any | session switched (/clear, /resume, /branch) | the previous session's values vanish at once; the pager pane returns to chats | the new session's first refresh |
 
@@ -85,7 +86,7 @@
 ## Microcopy
 
 - Tabs: `steps`, `backlog`, `graph`. Band controls: `steps`, `graph`. Card label: `NOW`.
-- Chats header: `<name>` chip, `● <N> live`, `· <N> unread`. Row preview: `you: ` before sent text, `<peer>: ` before received text, `(human)` before an operator's text. Empty: `No conversations yet.` / `Messages <name> sends or receives show up here.`
+- Chats header: `<name>` chip, `● <N> live`, `· <N> unread`. The band and rows show the first nonblank line, up to 60 characters, with `…` for more. The row names the sender once, marks an operator with `(human)` beside the name and prefixes sent text with `you: `. Empty: `No conversations yet.` / `Messages <name> sends or receives show up here.`
 - Room header: `‹ chats`, `<peer>`, `● live` / `○ gone`, `<tool>`, `<root>`. Sender lines: `● <peer>  HH:MM`, `you  HH:MM`, `(human)` after the time. Day separator: ` MM-DD ` inside a rule. Unread divider: ` new ` inside a rule. Fold: `▾ <N> more lines`, `▴ fold`. Over the cap: `<N> earlier messages not shown`. Bottom bar: `‹ chats`, `<peer>`, `● live` / `○ gone`.
 - Key bars: chats terminal `j: down  k: up  o: open · click a name`; chats elsewhere `click a name to open its chat`; room: the bottom bar `b: ‹ chats` with the peer and presence, and `e: unfold all` (`e: fold all` once every fold is open; shown only when a message folds) pinned right — the same on every surface, no other hint; pm graph `click a node · drag it to move · drag empty space or shift+arrows to pan · + − zoom · 0 fit`; pm steps and backlog terminal `1 2 3 tabs · ↑↓ scroll` (dim text: the tab strip holds the digit hotkeys).
 - Truncation: `… <N> more characters · full text: pager export (#<id>)`.
@@ -108,7 +109,7 @@
 | Chip | ` text ` (one space each side) in `inverseText`, bold, on a role background | — | headers, band, unread, priorities |
 | Card | round border, padding 1 across, a dim bold label as its first row | — | `NOW` (border `warning`), right under the steps gauge |
 | Key bar | plain hotkey Buttons (`j: down`) then dim hints after `·`; where a view has no keys of its own (pm steps, backlog) dim text naming the tab digits and the scroll, on the terminal | — | every pane view, except the graph while a node is picked (its detail line takes the place); off the terminal, pm steps and backlog draw none: the native tab Buttons stand alone |
-| Chat row | line 1: cursor bar (`▌` in `claude` or a space), presence (`●` `success` / `○` dim), name Button, tool (dim), flexible gap, age (dim); line 2: the bar again, two spaces, the preview after `you: ` / `<peer>: ` (dim when read, full strength when unread; truncated at the edge), the unread chip pinned right; one blank row between rows | cursor: bar; unread: chip + preview at full strength (a Button carries no weight, so the name cannot be bold) | /pager chats |
+| Chat row | First line holds the cursor bar, presence (`●` live, `?` unknown, `○` gone), name Button, operator mark, tool and distinct folder name, then age and unread chip pinned right. Second line gives the summary the full remaining width after the bar and two spaces. | The cursor bar covers both lines. Read previews are dim. | /pager chats |
 | Received run | a sender line `● ` + peer (bold) + two spaces + `HH:MM` (dim) [+ `(human)` in `suggestion`]; each body a `Markdown` in a Box indented two cells; a later message of the run starts with a blank row and its dim time | folded: 8 lines + `▾ N more lines`; unfolded: all + `▴ fold`; capped: the truncation line | /pager room |
 | Sent run | the received run's parts with `you` (bold `claude`) for the sender, inside a left bar in `claude`: terminal a Box `borderStyle="quote"` (the engine's `▎`); desktop and others a row with a one-cell `claude`-filled Box beside the content (the desktop draws any `borderStyle` as a full rounded box) | as received | /pager room |
 | Room rule | a full-width `─` rule with a centred label: ` MM-DD ` as dim text on a `subtle` rule for a day; ` new ` in `warning` before the first message unread at open (keyed `new`, the open scroll's target) | — | /pager room |
@@ -122,7 +123,7 @@
 ## Responsive & Accessibility
 
 - **Terminal:** the content width is `bodyColumns − 2`; every one-line row ends there (`truncate-end`); rules, the tab strip's track and the gauge are drawn to it; a chat row's age and unread chip never shrink — the name and preview give way first; message bodies take the whole width less their two-cell indent or bar.
-- **Inline (the terminal under 110 columns seats a pane above the prompt, about eleven rows):** the blank rows under the tab strip and above the `NOW` card go, so the steps header, gauge and the whole card are on screen when `/pm` opens.
+- **Inline (the terminal under 110 columns seats a pane above the prompt, about eleven rows):** when the chats exceed the available rows, omit the blank row between conversations. Moving the cursor or returning from a room brings the selected row into view. In pm, the blank rows under the tab strip and above the `NOW` card go, so the steps header, gauge and the whole card are on screen when `/pm` opens.
 - **Desktop:** Buttons are native (the tab strip's underline is the primary Button instead); chips use the same Box and Text props; a Text holding box-drawing glyphs is set in the monospace face there, so rules keep their cell width; the sent bar is a filled Box, not a border; the graph keeps cell positions whatever the face, because each run is placed at its cell.
 - **Focus and state are never color alone:** the cursor carries `▌`, the current step `▶` and the `NOW` card, blocked `◌`, live `●` versus `○`, sent versus received by the sender line (`you` / the peer) as well as the bar, unread by a number and the word `new`.
 - **Every action has a key:** tabs by digit, chats by `j`/`k`/`o`, the room by `b`, the folds by `e`, every Button by Tab and Enter.
@@ -276,7 +277,7 @@ Surface Obligations:
 | OBL-034 | interface | Separators: a day is a full-width `─` rule in `subtle` with ` MM-DD ` centred; the new divider is the same rule in `warning` with ` new ` | OBL-031 | artifact:ART-005#default@term-56 | PASS |
 | OBL-035 | interface | Room chrome: top header `‹ chats` (plain, no hotkey), peer, presence, tool, root over a rule; bottom bar a rule, then `b: ‹ chats`, peer, presence, and `e: unfold all` pinned right when anything folds; no other hint | OBL-027,OBL-032 | artifact:ART-005#default@term-56; artifact:ART-005#default@term-92 | PASS |
 | OBL-036 | interface | Fold control: dim `▾ <N> more lines` / `▴ fold` under the body at the body's indent | OBL-030 | artifact:ART-005#default@term-56 | PASS |
-| OBL-037 | interface | Chat rows: two lines and one blank row between rows; line 1 cursor bar, presence, name, tool (dim), age pinned right; line 2 the preview after `you: ` or `<peer>: ` (and `(human)`), dim when read and at full strength when unread, the unread chip pinned right | OBL-026 | artifact:ART-005#default@term-56; artifact:ART-005#default@term-92; critique:Button has no weight prop (2026-10-30 build) | PASS |
+| OBL-037 | interface | Two lines per chat with a gap when space permits. The first line includes presence, name, tool, distinct folder, age and the unread chip. The second line previews the first line of the message. | OBL-026 | Claude Code terminal, 140×43 dock and 76×32 inline, 206 incoming messages. The selected row stayed visible after opening the last chat and returning. | PASS |
 
 Approvals:
 - 2026-10-07 — 대협 approved the experience (ART-001) and the build. No interface artifact was shown: 대협 asked for a suitable design system and a refined look, and delegated the direction. Claude chose Ledger. It is a delegated direction, not 대협's selection.

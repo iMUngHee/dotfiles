@@ -276,9 +276,6 @@ async function refreshOnce($: Engine): Promise<void> {
   if ('error' in inbound) return failed(inbound.error)
   const rows = await exported($, row => row.sender_session === sessionId || inbound.has(row.id))
   if ('error' in rows) return failed(rows.error)
-  const isSeen = await isPaneShown($)
-  // A room on screen reads its mail as it lands.
-  const shownRoom = isSeen ? await read($, room) : null
   // The band counts live peers too, so `who` runs on every whole read (~13 ms measured).
   const who = peersOf(await run($, ['pager', 'who']))
   if ('error' in who) return failed(who.error)
@@ -287,6 +284,9 @@ async function refreshOnce($: Engine): Promise<void> {
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
   if (await isStale()) return
 
+  const isSeen = await isPaneShown($)
+  // A room on screen reads its mail as it lands.
+  const shownRoom = isSeen ? await read($, room) : null
   const { prior, next: baseline } = await baselineAt($, sessionId, newestOf(inbound), isSeen)
   const conversation = conversationOf(rows, inbound, sessionId)
   const before = await storedSeen($, sessionId)
@@ -340,7 +340,7 @@ async function openPane($: Engine): Promise<void> {
   // Clear the badge now; the next refresh moves the stored baseline (the pane is shown).
   const state = await read($, pager)
   const sessionId = await $.session.id()
-  if (isPlaced && state.sessionId === sessionId && state.newCount > 0) {
+  if (isPlaced && state.sessionId === sessionId && state.newCount > 0 && (await isPaneShown($))) {
     await update($, pager, prev => ({ ...prev, newCount: 0 }))
   }
   soon($)
@@ -367,7 +367,7 @@ async function openRoom($: Engine, name: string): Promise<void> {
   await update($, folds, () => ({}))
   await update($, room, () => name)
   await update($, cursor, () => name)
-  if (tally !== undefined) {
+  if (tally !== undefined && (await isPaneShown($))) {
     const seen = await storedSeen($, sessionId)
     if (tally.newestIn > (seen[name] ?? 0)) await $.store.set(seenKey(sessionId), { ...seen, [name]: tally.newestIn })
     if (tally.unread > 0) {
@@ -405,13 +405,24 @@ function revealNew($: Engine, name: string, tries: number): void {
 async function leaveRoom($: Engine): Promise<void> {
   await update($, room, () => null)
   await update($, opened, () => null)
-  await scrollTo($, 'start')
+  const selected = await read($, cursor)
+  if (selected !== null) {
+    // The list replaces the transcript on the next paint.
+    $.clock.after(NEW_RETRY_MS, () => void revealChat($, selected))
+  }
+}
+
+async function revealChat($: Engine, name: string): Promise<void> {
+  if ((await read($, room)) !== null || (await read($, cursor)) !== name) return
+  await $.ui.scroll({ in: PANE, to: { key: `row-${name}` }, block: 'nearest' }).catch(() => undefined)
 }
 
 /** `j` and `k`: the cursor bar onto the chat at `at`, held inside the list. */
 async function moveCursor($: Engine, names: readonly string[], at: number): Promise<void> {
   const name = names[Math.max(0, Math.min(names.length - 1, at))]
-  if (name !== undefined) await update($, cursor, () => name)
+  if (name === undefined) return
+  await update($, cursor, () => name)
+  await revealChat($, name)
 }
 
 /** A message's fold control: unfold it past the fold, or fold it back. `isOpen` is how it is drawn now. */
@@ -502,13 +513,6 @@ export function register(on: On): void {
   })
 }
 
-const PREVIEW_CHARS = 60
-
-const previewOf = (body: string) => {
-  const flat = flatOf(body)
-  return flat.length > PREVIEW_CHARS ? `${flat.slice(0, PREVIEW_CHARS - 1)}…` : flat
-}
-
 /** A root cut from its start: the end is the folder that tells two sessions apart. */
 const startCut = (text: string, cells: number) =>
   text.length > cells ? `…${text.slice(text.length - Math.max(1, cells - 1))}` : text
@@ -541,7 +545,7 @@ function bandLine($: Engine, e: RenderInput<'AbovePrompt'>, state: PagerState): 
               <Text dimColor>
                 {state.lastAgo !== null ? ` ${state.lastAgo}` : ''}
                 {'  '}
-                {previewOf(last.body)}
+                {flatOf(last.body)}
               </Text>
             </Text>
           ) : (
@@ -627,13 +631,14 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
     )
   }
   const names = rooms.map(one => one.name)
+  const compact = e.surface === 'terminal' && e.props.scroll.bodyRows < rooms.length * 3 + 3
   const at = Math.max(0, view.at === null ? 0 : names.indexOf(view.at))
   const isTerminal = e.surface === 'terminal'
   return (
     <Box flexDirection="column">
       {header}
       {rooms.map((one, index) => (
-        <Box key={`row-${one.name}`} flexDirection="column" marginTop={1}>
+        <Box key={`row-${one.name}`} flexDirection="column" marginTop={compact ? 0 : 1}>
           {chatRow($, e, state, one, index === at)}
         </Box>
       ))}
@@ -655,12 +660,12 @@ function chatsBody($: Engine, e: RenderInput<'Pane'>, view: View, self: string):
 }
 
 /**
- * One chat: presence, name and tool, the age pinned right; under them the
- * preview after who said it, the unread chip pinned right. Unread lights the
- * preview: a Button has no weight of its own to set on the name.
+ * Keep the age and unread count on the identity line. The summary then gets
+ * the whole second line, even when the room has hundreds of unread messages.
  */
 function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room, isCursor: boolean): RenderElement {
   const { Box, Text, Button } = $.ui.resolve(e)
+  const folder = one.peer?.root.split(/[\\/]/).filter(Boolean).at(-1)
   const isLive = one.peer?.host === 'live'
   const unread = state.tallies[one.name]?.unread ?? 0
   const age = agoOf(one.last.at, state.now)
@@ -675,16 +680,23 @@ function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room
         {bar}
         <Box width={2} flexShrink={0}>
           <Text color={isLive ? 'success' : undefined} dimColor={!isLive}>
-            {isLive ? '●' : '○'}
+            {isLive ? '●' : one.peer?.host === 'unknown' ? '?' : '○'}
           </Text>
         </Box>
         <Box flexShrink={1}>
           <Button key={`chat-${one.name}`} label={one.name} plain onPress={() => openRoom($, one.name)} />
         </Box>
+        {one.last.isHuman ? (
+          <Box marginLeft={1} flexShrink={0}>
+            <Text color="suggestion">(human)</Text>
+          </Box>
+        ) : (
+          ''
+        )}
         {one.peer ? (
           <Box flexShrink={1} marginLeft={1}>
             <Text dimColor wrap="truncate-end">
-              {one.peer.tool}
+              {one.peer.tool}{folder && folder !== one.name ? ` · ${folder}` : ''}
             </Text>
           </Box>
         ) : (
@@ -698,17 +710,6 @@ function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room
         ) : (
           ''
         )}
-      </Box>
-      <Box flexDirection="row">
-        {bar}
-        <Box flexShrink={1} paddingLeft={2}>
-          <Text dimColor={unread === 0} wrap="truncate-end">
-            {one.last.isHuman ? <Text color="suggestion">(human) </Text> : ''}
-            {one.last.direction === 'out' ? 'you: ' : `${one.name}: `}
-            {previewOf(one.last.body)}
-          </Text>
-        </Box>
-        <Box flexGrow={1} />
         {unread > 0 ? (
           <Box flexShrink={0} marginLeft={1}>
             <Text backgroundColor="warning" color="inverseText" bold>{` ${unread} `}</Text>
@@ -716,6 +717,16 @@ function chatRow($: Engine, e: RenderInput<'Pane'>, state: PagerState, one: Room
         ) : (
           ''
         )}
+      </Box>
+      <Box flexDirection="row">
+        {bar}
+        <Box flexShrink={1} paddingLeft={2}>
+          <Text dimColor={unread === 0} wrap="truncate-end">
+            {one.last.direction === 'out' ? 'you: ' : ''}
+            {flatOf(one.last.body)}
+          </Text>
+        </Box>
+        <Box flexGrow={1} />
       </Box>
     </Box>
   )
@@ -939,7 +950,7 @@ function roomBody($: Engine, e: RenderInput<'Pane'>, view: View, name: string, w
   flush()
   const presence = (
     <Text color={isLive ? 'success' : undefined} dimColor={!isLive}>
-      {isLive ? '● live' : '○ gone'}
+      {isLive ? '● live' : peer?.host === 'unknown' ? '? unknown' : '○ gone'}
     </Text>
   )
   return (

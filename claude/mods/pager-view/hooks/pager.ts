@@ -101,9 +101,13 @@ export function rowOf(line: string): Exported | null | Failure {
 /** The most of a body kept and drawn; the rest is named, with the way to read it. */
 export const BODY_CAP = 6_000
 
-/** A body on one line, as the band and the chat rows show it. */
+/** Keep the sender's summary separate from details, even when the pane is wide. */
 export function flatOf(body: string): string {
-  return body.trim().replace(/\s*\n\s*/g, ' ⏎ ')
+  const text = body.trim()
+  const line = text.split(/[\r\n]/, 1)[0]!.trimEnd()
+  const chars = Array.from(line)
+  if (chars.length > 60) return chars.slice(0, 59).join('') + '…'
+  return line === text ? line : line + ' …'
 }
 
 /** This session's conversation: what it received (by id) and what it sent. */
