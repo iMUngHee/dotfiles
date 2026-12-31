@@ -20,10 +20,10 @@ pm="$HOME/.config/ai/skills/backlog/pm"
 "$pm" list
 ```
 
-For “what's next”, use `list` or `list --task KEY`. Show eligible items in order with owners,
-explain dependency or earlier Order blockers and mention the inbox. Let the user choose.
-Check ownership before starting. For a given id, `get <id>` shows context and `next <id>`
-prepares a prompt. See [commands](references/commands.md) for handoff and lifecycle.
+For candidates only, use `list [--task KEY]`. Show eligible items in order with owners,
+dependency or Order blockers and inbox count. Leave selection to the user. Start no session.
+`get <id>` shows context. `next <id>` prints a prompt. See [commands](references/commands.md)
+to continue here or hand off.
 
 For “뭐 하면 좋을까” or similar requests for ideas, follow [finding work](references/find-work.md)
 even with an empty list. Offer about three candidates with evidence.

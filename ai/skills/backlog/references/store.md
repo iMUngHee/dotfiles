@@ -16,30 +16,20 @@ Each plan path belongs to at most one item.
 
 ## Writes and worktrees
 
-Use `pm`. Never edit task files by hand. `ops.ts` writes atomically via `store.ts` under the temporary
-token-owned `.lock/`. Blocks start with `- **id**` and use `Key: Value` lines. Writers reject line
-separators and surrounding whitespace lost in parsing. Link long material in the plan.
+Write through `pm`. If blocked on `.agents/tasks/.lock/`, check the owner and wait for release.
+Never break a live or unverifiable lock.
 
-Only the worktree engine manages links. It symlinks only main's `.agents/tasks` and `.agents/plans`.
-`ensure` excludes tasks via common `info/exclude`. Otherwise ignore tasks yourself.
-Each checkout owns its real `.agents/state/current.txt`, updated under lock by comparing content
-before replacement. Main selects the launcher, worktrees select execution. Shared writes target main.
+Let `pm worktree` manage links to main's tasks and plans. Keep tasks out of git.
+Each checkout has its own `.agents/state/current.txt`. Main selects the launcher only.
+If persist parks a plan, [select it](../SKILL.md#session-binding) before resuming.
 
-- Design defaults `pm_loop` to true. Persist locks reservation then store, journals plan and item,
-  seeds the worktree and selects on main if its pointer still matches. Otherwise the plan stays parked.
-- Approval journals draft to active. Cancellation or retro completion journals terminal status,
-  moving the linked item to history, harvesting structured `## Deferred` and clearing only matching
-  pointers. Retro writes memory separately.
-- After persist, design runs `archive-plans` (`--dry-run` previews). Terminal plans dated at least
-  30 days ago move to `plans/archive/` unless referenced by any checkout's current pointer.
-  Under the same store lock, `archive.ts` alone rewrites closed plan links even in archived tasks.
-  It never clears pointers.
+After persist, design runs `archive-plans` (preview with `--dry-run`). Terminal plans dated at
+least 30 days ago move to `plans/archive/` unless referenced by any checkout's current pointer.
+Closed links follow the move, including those in archived tasks.
 
 ## Invariants (validate)
 
-`validate` reads only. C1–C7, C9, C11, C14 and C15 check ids, links, status, pointers and dependencies.
-C10 warns on duplicate Order in a task. C16 rejects shared nonterminal worktrees and main execution.
+`validate` reads only. Fix errors through [pm](commands.md) except C17.
 
-C17 means a writer would lose text outside a block in backlog, history, memory or inbox,
-including a heading superseded by another `# `. Writers refuse the affected document until a human [repairs the stranded text](../SKILL.md#editing).
-Fix other errors through [pm](commands.md).
+C17 blocks writes to a file with stranded text, including a superseded heading.
+Have a human move that text into a field or plan, then run `validate` again.

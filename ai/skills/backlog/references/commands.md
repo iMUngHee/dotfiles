@@ -8,11 +8,14 @@ Use [pm](../SKILL.md#running-pm). For stores older than `.agents/tasks/` see PLA
   Unknown task keys fail. `tree` groups open work by task.
 - `get <id>` joins the note, plan goal and next step, task memory and recent completed siblings.
   `recent [--limit N]` combines non-archived closed histories by date (default 20).
-- `next` offers candidates without selecting one or including inbox items. `next <id>` prints a kickoff prompt.
-  Ask where to run it and wait for the user's choice.
-  To continue here, use [session-aware select](../SKILL.md#session-binding) for a linked plan. Only if no plan exists, run `/design <id>` and bind on persist.
-  Resume at the next unchecked step. For handoff copy the prompt
-  with `pbcopy`, Linux `wl-copy` or `xclip`, or Git Bash `clip.exe`, then stop.
+- `next` lists candidates without selecting one or including inbox items.
+  For a prompt alone, return `next <id>` output verbatim.
+- To work here, check ownership and blockers. For a linked plan, [bind this session](../SKILL.md#session-binding)
+  with `select`, then use `/design continue` for draft review or the next unchecked active step.
+  With no plan, use `/design <id>` and bind on persist.
+- Only for an explicit request to hand off to another session, use [summon](../../summon/SKILL.md)
+  to find a matching live session first. Send the prompt. The recipient must check ownership
+  and blockers and bind its own session.
 - `validate` checks [invariants](store.md#invariants-validate) after retro. Errors exit 1.
 
 ## Tasks and items
@@ -38,20 +41,18 @@ Use [pm](../SKILL.md#running-pm). For stores older than `.agents/tasks/` see PLA
 ## Plans
 
 Run lifecycle commands in the plan worktree or from main, which routes there.
-Another worktree gets `execution root mismatch`.
+On `execution root mismatch`, switch to the plan worktree. Never execute plans in main.
 
-- `persist` consumes reserved staged content. Under `## Implementation Steps` it rejects
-  checkboxes outside the form `- [ ] N. <step>`.
-  `pm_loop: false` requires `--standalone`. `approve` activates plan and item. `complete` closes both
-  and harvests deferred work. These writes are recoverable. Standalone transactions cover only
-  the plan. `plan-step` serializes checkbox changes.
-- `plan KEY <id> PATH|-` links or clears a plan. Clearing reopens the item. Neither works on a live
-  draft or active link. Use `complete`. A missing or terminal link can change.
-- `reclassify KEY <id> --plan P --status done|dropped [--reason TEXT]` journals a correction to an exact closed pair
-  together. Dropped requires a reason. Done forbids one and removes stale reasons.
-  Returns `reclassified` or `unchanged`.
-- `select` sets the launcher. `worktree` calls the shared resolve, ensure, validate and prune engine.
-  `worktree prune --plan <done-or-dropped-plan>` rechecks the mapping. Main cannot host execution.
+- [Persist](../SKILL.md#session-binding) reserved content with `- [ ] N. <step>` under
+  `## Implementation Steps`. For `pm_loop: false` use `--standalone`.
+- `approve KEY <id>` activates a draft. Use `plan-step check|uncheck <plan> N` for steps.
+- `complete KEY <id> --plan P --status done|dropped [--reason TEXT]` closes both records
+  and collects `## Deferred` items. Dropped requires a reason.
+- `plan KEY <id> PATH|-` links or clears a plan. Clearing reopens the item. For draft or active
+  links use `complete` instead.
+- `reclassify KEY <id> --plan P --status done|dropped [--reason TEXT]` corrects an exact closed pair.
+  Dropped requires a reason. Done forbids one and removes stale reasons.
+- `worktree validate --all` checks mappings. `worktree prune --plan P` requires a terminal plan.
 
 ## Erroneous records
 
