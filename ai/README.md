@@ -160,7 +160,7 @@ Third-party code this config uses but does not carry. `ai/scripts/vendor.manifes
 
 ```
 vendor.sh                     # check (read-only): installed vs upstream, one row per entry
-vendor.sh sync research-visuals eli5   # install / update by name; name@ref overrides the ref for one run
+vendor.sh sync eli5 a2ui      # install / update by name; name@ref overrides the ref for one run
 vendor.sh sync --all
 ```
 

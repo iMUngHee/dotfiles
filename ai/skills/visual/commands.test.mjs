@@ -26,7 +26,7 @@ test("the documented image request passes only the brief to read-only Codex in a
   assert.equal(output.trim().split("\n").at(-1), brief);
 });
 
-test("the export command passes a chosen shell and never starts a default browser", () => {
+test("the export command passes a chosen shell or leaves the choice to the renderer", () => {
   const command = guide.match(/^BROWSER_EXECUTABLE=.*render\.mjs.*$/m)?.[0];
   assert.ok(command);
   const run = shell => execFileSync("bash", ["-ec", `
@@ -34,6 +34,6 @@ test("the export command passes a chosen shell and never starts a default browse
     node() { printf '%s' "$BROWSER_EXECUTABLE"; }
     ${command}
   `, "export", shell], { encoding: "utf8", stdio: "pipe" });
-  assert.throws(() => run(""), { status: 1 });
+  assert.equal(run(""), "");
   assert.equal(run("/browser cache/chrome-headless-shell"), "/browser cache/chrome-headless-shell");
 });

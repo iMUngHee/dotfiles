@@ -6,7 +6,7 @@
 # skill link either becomes a real NTFS symlink (Developer Mode) or fails loudly.
 #
 #   vendor.ps1                       # check: installed vs upstream, one row per entry
-#   vendor.ps1 sync archify eli5     # install / update by name
+#   vendor.ps1 sync eli5 a2ui        # install / update by name
 #   vendor.ps1 sync --all
 #
 # The script path and arguments go to bash as argv, never inside a -c string:
