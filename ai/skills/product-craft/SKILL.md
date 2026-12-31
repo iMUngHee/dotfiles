@@ -20,17 +20,9 @@ the product's routes, menus, states and component callers, including separate im
 Turn the complaint into a check that fails on the example. For spacing, measure from the
 group's own edges to its contents and between items, even inside another group.
 
-For an existing web UI, run this on all in-scope routes before choosing depth.
-Use trusted local test URLs. For other media use the rectangles or tiles in
-`references/review.md`.
-
-```sh
-node "$HOME/.config/ai/skills/product-craft/scripts/measure.mjs" http://localhost:3000/ http://localhost:3000/items
-```
-
-For late content add `--ready '.result'` with a selector unique to the loaded state.
-Check the summary against the running UI. Use `--all` for omitted rows. Check hidden states
-and equal values too, since the same defect can recur everywhere. Record missed states.
+For an existing UI, capture every in-scope screen before choosing depth, including those that
+open on a click or hover. Measure them as `references/review.md` says. Check equal values too,
+since the same defect can recur everywhere. Record missed states.
 For a UI audit use **Audit mode** below.
 
 ## Depth

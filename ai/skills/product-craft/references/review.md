@@ -50,19 +50,13 @@ toolbar, list row, dialog and form. In each, check:
 
 ## 2. Measure — do not trust the eye for geometry
 
-- **Local web**. Run *Scope before depth* at supported extremes (`--width 390`, default 1280).
-  The browser skill's driver uses fresh Chromium contexts. Screen numbers follow URL order.
-  Check each loaded state. After 8s without stable content a screen counts as unmeasured.
-  A note marks a screen that still had a request open or was moving, or that opened another
-  hash route. Check it before trusting its rows.
-  For custom loaders or persistent progress bars use `--ready` with a loaded-state selector.
-  The summary groups alerts by issue and element kind, with screen numbers and counts.
-  Check clipped text and differing gaps first. Use `--all` for every row or
-  `--peers '.card, article'` to group unlike markup. Insets include borders and unused space.
-  Gaps span the group along one axis. Mask private labels before sharing.
-- **Interactive states and web shells**. Evaluate `measure-dom.js` in the settled page.
-  Compare `measureDOM({peers: '.card, article'}).boxes` across states. Inspect frames,
-  shadow roots and canvas separately.
+- **Web and web-based shells**: evaluate the contents of `<skill>/scripts/measure-dom.js` in the
+  page (browser console or the session's page-script tool) once its content has loaded, in each
+  state and at the narrowest and widest supported widths. It returns rows whose children's
+  centre lines differ, text that wraps where a single line was intended, overflow and
+  clipping, and undersized targets. It does not compare spacing: read the rectangles of a group
+  and its contents, and compare insets and gaps with the groups that play the same role.
+  Inspect frames, shadow roots and canvas separately.
 - **Windows desktop**: `pwsh -NoProfile -NonInteractive -File <skill>/scripts/measure-uia.ps1 -ProcessId <pid>` (or
   `-WindowTitle '<pattern>'`) reads the accessibility tree and prints rows whose centre
   lines differ and elements outside the window; `-Full` adds every element's rectangle.
@@ -71,7 +65,8 @@ toolbar, list row, dialog and form. In each, check:
   each row of controls and compare centre lines yourself. When the surface exposes nothing
   (custom drawing), say so; tiles are then the only check.
 
-Use `--help` for the Node scripts. Inspect each reported delta in a tile.
+The `.mjs` scripts print their usage with `--help`; the header comment of the other two says how
+to run them. Inspect each reported delta in a tile.
 
 ## 3. Census — consistency lives in the source
 

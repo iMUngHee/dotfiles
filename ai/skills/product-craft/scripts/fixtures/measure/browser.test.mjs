@@ -104,3 +104,12 @@ test('intent overrides, hidden subtrees and associated labels avoid false positi
   assert.deepEqual(report.findings.map(item => [item.kind, item.element]), [['target-size', '#tiny']]);
   assert.deepEqual(await evaluate('measureDOM({minTargetSize:0}).findings'), []);
 });
+test('fields named like form properties do not stop the measurement', { timeout: 30000 }, async () => {
+  await navigate(pathToFileURL(join(directory, 'clean.html')).href);
+  await evaluate(`document.body.insertAdjacentHTML('beforeend',
+    '<form data-measure-row style="display:flex;align-items:flex-start">' +
+    '<input name="id" style="height:40px"><input name="children" style="height:60px"></form>')`);
+  const report = await evaluate(measureSource);
+  assert.deepEqual(report.findings.map(item => item.kind), ['alignment']);
+  assert.match(report.findings[0].element, /form:nth-of-type/);
+});
