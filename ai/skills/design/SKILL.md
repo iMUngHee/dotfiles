@@ -192,9 +192,9 @@ is unavailable or unauthorized, do the check yourself and label it a self-review
 required independent review still missing.
 
 Verify findings against the project and correct the draft. A further round looks only at what changed
-since the last one. Record the reviewer, findings, changes and unresolved risks under
-`## Plan Review Loop`. Record `SKIP` and the reason only for a low-risk
-single-file plan or when 대협 declines review.
+since the last one, and holds it against the constraints and success criteria it touches. Record the
+reviewer, findings, changes and unresolved risks under `## Plan Review Loop`. Record `SKIP` and the
+reason only for a low-risk single-file plan or when 대협 declines review.
 
 ### 7. Ask once
 
@@ -211,7 +211,7 @@ Otherwise present in one message:
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
 | `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
-| A change | Edit the plan and ask again. When the change alters the approach, have the changed parts reviewed first. |
+| A change | Edit the plan and ask again. When the change alters the approach, have the changed parts reviewed first, as step 6 says. |
 
 Once active, continue through the approved steps without asking to proceed after each one.
 Investigate unexpected results. Stop for a hold, a required permission or a decision outside

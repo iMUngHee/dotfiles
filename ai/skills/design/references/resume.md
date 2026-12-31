@@ -8,9 +8,10 @@ block of the current prompt:
 PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" node "$HOME/.config/ai/lib/worktree.mjs" resolve-session --root "$(git rev-parse --show-toplevel)" --tool "<injected session tool>"
 ```
 
-Unbound or without a plan, report that no plan is in progress and stop. Report a routing error
-verbatim, with the remedy it names, and stop. Never look for a plan in main's launcher state and
-never continue from main. Read everything below from the returned `execution_root`.
+When the output names an error or a remedy, report both verbatim and stop, also when it says that the
+session is unbound. Otherwise, unbound or without a plan, report that no plan is in progress and stop.
+Never look for a plan in main's launcher state and never continue from main. Read everything below
+from the returned `execution_root`.
 
 `pm` is `$HOME/.config/ai/skills/backlog/pm`; set it in every command that uses it.
 
