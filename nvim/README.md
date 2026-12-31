@@ -164,6 +164,7 @@ lua/
     options.lua           -- vim.opt / vim.g settings, ephemeral buffer autocmds
     mappings.lua          -- Global keymaps, LspAttach keymaps
     diagnostic.lua        -- vim.diagnostic.config()
+    file_line.lua         -- `nvim path:line` opens that line
     no_trace.lua          -- Keeps token and key files out of undo, swap, backup, ShaDa and the clipboard
   plugins/
     00_core.lua           -- plenary.nvim
@@ -192,7 +193,7 @@ after/
     tla.lua               -- :TLC model-checks the current TLA+ spec
 tests/
   harness.lua             -- Shared by the specs
-  file_ref_spec.lua       -- Headless checks for the @path references
+  file_ref_spec.lua       -- Headless checks for the @path references and path:line
   no_trace_spec.lua       -- Headless checks for common/no_trace
 queries/
   dockerfile/

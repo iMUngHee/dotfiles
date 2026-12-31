@@ -1,4 +1,5 @@
--- Headless checks for the @path references of utils/file_ref and <leader>l / <leader>L.
+-- Headless checks for file references: the @path of utils/file_ref and <leader>l / <leader>L,
+-- and opening `path:line` through common/file_line.
 --   nvim --headless -u NONE --cmd "set rtp^=nvim" -l nvim/tests/file_ref_spec.lua
 -- Run from the repository root. Prints ALL PASS and exits 0, or lists failures.
 
@@ -114,6 +115,38 @@ case("file_ref: relative() refuses paths outside the root, including sibling pre
     eq(fr.relative(root:upper(), root .. "/sub/a.lua"), "sub/a.lua", "Windows root casing")
     eq(fr.relative(root, (root .. "/sub/a.lua"):gsub("/", "\\")), "sub/a.lua", "Windows native separators")
   end
+end)
+
+case("file_line: path:line opens the file at that place", function()
+  require("common.file_line")
+  local root = git_repo()
+  local file = root .. "/sub/a.lua"
+  vim.cmd.cd(root)
+  local function at(name)
+    vim.cmd("silent edit " .. vim.fn.fnameescape(name))
+    return { vim.fs.normalize(vim.api.nvim_buf_get_name(0)), unpack(vim.api.nvim_win_get_cursor(0)) }
+  end
+  -- Raises when the buffer is gone by the time a later callback reads it.
+  local later = vim.api.nvim_create_autocmd("BufNewFile", {
+    callback = function(args)
+      vim.api.nvim_buf_get_name(args.buf)
+    end,
+  })
+  vim.cmd.edit(root .. "/other")
+  eq(at("sub/a.lua:3"), { file, 3, 0 }, "line")
+  eq(vim.fs.normalize(vim.fn.expand("#:p")), root .. "/other", "the alternate file stays")
+  vim.wait(1000, function()
+    return vim.fn.bufexists("sub/a.lua:3") == 0
+  end)
+  eq(vim.fn.bufexists("sub/a.lua:3"), 0, "nothing is left under the typed name")
+  eq(at(file .. ":2:3"), { file, 2, 2 }, "line and column, absolute")
+  eq(at("sub/a.lua:4:"), { file, 4, 0 }, "a colon after the line")
+  eq(at("sub/a.lua:2-3"), { file, 2, 0 }, "a range opens at its start")
+  eq(at("sub/a.lua:99"), { file, 4, 0 }, "past the last line")
+  eq(at("sub/a.lua:1:9999999999"), { file, 1, 2 }, "past the last column")
+  eq(at("sub/none.lua:3")[1], root .. "/sub/none.lua:3", "no such file: the name stays as typed")
+  vim.api.nvim_del_autocmd(later)
+  vim.cmd("silent! %bwipeout!")
 end)
 
 T.report()

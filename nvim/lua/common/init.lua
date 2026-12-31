@@ -49,5 +49,6 @@ end
 
 require("common.options")
 require("common.no_trace")
+require("common.file_line")
 require("common.mappings")
 require("common.diagnostic")
