@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Read-only staged-diff sensitive information scan for Codex commit workflow.
+# No arguments: check every staged change. For review, name the source and paths
+# from the repository root: --index, --worktree or --commit REV, then FILE...
 
 set -euo pipefail
 
@@ -29,17 +30,6 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# Without rename detection each raw record has one destination path.
-if ! git diff --cached --raw --no-abbrev --no-renames --diff-filter=AMT -z >"$tmp/index"; then
-  echo "FAIL SensitiveInfo: git diff could not list staged files"
-  exit 1
-fi
-
-if [[ ! -s "$tmp/index" ]]; then
-  echo "PASS SensitiveInfo: no staged files"
-  exit 0
-fi
-
 fail_count=0
 
 mask() {
@@ -89,17 +79,34 @@ scan_text() {
   [[ -z "$match" ]] || report_fail "$file" "private key block" "$match"
 }
 
-count=0
-while IFS= read -r -d '' header; do
-  IFS=' ' read -r _ mode _ blob _ <<<"$header"
-  IFS= read -r -d '' file
+# A worktree symlink contributes its target name, never the target's contents.
+read_worktree() {
+  local file="$1" parent="$1"
+  while [[ "$parent" == */* ]]; do
+    parent=${parent%/*}
+    [[ ! -L "$parent" ]] || return 1
+  done
+  if [[ -L "$file" ]]; then
+    readlink "./$file"
+  else
+    [[ -f "$file" ]] && cat "./$file"
+  fi
+}
+
+scan_file() {
+  local file="$1" content
+  shift
   count=$((count + 1))
   scan_text "$file" "$file"
-  [[ "$mode" != 160000 ]] || continue # A gitlink points to a commit in another repository.
+  (( $# )) || return 0 # A gitlink has a path but no blob in this repository.
 
-  # grep -q can close a pipe early and make a successful git show fail with SIGPIPE.
-  if ! git show "$blob" >"$tmp/blob"; then
-    echo "FAIL SensitiveInfo: git show could not read $file"
+  # grep -q can close a pipe early and make a successful reader fail with SIGPIPE.
+  if ! "$@" >"$tmp/blob"; then
+    if [[ "$source" == staged ]]; then
+      echo "FAIL SensitiveInfo: git show could not read $file"
+    else
+      echo "FAIL SensitiveInfo: could not read $source version of $file"
+    fi
     exit 1
   fi
   if LC_ALL=C grep -Iq . "$tmp/blob"; then
@@ -108,12 +115,74 @@ while IFS= read -r -d '' header; do
   elif [[ $? -ne 1 ]]; then
     echo "FAIL SensitiveInfo: could not check the file type of $file"
     exit 1
+  elif [[ "$source" != staged && -s "$tmp/blob" ]]; then
+    echo "SKIP SensitiveInfo: binary or blank content of $file"
   fi
-done <"$tmp/index"
+}
+
+count=0
+if (( $# )); then
+  if ! root=$(git rev-parse --show-toplevel) || ! cd "$root"; then
+    echo "FAIL SensitiveInfo: could not enter the working tree"
+    exit 1
+  fi
+  case "$1" in
+    --index) source=index ;;
+    --worktree) source=worktree ;;
+    --commit)
+      if (( $# < 2 )) || ! source=$(git rev-parse --verify --end-of-options "$2^{commit}"); then
+        echo "FAIL SensitiveInfo: unknown commit"
+        exit 1
+      fi
+      shift ;;
+    *) echo "FAIL SensitiveInfo: expected --index, --worktree or --commit REV"; exit 1 ;;
+  esac
+  shift
+  if (( ! $# )); then
+    echo "FAIL SensitiveInfo: no review paths"
+    exit 1
+  fi
+  for file in "$@"; do
+    case "/$file/" in
+      *//*|*/../*|*/./*) echo "FAIL SensitiveInfo: expected a repository-relative path"; exit 1 ;;
+    esac
+    if [[ "$OSTYPE" == msys* && ( "$file" == *\\* || "$file" == ?:* ) ]]; then
+      echo "FAIL SensitiveInfo: expected a repository-relative Git path"
+      exit 1
+    fi
+    case "$source" in
+      index) scan_file "$file" git cat-file blob ":0:$file" ;;
+      worktree) scan_file "$file" read_worktree "$file" ;;
+      *) scan_file "$file" git cat-file blob "$source:$file" ;;
+    esac
+  done
+else
+  source=staged
+  # Without rename detection each raw record has one destination path.
+  if ! git diff --cached --raw --no-abbrev --no-renames --diff-filter=AMT -z >"$tmp/index"; then
+    echo "FAIL SensitiveInfo: git diff could not list staged files"
+    exit 1
+  fi
+
+  if [[ ! -s "$tmp/index" ]]; then
+    echo "PASS SensitiveInfo: no staged files"
+    exit 0
+  fi
+
+  while IFS= read -r -d '' header; do
+    IFS=' ' read -r _ mode _ blob _ <<<"$header"
+    IFS= read -r -d '' file
+    if [[ "$mode" == 160000 ]]; then
+      scan_file "$file"
+    else
+      scan_file "$file" git show "$blob"
+    fi
+  done <"$tmp/index"
+fi
 
 if (( fail_count > 0 )); then
   echo "FAIL SensitiveInfo: ${fail_count} fail"
   exit 1
 fi
 
-echo "PASS SensitiveInfo: $count staged file(s) scanned"
+echo "PASS SensitiveInfo: $count $source file(s) scanned"

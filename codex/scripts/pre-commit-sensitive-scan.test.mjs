@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -26,7 +26,10 @@ async function fixture(t, content, { filename = "notes.md", patterns } = {}) {
   return {
     root,
     scanner,
-    run: () => spawnSync(bash, [scanner], { cwd: root, encoding: "utf8" }),
+    git: (...args) => execFileSync("git", [
+      "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", ...args,
+    ], { cwd: root, encoding: "utf8" }),
+    run: (...args) => spawnSync(bash, [scanner, ...args], { cwd: root, encoding: "utf8" }),
   };
 }
 
@@ -104,7 +107,7 @@ test("the scan reads the index rather than unstaged content", async (t) => {
 
 test("a token on a line the commit leaves alone still fails", async (t) => {
   const f = await fixture(t, `${token}\nold\n`);
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"], { cwd: f.root });
+  f.git("commit", "-qm", "base");
   await writeFile(join(f.root, "notes.md"), `${token}\nnew\n`);
   execFileSync("git", ["add", "--", "notes.md"], { cwd: f.root });
   const result = f.run();
@@ -178,4 +181,64 @@ test("a staged gitlink has a path to scan but no blob to read", async (t) => {
   const result = f.run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /1 staged file/);
+});
+
+test("reviewing an unstaged file ignores the unrelated staged file", async (t) => {
+  const f = await fixture(t, "safe\n", { filename: "A" });
+  await writeFile(join(f.root, "B"), token);
+  const result = f.run("--worktree", "B");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /B: token-like secret/);
+  assert.ok(!result.stdout.includes(token));
+  assert.match(f.run().stdout, /PASS SensitiveInfo: 1 staged file/);
+});
+
+test("a named review reads exactly the requested paths and version", async (t) => {
+  const name = "-old notes.md";
+  const f = await fixture(t, token, { filename: name });
+  const { git } = f;
+  git("commit", "-qm", "first");
+  const first = git("rev-parse", "HEAD").trim();
+  await writeFile(join(f.root, name), "clean\n");
+  git("add", "--", name);
+  git("commit", "-qm", "second");
+  await writeFile(join(f.root, "safe.md"), "safe\n");
+  await writeFile(join(f.root, name), token);
+  git("add", ".");
+  await writeFile(join(f.root, name), "clean again\n");
+  for (const args of [["--index", "safe.md", name], ["--commit", first, name]]) {
+    const result = f.run(...args);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /-old notes.md: token-like secret/);
+  }
+  for (const args of [["--worktree", name], ["--index", "safe.md"], ["--commit", "HEAD", name]]) {
+    const result = f.run(...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /PASS SensitiveInfo: 1 /);
+  }
+});
+
+test("a missing review input cannot silently pass or fall back to staged content", async (t) => {
+  const f = await fixture(t, "clean\n");
+  for (const args of [["--index"], ["--index", "missing"], ["--worktree", "missing"],
+    ["--worktree", "../notes.md"], ["--commit"], ["--commit", "bad-ref", "notes.md"], ["--typo", "notes.md"]]) {
+    const result = f.run(...args);
+    assert.notEqual(result.status, 0, args.join(" "));
+    assert.match(result.stdout, /FAIL SensitiveInfo/);
+  }
+});
+
+test("worktree review reads link names without following links", { skip: process.platform === "win32" }, async (t) => {
+  const f = await fixture(t, token);
+  await symlink("notes.md", join(f.root, "link"));
+  await symlink(token, join(f.root, "broken"));
+  await symlink(".", join(f.root, "dir"));
+  assert.equal(f.run("--worktree", "link").status, 0);
+  assert.match(f.run("--worktree", "broken").stdout, /token-like secret/);
+  assert.match(f.run("--worktree", "dir/notes.md").stdout, /could not read/);
+});
+
+test("review reports binary content left unchecked", async (t) => {
+  const f = await fixture(t, "\0binary\n");
+  assert.match(f.run("--index", "notes.md").stdout, /SKIP SensitiveInfo: binary/);
 });

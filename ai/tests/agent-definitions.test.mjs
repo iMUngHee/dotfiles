@@ -15,13 +15,44 @@ test("the scan that the pre-commit agent runs exists", async () => {
   await access(join(repo, script), constants.X_OK);
 });
 
-test("the pre-commit agent's last-commit fallback leaves out uncommitted edits", async (t) => {
+async function repository(t) {
   const root = await mkdtemp(join(tmpdir(), "agent-definitions-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q", "-b", "main");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
+  return { root, git };
+}
+
+test("the verifier searches the same version it scans", async (t) => {
+  const { root, git } = await repository(t);
+  await writeFile(join(root, "notes.md"), "--committed\n");
+  git("add", "notes.md");
+  git("commit", "-qm", "first");
+  const rev = git("rev-parse", "HEAD").trim();
+  await writeFile(join(root, "notes.md"), "--old-option\n");
+  git("add", "notes.md");
+  await writeFile(join(root, "notes.md"), "new\n");
+  await writeFile(join(root, "other.md"), "--untracked\n");
+  for (const [mode, old, file] of [
+    ["--index", "--old-option", "notes.md"],
+    ["--worktree", "--untracked", "other.md"],
+    ["--commit", "--committed", "notes.md"],
+  ]) {
+    const row = verifier.split("\n").find((line) => line.includes(mode));
+    const command = row?.match(/`(git grep [^`]+)`/)?.[1];
+    assert.ok(command, mode);
+    const output = execFileSync("bash", ["-c", command], {
+      cwd: root, encoding: "utf8", env: { ...process.env, old, rev },
+    });
+    const prefix = mode === "--commit" ? `${rev}:` : "";
+    assert.equal(output.trim(), `${prefix}${file}:1:${old}`);
+  }
+});
+
+test("the pre-commit agent's last-commit fallback leaves out uncommitted edits", async (t) => {
+  const { root, git } = await repository(t);
   await writeFile(join(root, "older.txt"), "older\n");
   git("add", ".");
   git("commit", "-qm", "first");
