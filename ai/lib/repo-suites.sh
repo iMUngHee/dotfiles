@@ -56,6 +56,7 @@ ai/tests/git-hooks.test.mjs <- githooks/* ai/lib/repo-suites.sh codex/scripts/pr
 ai/tests/inject-context-hooks.test.mjs <- claude/hooks/inject-context.sh claude/hooks/prompt-guard.sh claude/settings.json claude/CLAUDE.md
 ai/tests/inject-context-hooks.test.mjs <- codex/hooks/inject-context.sh codex/hooks/prompt-guard.sh codex/hooks/run-bash-hook.ps1 codex/config.toml.template
 ai/tests/inject-context-hooks.test.mjs <- ai/lib/owner-lock.mjs ai/lib/worktree.mjs
+ai/tests/raw-tool-input-hooks.test.mjs <- ai/lib/protect-files.sh ai/lib/check-protection.sh
 ai/tests/raw-tool-input-hooks.test.mjs <- claude/hooks/protect-files.sh claude/hooks/post-edit-pipeline.sh claude/hooks/lib/detect-project.sh
 ai/tests/raw-tool-input-hooks.test.mjs <- codex/hooks/protect-files.sh codex/hooks/post-edit-pipeline.sh codex/hooks/lib/detect-project.sh codex/config.toml.template
 ai/tests/shell-env.test.mjs <- lib/shell-env.sh zsh/.zshenv

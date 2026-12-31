@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { after } from "node:test";
@@ -262,6 +262,21 @@ for (const [runtime, tool] of [["claude", "Bash"], ["codex", "functions.exec_com
     }
   });
 
+  // What a search prints can name the files a later command reads, so its pattern counts too.
+  test(`${runtime} keeps search results that may become file inputs protected`, () => {
+    for (const command of [
+      "ls -a | grep '.env' | xargs cat",
+      "cat $(ls | grep 'server.key' | head -1)",
+      "rg 'credentials' list > names; cat < names | xargs head",
+      "cat \\\n  grep '.env'",
+      "rg 'credentials' list | tee names; xargs cat < names",
+      "rg 'credentials' list | \\\n  xargs cat",
+    ]) {
+      const result = run("protect-files.sh", tool, { command }, process.env, runtime);
+      assert.equal(result.status, 2, command);
+    }
+  });
+
   test(`${runtime} lets text that names no file through`, () => {
     for (const command of [
       "node -e 'const e = { ...env, A: 1 }; run(a, { ...env });'",
@@ -376,14 +391,59 @@ for (const [runtime, tool] of [["claude", "Bash"], ["codex", "functions.exec_com
   });
 }
 
-test("both protect-files hooks take the same text out of a command", () => {
-  const [claude, codex] = ["claude", "codex"].map((runtime) => {
-    const text = readFileSync(join(repo, runtime, "hooks", "protect-files.sh"), "utf8");
-    return text.match(/^IFS= read -r -d '' NOT_FILES <<'SED' \|\| true\n[^]*?\nSED$/m)?.[0];
+for (const tool of ["claude", "codex"]) {
+  test(`${tool} refuses every call when the shared rules are missing or cut short`, () => {
+    const home = mkdtempSync(join(root, "rules-"));
+    const hook = join(home, tool, "hooks/protect-files.sh");
+    const rules = join(home, "ai/lib/protect-files.sh");
+    mkdirSync(join(home, tool, "hooks"), { recursive: true });
+    mkdirSync(join(home, "ai/lib"), { recursive: true });
+    writeFileSync(hook, readFileSync(join(repo, tool, "hooks/protect-files.sh")), { mode: 0o755 });
+    const text = readFileSync(join(repo, "ai/lib/protect-files.sh"), "utf8");
+    const status = () => spawnSync("bash", [hook], {
+      encoding: "utf8", input: JSON.stringify({ tool_name: tool === "claude" ? "Bash" : "exec_command", tool_input: { command: "ls" } }),
+    }).status;
+    assert.equal(status(), 2, "missing");
+    for (const cut of ["", text.slice(0, text.indexOf("check_command() {"))]) {
+      writeFileSync(rules, cut);
+      assert.equal(status(), 2, `${cut.length} characters`);
+    }
+    writeFileSync(rules, text);
+    assert.equal(status(), 0);
   });
-  assert.ok(claude);
-  assert.equal(codex, claude);
-});
+
+  test(`${tool} checks the installed protection hook without assuming it ran automatically`, () => {
+    const home = mkdtempSync(join(root, "install-"));
+    const dir = join(home, ".config", tool);
+    const config = join(home, "." + tool);
+    mkdirSync(join(dir, "hooks"), { recursive: true });
+    mkdirSync(config, { recursive: true });
+    mkdirSync(join(home, ".config/ai/lib"), { recursive: true });
+    const put = (path, source) => writeFileSync(path, readFileSync(join(repo, source)), { mode: 0o755 });
+    put(join(dir, "hooks/protect-files.sh"), tool + "/hooks/protect-files.sh");
+    put(join(home, ".config/ai/lib/protect-files.sh"), "ai/lib/protect-files.sh");
+    const script = join(home, ".config/ai/lib/check-protection.sh");
+    put(script, "ai/lib/check-protection.sh");
+    const check = () => spawnSync("bash", [script, tool], {
+      encoding: "utf8", env: { ...process.env, HOME: home },
+    });
+    if (tool === "claude") {
+      symlinkSync(join(dir, "hooks"), join(config, "hooks"), "junction");
+      writeFileSync(join(config, "settings.json"), JSON.stringify({ hooks: { PreToolUse: [
+        { matcher: "*", hooks: [{ type: "command", command: "other" }] },
+        { matcher: "Bash|Edit|Write", hooks: [{ type: "command", command: "$HOME/.claude/hooks/protect-files.sh" }] },
+      ] } }));
+    } else {
+      writeFileSync(join(config, "config.toml"), '[[hooks.PreToolUse]]\n[[hooks.PreToolUse.hooks]]\ntype="command"\ncommand="$HOME/.config/codex/hooks/protect-files.sh"\n');
+    }
+    const result = check();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /direct probe.*automatic execution unverified/);
+    if (tool === "codex") assert.match(result.stderr, /review.*protect-files.sh/);
+    writeFileSync(join(dir, "hooks/protect-files.sh"), "#!/usr/bin/env bash\nexit 0\n");
+    assert.notEqual(check().status, 0);
+  });
+}
 
 // Lockfiles are written by their package managers and hold no secrets, so they
 // are deliberately not protected: go.sum since 2026-10-28, the rest since

@@ -346,4 +346,5 @@ if command -v claude &>/dev/null && command -v gaebu &>/dev/null; then
     fi
 fi
 
+bash "$AI_DIR/lib/check-protection.sh" claude || echo "WARN: Claude protect-files.sh registration or direct probe failed" >&2
 echo "=== claude bootstrap done ==="

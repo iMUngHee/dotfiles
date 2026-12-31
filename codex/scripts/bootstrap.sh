@@ -254,4 +254,5 @@ for imported in "$HOME/.codex/hooks.json" "$HOME/.codex/hooks"; do
     fi
 done
 
+bash "$AI_DIR/lib/check-protection.sh" codex || echo "WARN: Codex protect-files.sh registration or direct probe failed" >&2
 echo "=== codex bootstrap done ==="

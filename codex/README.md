@@ -185,8 +185,8 @@ approve them. On Codex 0.163.0, headless `codex exec` can silently skip untruste
 hooks, so a successful command without hook activity does not verify the hooks.
 To check without the TUI, compare each hook position with the
 `[hooks.state."<config path>:<event>:<group>:<index>"]` tables in
-`~/.codex/config.toml`: a position without a `trusted_hash` never runs, and
-nothing says so. Use the TUI's hook review to grant trust yourself. The
+`~/.codex/config.toml`: a position without a `trusted_hash` never runs.
+Bootstrap names those hooks. Use the TUI's hook review to grant trust yourself. The
 `--dangerously-bypass-hook-trust` flag is only for controlled, explicitly authorized
 integration tests; it does not replace that review or persist trust.
 
