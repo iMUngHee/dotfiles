@@ -1,6 +1,6 @@
 {
   "name": "gaebu",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Gaebu position card, roster pane, band and status line for Claude Code sessions",
   "types": "./types/index.d.ts"
 }
