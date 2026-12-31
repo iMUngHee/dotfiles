@@ -116,8 +116,8 @@ each Claude import once and including native instructions.
 
 Both tools share `browser`, `product-craft`, `korean-wording`,
 `project-bootstrap`, `advanced-verification`, `principles`, `design`,
-`gaebu-rules`, `backlog`, `squad`, `retro` and `video`. Claude adds `ask-codex` and Codex adds
-`ask-claude`.
+`gaebu-rules`, `backlog`, `squad`, `summon`, `retro` and `video`. Claude adds `ask-codex` and
+Codex adds `ask-claude`.
 
 Tool-specific skill directories use native prefixes for ownership:
 
