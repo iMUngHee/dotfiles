@@ -81,7 +81,7 @@ scan_text() {
   fi
 
   # Require a boundary for extended keys to avoid matching the end of "task-".
-  match=$(printf '%s\n' "$text" | grep -Eo 'AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{22,}|xox[baprs]-[0-9A-Za-z-]{10,}|sk-[0-9a-zA-Z]{20,}|(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}' | head -1 || true)
+  match=$(printf '%s\n' "$text" | grep -Eo 'AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{22,}|xox[baprs]-[0-9A-Za-z-]{10,}|AIza[0-9A-Za-z_-]{35}|sk-[0-9a-zA-Z]{20,}|(^|[^0-9a-zA-Z])sk-[0-9a-zA-Z_-]{20,}' | head -1 || true)
   [[ "$match" != ?sk-* ]] || match=${match:1}
   [[ -z "$match" ]] || report_fail "$file" "token-like secret" "$match"
 

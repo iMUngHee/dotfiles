@@ -118,14 +118,24 @@ test("ordinary hyphenated names containing sk pass", async (t) => {
 });
 
 for (const prefix of ["sk-", "sk-ant-", "sk-proj-"]) {
-  test(`a quoted ${prefix} key fails with only its masked value`, async (t) => {
+  test(`a ${prefix} key, quoted or alone on its line, fails with only its masked value`, async (t) => {
     const key = prefix + "a".repeat(20) + "_end";
-    const result = (await fixture(t, `key="${key}"`)).run();
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes(`token-like secret (${key.slice(0, 6)}..._end)`), result.stdout);
-    assert.ok(!result.stdout.includes(key));
+    for (const text of [`key="${key}"`, key]) {
+      const result = (await fixture(t, text)).run();
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes(`token-like secret (${key.slice(0, 6)}..._end)`), result.stdout);
+      assert.ok(!result.stdout.includes(key));
+    }
   });
 }
+
+test("a Google API key fails, and a shorter name with its prefix passes", async (t) => {
+  const key = "AIza" + "a_B-1".repeat(7);
+  const result = (await fixture(t, `key="${key}"`)).run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes(`token-like secret (${key.slice(0, 6)}...${key.slice(-4)})`), result.stdout);
+  assert.equal((await fixture(t, key.slice(0, -1))).run().status, 0);
+});
 
 test("an empty index passes", async (t) => {
   const result = (await fixture(t)).run();
