@@ -73,6 +73,11 @@ const server = createServer((req, res) => {
   res.end(`<label>Name<input id=name></label><label>Code<input id=code></label>
     <button onclick="fetch('/save');document.querySelector('output').innerText=document.querySelector('#name').value+'/'+document.querySelector('#code').value">Verify</button><output></output>`);
 });
+// The page shows its result at once, which can be before the server has the save.
+async function savesReach(count) {
+  for (let i = 0; saves < count && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(saves, count);
+}
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const base = "http://127.0.0.1:" + server.address().port;
@@ -217,7 +222,7 @@ test("native Chromium sessions group actions, keep tab identity and never replay
     ],
     1
   );
-  assert.equal(saves, 1);
+  await savesReach(1);
   assert.match((await run([...session, "fetch", base + "/late", "main"])).out, /Ready 57/);
   await run([...session, "fetch", base + "/login"], null, 10);
   await run([...session, "fetch", base + "/verify"], null, 11);
@@ -453,7 +458,7 @@ test("native snapshots hide field values and links, completion in a child frame 
   const form = (await run([...s, "open", base])).out.match(/Page (t\d+)/)[1];
   await run([...s, "fill", form, "#name", "Name", "#code", "42"]);
   await run([...s, "click", form, "button", "--until", "Name/42"]);
-  assert.equal(saves, previous + 1);
+  await savesReach(previous + 1);
 });
 
 test("read --until checks visible text in the selected region even for HTML", async t => {
