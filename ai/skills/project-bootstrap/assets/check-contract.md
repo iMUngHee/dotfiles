@@ -18,7 +18,7 @@ The driver registers these checks automatically.
 After registration run all checks, or only fast with `--fast`. Continue through failures, summarize failed names and hints and exit 1. Exit 127 prompts installation or PATH repair if output identifies a missing command.
 
 - `--list` prints names only, one per line.
-- `--write-baselines` creates or lowers all pattern and audit baselines to current counts. Malformed rows or failed scans or probes prevent all writes and exit nonzero. Comparison with base still rejects growth.
+- `--write-baselines` writes current pattern and audit counts, even increases. Malformed rows or failed scans or probes prevent all writes and exit nonzero. Run the gate afterward to reject growth against base.
 
 ## Base
 

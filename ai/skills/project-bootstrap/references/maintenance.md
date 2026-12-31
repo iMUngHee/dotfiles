@@ -13,17 +13,17 @@ Include all four unconditionally. [Tag](../assets/check-contract.md#rule-tags) e
 
 ## Responsibilities
 
-**Review.** Trace owner and public contract. Check new edges, duplicate decisions, abstractions, costs at callers and protections for key decisions. Run the gate. Give [independent readers](growth.md#review) only commit range, request and rules.
+**Review.** Trace owner and public contract. Check new edges, duplicate decisions, abstractions, caller costs and safeguards. Run the gate. Use the [independent review prompt](growth.md#review).
 
-**Maintain.** Name policy sources, checks and sync commands. Keep the following updates in the same change.
+**Maintain.** Name policy sources, checks and sync commands. Update together.
 
-- Update ARCHITECTURE for ownership, boundary, flow or external contract changes. Add routes and applicable dependency entries for new boundaries. Tag their rules in CONVENTIONS with the check or audit row.
-- Record successors and reasons for reversed decisions. Correct stale adoption, exclusion and review reasons. Update owning rule files with tags and proved checks for decidable rules. Retire associated checks and tags with rules.
-- When adding an exception update the policy and its checks. Run the gate on both changes. Confirm the new exception passes and the nearest remaining violation fails with its repair hint.
+- Record ownership, boundary, flow and external contract changes in ARCHITECTURE. Add routes and dependencies for new boundaries. Tag their rules in CONVENTIONS with the check or audit row.
+- Record what replaced a decision and why. Refresh adoption, exclusion and review reasons. Keep tags and proved checks with decidable rules and retire them together.
+- Change policy and checks together for exceptions. Run the gate. The exception must pass and the nearest violation fail with a repair hint.
 
-**Garden.** Fix copied examples when small compatible edits prevent recurrence. Lower baselines with fixes. Retain evidence and scope. Move resolved choices and reasons from open decisions to Decisions or the enforcing check immediately.
+**Garden.** Fix copied examples when small compatible edits prevent recurrence. Lower baselines with fixes. Keep evidence and scope. Move settled choices and reasons immediately to Decisions or the enforcing check.
 
-**Growth.** At plan start and close check [growth](growth.md). Copy thresholds into local guidance. Propose one qualifying measure with its number. Record installations and refusals in Decisions.
+**Growth.** Follow [growth](growth.md). Keep only approved local thresholds and review dates in the project. For standalone use, link all guidance to one local table.
 
 ## Questions every harness piece must answer
 

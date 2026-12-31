@@ -1,6 +1,3 @@
-// scripts/growth.mjs, the devices it leads to that are files (assets/land.sh, assets/ci.yml), and
-// the timing commands of references/verification.md.
-
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -15,7 +12,7 @@ const skill = new URL("../", import.meta.url);
 const command = fileURLToPath(new URL("scripts/growth.mjs", skill));
 const other = process.platform === "win32" ? "darwin" : "win32";
 
-/** A repository whose main got `commits` commits on each of `days` days, each with `lines` new lines. */
+/** Commits per day on main, lines added per commit. */
 function grown(t, { commits = 10, days = 10, lines = 1, subject = () => "feat: x", files = {} } = {}) {
   const root = fs.mkdtempSync(path.join(tmpdir(), "growth-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -26,10 +23,10 @@ function grown(t, { commits = 10, days = 10, lines = 1, subject = () => "feat: x
   };
   const data = (text) => `data ${Buffer.byteLength(text)}\n${text}\n`;
   const stream = [];
-  const today = Math.floor(Date.now() / 1000);
+  const today = Math.floor(Date.now() / 86_400_000) * 86400;
   for (let day = days; day > 0; day -= 1) {
     for (let i = 0; i < commits; i += 1) {
-      stream.push(`commit refs/heads/main\ncommitter F <f@example.invalid> ${today - day * 86400 + i} +0000\n${data(subject(i))}`);
+      stream.push(`commit refs/heads/main\ncommitter F <f@example.invalid> ${today - day * 86400 + i} +0000\n${data(subject(i, day))}`);
       stream.push(`M 100644 inline src/part${i}.js\n${data(`// ${day}\n`.repeat(lines))}`);
     }
   }
@@ -49,14 +46,34 @@ function grown(t, { commits = 10, days = 10, lines = 1, subject = () => "feat: x
 const record = (...entries) => ({ "ARCHITECTURE.md": entries.map((entry) => `- growth:${entry}\n`).join("") });
 const next = (report) => report.match(/^Next device for this repository: ([a-z-]+)/)?.[1] ?? null;
 
-test("a small repository hears nothing, whatever else it shows", (t) => {
-  const small = grown(t, {
+test("at 99 commits review and OS coverage still count", (t) => {
+  const { root } = grown(t, {
     commits: 9, days: 11, lines: 900, subject: () => "fix: again",
     files: { "a.js": `process.platform === "${other}"`, "b.js": `process.platform === "${other}"` },
   });
-  assert.equal(growth(small.root), "");
-  const run = spawnSync(process.execPath, [command], { cwd: small.root, encoding: "utf8" });
-  assert.deepEqual([run.status, run.stdout, run.stderr], [0, "", ""]);
+  const report = growth(root);
+  assert.equal(next(report), "review");
+  assert.match(report, /os-matrix:/);
+  assert.doesNotMatch(report, /main-gate:/);
+});
+
+test("at 99 commits only fix subjects count toward the repair threshold", (t) => {
+  const subjects = ["fix", "hotfix", "bugfix", "fixed", "Fix(part)"];
+  const run = (count) => growth(grown(t, {
+    commits: 9, days: 11, subject: (i, day) => i === 0 && day <= count ? subjects[day - 1] : "repair: fix",
+  }).root);
+  assert.equal(run(4), "");
+  assert.match(run(5), /stronger-tests: src\/part0\.js changed in 5 fix commits/);
+});
+
+test("report missing or invalid durations alongside other signals", (t) => {
+  const g = grown(t, { lines: 61 });
+  for (const [time, issue] of [["", "missing"], [", full check 12 ms", "invalid"]]) {
+    g.add(record(`main-gate installed at 100 (2026-01-01)${time}: hook`));
+    const report = growth(g.root);
+    assert.equal(next(report), "review");
+    assert.match(report, new RegExp(`ARCHITECTURE[.]md:1.*${issue}.*full check 12 min`));
+  }
 });
 
 test("a grown repository hears one device with its number, and the page that explains it", (t) => {
@@ -74,6 +91,7 @@ test("a git that always colors its output changes no number", (t) => {
     ".github/workflows/check.yml": "os: [ubuntu-latest, macos-latest, windows-latest]\n",
   } });
   g.git(["config", "color.ui", "always"]);
+  g.git(["config", "grep.column", "true"]);
   assert.equal(growth(g.root), "");
 });
 
@@ -104,19 +122,29 @@ test("a record counts from any folder of the repository, an example of one does 
 
 test("each device follows its own signal", async (t) => {
   const main = "main-gate installed at 100 (2026-01-01), full check 40 min: hook";
-  await t.test("review: new code lines a working day", (t) => {
-    assert.equal(next(growth(grown(t, { lines: 60, files: record(main) }).root)), "review");
-    assert.equal(growth(grown(t, { lines: 59, files: record(main) }).root), "");
+  await t.test("review excludes imports and shallow boundaries", (t) => {
+    const day = (commits, lines) => grown(t, { days: 1, commits, lines });
+    assert.equal(growth(day(1, 600).root), "");
+    assert.equal(growth(day(2, 599).root), "");
+    const g = day(2, 600);
+    assert.equal(next(growth(g.root)), "review");
+    g.git(["clone", "--no-local", "--depth=1", ".", "shallow"]);
+    assert.equal(growth(path.join(g.root, "shallow")), "");
   });
-  await t.test("merge-line: landings times the full check, with two branches in progress", (t) => {
-    const g = grown(t, { files: record(main) });
+  await t.test("merge-line: landings times full check minutes", (t) => {
+    const g = grown(t, { commits: 40, days: 2, files: record(main) });
     for (const name of ["one", "two"]) {
       assert.equal(growth(g.root), "");
       g.git(["branch", name, g.git(["commit-tree", "main^{tree}", "-p", "main", "-m", name])]);
     }
-    assert.match(growth(g.root), /^Next device for this repository: merge-line: 2 branches in progress, and 10 landings a working day × a 40-minute full check = 400 minutes/);
-    g.add(record(main.replace("40 min", "39 min")));
-    assert.equal(growth(g.root), "");
+    const report = (time) => {
+      g.add(record(main.replace("40 min", time)));
+      return growth(g.root);
+    };
+    assert.match(report("10 min"), /merge-line: 2 branches.*40 landings.*400 minutes/);
+    assert.equal(report("9m"), "");
+    assert.equal(next(report("12 min")), "merge-line");
+    assert.equal(report("12m"), report("12 min"));
   });
   await t.test("os-matrix: code for a system without a runner", (t) => {
     const g = grown(t, { files: { ...record(main), "a.js": `process.platform === "${other}"`, "b.js": `process.platform === "${other}"` } });

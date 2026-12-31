@@ -2,9 +2,9 @@
 
 ## Propose one
 
-Design runs [growth](../scripts/growth.mjs) before planning and retro after completion. Use its counts or apply the table manually for mirrors, squashes or better maintainer figures. Below 100 default-branch commits in 28 days, propose none of these measures. Even if asked what's next at that size, discuss product needs only.
+Design runs [growth](../scripts/growth.mjs) before planning and retro after completion. Evaluate each row independently. Count manually for mirrors, squashes, other commit styles or better maintainer figures.
 
-Check for equivalents under other names (hooks, workflows, queues, reviewer rules). [Record](#record) installed measures and report missing parts. Propose only the first missing measure at or above threshold in one report line with count, threshold, failure and cost. Continue the original task unchanged. After approval install, demonstrate and record. Record refusals too.
+Check for equivalent hooks, workflows, queues and review rules. [Record](#record) installations and refusals. Report gaps. Propose the first missing measure at or above threshold in one line with count, threshold, failure and cost. Continue the task unchanged. Once approved, install, demonstrate and record.
 
 ## Devices
 
@@ -14,7 +14,7 @@ Check for equivalents under other names (hooks, workflows, queues, reviewer rule
 | [review](#review) | 600 new code lines per working day | Best below 400 lines/hour, fatigue by 90 minutes ([Cisco](https://static0.smartbear.co/support/media/resources/cc/book/code-review-cisco-case-study.pdf)) | Maintainer reads every change again |
 | [merge-line](#merge-line) | Two branches in progress and landings per working day × full check minutes ≥ 400 | Random overlap 1 − e^(−400/1440) ≈ ¼. Shared-area breakage 5% in pairs, 40% among 16 ([Uber](https://www.masoud.io/docs/eurosys19.pdf)) | Only one active branch |
 | [os-matrix](#os-matrix) | Two code files branch for the same unchecked OS | Repetition suggests support (unsourced heuristic) | Support ends |
-| [stronger-tests](#stronger-tests) | One code file in five fix commits in 28 days | Fix frequency predicts weak files ([Rahman et al.](https://softwareprocess.es/pubs/rahman2011FSE-bugcache.pdf)). Five is an unsourced heuristic. | A year without catching anything ordinary tests missed |
+| [stronger-tests](#stronger-tests) | One code file in five fixes in 28 days. Subjects start with the word `fix`, `bugfix` or `hotfix` (also -ed, -es, -ing, any case). [Count other styles manually](#propose-one). | Fix frequency predicts weak files ([Rahman et al.](https://softwareprocess.es/pubs/rahman2011FSE-bugcache.pdf)). Five is an unsourced heuristic. | A year without catching anything ordinary tests missed |
 
 At any size establish [goals and principles](../../principles/SKILL.md), test assumptions before relying on them, [alternate timings](verification.md#comparing-speed) and use [advanced verification](../../advanced-verification/SKILL.md) for promises across all inputs or orders.
 
@@ -26,7 +26,7 @@ Prove a fast-only success with full failure can push elsewhere but fails on defa
 
 ## review
 
-Require independent review before landing boundary crossings and changes to persisted state, security or multiple components. The gate suffices otherwise. Add this rule and prompt to contributor guidance. Use one fresh read-only session per qualifying change. Supply only this message to avoid bias.
+Before landing changes crossing boundaries or affecting persisted state, security or multiple components, get independent review. Otherwise use the gate. Give contributors this rule and prompt. Send only this message to a fresh read-only session per change.
 
 ```text
 Review <base>..<head> in this repository. The change must do this: <the request or issue, word for word>
@@ -52,7 +52,7 @@ Read repeated fixes. Remove shared causes via structure, type or ban first. Othe
 
 ## Record
 
-In ARCHITECTURE Decisions use the exact unindented format below, one line per device, including `full check <minutes> min` for main-gate. Growth scans tracked Markdown. Leave placeholders in examples.
+In ARCHITECTURE Decisions use one unindented line per device. Give installed main-gate times in minutes (`12 min` or `12m`). Growth scans tracked Markdown. Keep placeholders in examples.
 
 ```text
 - growth:main-gate installed at <commits> (<YYYY-MM-DD>), full check <minutes> min: <where it lives>

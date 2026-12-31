@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// Names the one device a growing repository needs next, with the number that says so. It reads
-// git history and tracked files, writes nothing, and prints nothing for a small repository or
-// when every crossed signal is recorded there. references/growth.md explains the numbers.
-//
-//   node growth.mjs [directory]
+// node growth.mjs [directory] reads git history and tracked files. See references/growth.md.
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -23,7 +19,7 @@ const SYSTEMS = {
 };
 
 function git(root, args, accepted = [0]) {
-  const run = spawnSync("git", ["-C", root, "-c", "core.quotePath=false", "-c", "color.ui=false", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const run = spawnSync("git", ["-C", root, "-c", "core.quotePath=false", "-c", "color.ui=false", "-c", "log.showRoot=false", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
   if (run.error || !accepted.includes(run.status)) throw new Error(`git ${args[0]}: ${run.error?.message ?? run.stderr.trim()}`);
   return run.stdout;
 }
@@ -38,7 +34,7 @@ function defaultBranch(root) {
   return null;
 }
 
-/** Commits, days with a commit, new code lines and `fix` commits for each code file. */
+// Imports and shallow boundaries count as commits without a diff.
 function history(root, ref) {
   const seen = { commits: 0, days: new Set(), added: 0, fixes: new Map() };
   let fix = false;
@@ -77,37 +73,41 @@ function untestedSystems(root) {
     .filter(({ files }) => files >= LIMITS["os-matrix"]);
 }
 
-/** What the project's documents say it has or refused: `- growth:<device> installed|declined at <number> (<date>)`. */
 function records(root) {
   const found = {};
-  for (const line of grep(root, "-h", "^[-*] growth:[a-z-]+ (installed|declined) at [0-9,]+ \\([0-9-]+\\)", "--", "*.md")) {
-    const [, device, state, number] = line.match(/growth:([a-z-]+) (installed|declined) at ([\d,]+)/);
-    found[device] = { state, at: Number(number.replaceAll(",", "")), minutes: Number(line.match(/full check (\d+) min/)?.[1] ?? 0) };
+  for (const line of grep(root, "-nH", "--no-column", "--no-heading", "^[-*] growth:", "--", "*.md")) {
+    const match = line.match(/^(.+:\d+):[-*] growth:([a-z-]+) (installed|declined) at ([\d,]+) \([\d-]+\)([^:]*)/);
+    if (!match) continue;
+    const [, location, device, state, number, detail] = match;
+    const entry = { state, at: Number(number.replaceAll(",", "")) };
+    if (device === "main-gate" && state === "installed") {
+      const minutes = Number(detail.match(/^,\s*full check\s+(\d+)\s*(?:m|min|minutes?)\s*$/i)?.[1]);
+      if (Number.isSafeInteger(minutes)) entry.minutes = minutes;
+      else entry.warning = `${location}: ${detail.trim() ? "invalid" : "missing"} duration. Use ", full check 12 min" with the measured time.`;
+    }
+    found[device] = entry;
   }
   return found;
 }
 
-/** The report for the repository around a directory, or "" when it has nothing to say. */
 export function growth(directory) {
   const root = git(directory, ["rev-parse", "--show-toplevel"]).trim();
   const ref = defaultBranch(root);
   if (!ref) return "";
   const { commits, days, added, fixes } = history(root, ref);
-  if (commits < LIMITS["main-gate"]) return "";
-
   const known = records(root);
-  const perDay = (total) => Math.round(total / days.size);
-  const landings = perDay(Number(git(root, ["rev-list", "--count", "--first-parent", `--since=${DAYS}.days`, ref])));
-  const minutes = known["main-gate"]?.minutes ?? 0;
-  const branches = branchesInProgress(root, ref);
+  const perDay = (total) => days.size ? Math.round(total / days.size) : 0;
+  const { minutes, warning } = known["main-gate"] ?? {};
+  const branches = minutes ? branchesInProgress(root, ref) : 0;
+  const landings = branches < 2 ? 0 : perDay(Number(git(root, ["rev-list", "--count", "--first-parent", `--since=${DAYS}.days`, ref])));
+  const load = landings * (minutes ?? 0);
   const systems = untestedSystems(root);
   const [hot = "", repairs = 0] = [...fixes].sort((a, b) => b[1] - a[1])[0] ?? [];
 
-  // In the order in which each one makes the next worth having.
   const signals = [
     ["main-gate", commits, `${commits} commits on the default branch in ${DAYS} days`],
     ["review", perDay(added), `${perDay(added)} new code lines a working day`],
-    ["merge-line", branches < 2 ? 0 : landings * minutes, `${branches} branches in progress, and ${landings} landings a working day × a ${minutes}-minute full check = ${landings * minutes} minutes`],
+    ["merge-line", load, `${branches} branches in progress, and ${landings} landings a working day × a ${minutes}-minute full check = ${load} minutes`],
     ["os-matrix", Math.max(0, ...systems.map(({ files }) => files)), `${systems.map(({ name, files }) => `${files} code files branch for ${name}`).join(" and ")}, where no check runs`],
     ["stronger-tests", repairs, `${hot} changed in ${repairs} fix commits in ${DAYS} days`],
   ];
@@ -115,13 +115,14 @@ export function growth(directory) {
     const { state, at } = known[device] ?? {};
     return number >= LIMITS[device] && state !== "installed" && !(state === "declined" && number < 2 * at);
   });
-  if (!crossed.length) return "";
+  if (!crossed.length) return warning ? warning + "\n" : "";
   const describe = ([device, , words]) => `${device}: ${words} (threshold ${LIMITS[device]})`;
   const [next, ...rest] = crossed;
   return [
     `Next device for this repository: ${describe(next)}`,
     ...(rest.length ? [`Also past the threshold, for later: ${rest.map(describe).join("; ")}`] : []),
     `Read ${fileURLToPath(new URL("../references/growth.md", import.meta.url))} before proposing it.`,
+    ...(warning ? [warning] : []),
     "",
   ].join("\n");
 }

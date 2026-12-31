@@ -15,7 +15,7 @@ Keep one editable source per decision. Link human and agent guidance to it. Add 
 
 Keep the entry short. Trace a sample change to its owner, supported extension and working example. Separate current design from migration proposals, decisions from references and evidence. Give runtime and package manager versions and activation for hooks and gate.
 
-End each rule in a [tagged list](../assets/check-contract.md#rule-tags) with `[check: name]` for actual gate coverage or `[unchecked: reason]` for review judgment or external enforcement. Cite the proof for external enforcement. Exercise documented paths and compare boundaries with code.
+Use the [rule tags](conventions.md#writing-conventions). Cite proof for external enforcement. Exercise documented paths and compare boundaries with code.
 
 ## Keeping it true
 

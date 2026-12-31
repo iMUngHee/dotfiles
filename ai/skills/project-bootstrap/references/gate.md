@@ -12,7 +12,7 @@ Consult the [bundled contract](../assets/check-contract.md) for the feature in u
 
 ## Replacing a protection
 
-Compare scope, exceptions and prevented failure even for a command rename. Where feasible run the old check on the checkout and a realistic violation. Prove the replacement on that failure and a valid neighbor. Import and resolved graph checks may differ. Retain effective controls while coverage is uncertain.
+Compare scope, exceptions and prevented failure even on renames. If feasible run the old check on the checkout and a realistic violation. Test its replacement on that violation and a valid neighbor. Import and resolved graph checks can differ. Keep controls until coverage is clear.
 
 Recover missing promises from code, tests, releases and owner decisions. Record gaps and owners. Weigh consumers and migration costs before contract changes.
 
@@ -20,13 +20,13 @@ Recover missing promises from code, tests, releases and owner decisions. Record 
 
 Prefer native checks with baselines or exceptions. Otherwise use [banned patterns](../assets/check-contract.md#banned-patterns) for precise lines, [layer debt](architecture.md#the-dependency-policy) for edges or [audit probes](../assets/check-contract.md#audit-record) for semantic or multi-file conditions.
 
-Install checks for adopted rules. Propose extra checks only after an actual commit, issue or review finding exposes a gap. Planted violations prove effectiveness alone. Wait for the maintainer's approval before installing extras.
+Enforce adopted rules once proven on reproduced violations. Extras need a gap found in commits, issues or review and maintainer approval. Before enabling unproven checks, replay recent work without blocking and measure false positives automatically.
 
 ## Repository checks
 
-Choose precise, affordable checks. Custom logic needs a gap named in the hint or rule. Test the compatibility promise of public commands and schemas while allowing unrelated output and implementation changes.
+Choose precise, affordable checks. Name the gap for custom logic in the hint or rule. Test promised CLI and schema compatibility. Allow unrelated changes.
 
-Use the following examples only for adopted contracts or approved responses to observed gaps.
+Use these only for adopted contracts or approved fixes to observed gaps.
 
 - Ban plan and scratch references in comments and test messages.
 - Compare public names with relied-on inventories and versions and changelogs with their owner.

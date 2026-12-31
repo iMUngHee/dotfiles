@@ -1,18 +1,18 @@
 # Behavior evidence
 
-Name the observable contract, harm and evidence gap. First rule out misuse by design or static checks. Reuse the cheapest working check. Preserve effective suites, crash corpora, formal records and local upkeep. A runner with zero applicable tests proves only startup. Avoid count or coverage goals.
+Name the observable contract, harm and evidence gap. Prefer prevention by design or static checks. Reuse the cheapest effective check. Keep working suites, crash corpora, formal records and local upkeep. Zero tests prove only startup. Avoid count or coverage goals.
 
 ## Choosing cases
 
-Apply product standards to tests. Exercise public triggers and outcomes that survive refactors but fail on broken promises. Include relevant limits, failures and side effects, including first-use writes. Reproduce escaped bugs before fixing them.
+Hold tests to product standards. Test public behavior across refactors, limits and failures. Cover side effects and first-use writes. After a new version writes data, verify the old one can read it on rollback. Reproduce bugs before fixing them.
 
 ## Scheduling a selected check
 
-Time the check in the environment where contributors will run it. Quick checks can run before push. Keep working crash replay and bundled [formal drift](../assets/check-contract.md#formal-verification-record) in fast. Put minute-long runs in full where prerequisites exist. Document command, prerequisites, trigger, property and failure interpretation for manual access or special hardware.
+Time checks in contributors' environments. Quick checks can run before push. Keep crash replay and [formal drift](../assets/check-contract.md#formal-verification-record) in fast. Put minute-long runs in full where supported. For manual access or special hardware, document command, prerequisites, trigger, property and failure meaning.
 
 ## Beyond ordinary tests
 
-Map residual risks with the promise, missing evidence and [reconsideration trigger](growth.md#stronger-tests). Maintainers decide on advanced testing and proofs. Use [advanced-verification](../../advanced-verification/SKILL.md) to choose or repair methods. Document recovery beside actual commands so the checkout suffices. Replay surviving mutants with the same selection for observable differences. For drift replay from the last verified revision against changes before updating.
+Map residual risks, promises, missing evidence and [review triggers](growth.md#stronger-tests). Maintainers decide on advanced tests and proofs. Use [advanced-verification](../../advanced-verification/SKILL.md) to choose or repair methods. Keep recovery steps beside commands. Replay surviving mutants with the same selection for observable differences. For drift, replay from the last verified revision before updating.
 
 ## Comparing speed
 
