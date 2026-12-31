@@ -59,7 +59,10 @@ surface needs as a small consistent set: one definition per component, reused ev
 
 ## Assets
 
-List every non-text visual the surface needs before building, in the contract:
+On a text-only surface, follow [the medium](media.md). Use words or glyphs for status,
+box drawing for borders and a clear message for an empty state.
+
+For graphical surfaces, list each visual asset in the contract before building.
 
 | Asset | Where it appears | Size(s) | Source |
 | --- | --- | --- | --- |
@@ -83,5 +86,5 @@ Sources, in order of preference:
 4. **Ask the owner** only for what none of the above can make: their own logo, photographs,
    licensed artwork.
 
-A surface with an empty state made of grey text, a default toolkit app icon, or letter glyphs as
-buttons is not finished.
+A graphical surface still needs work if it uses only grey text for an empty state, a default
+toolkit app icon or letters in place of button icons.

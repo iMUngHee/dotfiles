@@ -77,7 +77,9 @@ never needed.
   as an approval; an answer with remarks says which candidate it still lacks.
 - A page that cannot send says so: an exported file ends with "복사해서 대화창에 붙여 넣으시면
   끝납니다", and a Discord web view with the button to press there.
-- Everything typed or chosen is kept at once and survives a reload and a restarted board.
+- The running board saves edits as they happen and restores saved drafts on reload or restart.
+  Large pictures need time to upload. Exports rely on browser storage. If blocked, copy the
+  answer or pass it to Discord before closing.
 - **Connection lost:** the answer can be copied as text instead. **Sending failed:** what was
   written stays, and the panel says so until the next try.
 

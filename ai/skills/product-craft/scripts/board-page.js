@@ -23,11 +23,18 @@ let sent = B.sent ?? null, delivered = Boolean(sent), sending, left = 0, failed 
 let open = null, fix = 0, seek = false, old = false, pointing = false, all = false, seen = [0, 0], scale = 1, spread = false, back = null;
 let nextId = Math.max(0, ...S.says.map(q => q.id)) + 1;
 const call = (path, body, more) => fetch(path, { method: "POST", headers: { "x-board": LIVE.token }, body: JSON.stringify(body), ...more });
-let keeping;
-function keep() {
+let edit = 0;
+async function keep() {
   if (!LIVE) return local.set(S);
-  clearTimeout(keeping);
-  if (!sent) keeping = setTimeout(() => call("/draft", S).catch(() => {}), 250);
+  if (sent) return;
+  // Start before navigation. Closing the last tab can skip pagehide entirely.
+  const draft = { ...S, round: B.n, page: performance.timeOrigin, edit: ++edit };
+  const current = () => !sent && draft.edit === edit;
+  const reply = await call("/draft", draft, { keepalive: true }).catch(() => {
+    // Large pictures can exceed the browser's keepalive quota.
+    if (current()) return call("/draft", draft).catch(() => null);
+  });
+  if (current() && !reply?.ok) toast("초안을 저장하지 못했습니다. 닫기 전에 적은 내용을 복사해 주세요.");
 }
 
 // Redrawing replaces the buttons, so the one in use is found again by its `hold`.
@@ -372,8 +379,8 @@ function renderTop() {
   $("flip").replaceChildren(old ? "고친 화면 보기 " : "고치기 전 보기 ", el("kbd", { textContent: "B" }));
   $("flip").classList.toggle("on", old);
 }
-function render() {
-  keep();
+function render(save = true) {
+  if (save) keep();
   build(now());
   document.body.classList.toggle("point", pointing);
   holding(() => { renderTop(); renderAll(); renderAnswer(); renderPast(); renderSent(); renderSays(); });
@@ -549,4 +556,4 @@ new ResizeObserver(() => { if (!all) { layout(); renderLooks(); } follow(); }).o
 // On a phone the answer is fixed over the page, which leaves room for exactly its height.
 const bar = new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${(sent ? $("sent") : $("answer")).offsetHeight}px`));
 bar.observe($("answer")); bar.observe($("sent"));
-render();
+render(false);

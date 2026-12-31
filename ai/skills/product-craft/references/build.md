@@ -24,10 +24,9 @@ Carry the contract's look and behaviour over into the project's own architecture
   changed token, theme resource or component, including its dialogs, notifications and menus.
   Fix the same defect wherever it occurs.
 - **Build each component kind once** and reuse it.
-- **Use the component library** for anything it provides, themed to the direction's values.
-  Restyle through its supported means before replacing a control wholesale. A custom control
-  also needs keyboard handling, focus, accessibility names, every state and the platform's contrast
-  themes: budget for that or change the design.
+- **Use the component library** and its theming options first. On the web, include native
+  `<dialog>`, popovers and form validation. Check current support in the docs. Custom controls
+  need keyboard handling, focus, accessible names, all states and system contrast themes.
 - **Set real content into it**, at the size noted in the contract: the long title, the 20,000-file
   project, the Korean strings, the empty library. Three short rows hide everything, slowness first.
 

@@ -1,6 +1,6 @@
 ---
 name: browser
-description: "Control a real browser or existing tab, sign in, use forms, inspect screenshots, read JS pages or run a live loop. Prefer connectors for data alone."
+description: "Control signed-in tabs or interact with external sites. Use the project's Playwright for product UI and connectors for data alone."
 argument-hint: "<URL or browser task>"
 allowed-tools: Bash, Read, AskUserQuestion, WebFetch
 disable-model-invocation: false
@@ -46,4 +46,4 @@ In PowerShell 7 pipe single-quoted UTF-8 JSON to `node $browser --session $id ba
 - Stop on HTTP 403. Let the user handle exit 10 (likely sign-in) or 11 (verification). For 1 check command, tab, observation or browser.
 - `--session ID stop` closes a launched browser or disconnects an attachment. Stop temporary sessions after use (10 idle minutes, 12 per profile path across drivers including isolated fetches). At capacity stop only a listed session you own. Dedicated and attached sessions persist. Leave shared connections until asked to disconnect. Reattach and refresh IDs after restarts.
 - Dedicated profiles use `~/.local/share/ai/browser` or `~/snap/chromium/common/ai-browser`. Override via `BROWSER_PROFILE_DIR` and `BROWSER_EXECUTABLE`.
-- Use Node 22.12+ and installed Chromium. Install pinned tools with `bash "$HOME/.config/ai/scripts/vendor.sh" sync agent-browser chrome-devtools-mcp` or `pwsh -File "$HOME/.config/windows/scripts/vendor.ps1" sync agent-browser chrome-devtools-mcp`. See [comparisons and checks](references/engines.md).
+- Use Node 22.12+ and installed Chromium. Install pinned tools with `bash "$HOME/.config/ai/scripts/vendor.sh" sync agent-browser chrome-devtools-mcp` or `pwsh -File "$HOME/.config/windows/scripts/vendor.ps1" sync agent-browser chrome-devtools-mcp`. See [driver choices](references/engines.md).

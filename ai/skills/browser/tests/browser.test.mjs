@@ -1,3 +1,6 @@
+// Before using personal profiles, check disposable browsers with a reserved tab, a cookie
+// and two client IDs. Check that stale tabs, uncertain submissions and denied permission
+// stop the action, and that scrolling finds late recycled rows and reports why it stopped.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";

@@ -140,10 +140,11 @@ test("answers show on the drawing, survive a reload and come back as data", { ti
   await page.locator('#screens [aria-current="true"]', { hasText: "list" }).waitFor();
   await ask.locator("text=whole card").click();
   await ask.locator("text=time").click();
+  const saved = page.waitForResponse(r => r.url().endsWith("/draft") && r.request().postData().includes("time > price"));
   await ask.locator("text=price").click();
+  assert.equal((await saved).status(), 204);
   await page.locator("#send", { hasText: "답한 대로" }).waitFor();
   assert.equal(await root.getAttribute("data-late"), "card");
-  await page.waitForResponse(r => r.url().endsWith("/draft"));
   await page.reload();
   await ask.locator(".answered >> nth=2").waitFor();
   assert.equal(await root.getAttribute("style"), "--gap: 16px;");
@@ -197,12 +198,51 @@ test("a list typed in one go becomes numbered remarks", { timeout: 60_000 }, asy
   assert.deepEqual((await answerOf(dir, page)).says.map(s => s.text), ["rows touch", "wrong word", "v1.2 is old"]);
 });
 
+test("closing the tab immediately keeps the latest unsent remark", { timeout: 60_000 }, async () => {
+  const dir = boardDir();
+  const page = await show(dir, ["list=list.html"]);
+  await page.evaluate(() => {
+    for (const name of ["sessionStorage", "localStorage"]) {
+      Object.defineProperty(window, name, { get() { throw new DOMException("Blocked", "SecurityError"); } });
+    }
+  });
+  await page.locator("#text").fill("tight rows");
+  await page.close();
+  const reopened = await show(dir, []);
+  assert.equal(await reopened.locator("#text").inputValue(), "tight rows");
+  assert.equal((await cli("wait", dir, "--timeout", "0")).code, 3);
+  await reopened.close();
+  assert.equal((await cli("stop", dir)).code, 0);
+  const restarted = await show(dir, []);
+  assert.equal(await restarted.locator("#text").inputValue(), "tight rows");
+  await restarted.close();
+});
+
+test("a refused draft leaves the text available to copy", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["list=list.html"]);
+  await page.route("**/draft", route => route.fulfill({ status: 503 }));
+  await page.locator("#text").fill("tight rows");
+  await page.locator("#toast", { hasText: "초안을 저장하지 못했습니다" }).waitFor({ timeout: 5000 });
+  assert.equal(await page.locator("#text").inputValue(), "tight rows");
+  await page.close();
+});
+
+test("a draft too large for keepalive still saves while open", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["list=list.html"]);
+  const text = "a".repeat(65537);
+  const saved = page.waitForResponse(r => r.url().endsWith("/draft"));
+  await page.locator("#text").fill(text);
+  assert.equal((await saved).status(), 204);
+  await page.reload();
+  assert.equal((await page.locator("#text").inputValue()).length, text.length);
+  await page.close();
+});
+
 test("a reload loses nothing", { timeout: 60_000 }, async () => {
   const dir = boardDir(), page = await show(dir, ["list=list.html"]);
   await page.locator("#text").fill("first");
   await page.keyboard.press("Enter");
   await page.locator("#text").fill("half a sen");
-  await page.waitForResponse(r => r.url().endsWith("/draft"));
   await page.reload();
   assert.equal(await page.locator("#says li").count(), 1);
   assert.equal(await page.locator("#text").inputValue(), "half a sen");
@@ -283,10 +323,14 @@ test("an answer that could not be sent says so until it is", { timeout: 60_000 }
 
 test("a picture takes a place with one click", { timeout: 60_000 }, async () => {
   const dir = boardDir(), art = await browser.newPage({ viewport: { width: 300, height: 200 } });
-  await art.screenshot({ path: join(dir, "shot.png") });
+  const name = process.platform === "win32" ? "A & B's" : 'A & "B"';
+  await art.screenshot({ path: join(dir, `${name}.png`) });
   await art.close();
-  const page = await show(dir, ["shot=shot.png"]);
-  await page.screen.locator("img").click({ position: { x: 150, y: 50 } });
+  const page = await show(dir, [`shot=${name}.png`]);
+  await page.screen.locator("img").waitFor();
+  const picture = page.screen.getByRole("img", { name, exact: true });
+  assert.equal(await picture.count(), 1);
+  await picture.click({ position: { x: 150, y: 50 } });
   await page.locator("#bubbleText").fill("here");
   await page.keyboard.press("Enter");
   await page.locator("#send").click();

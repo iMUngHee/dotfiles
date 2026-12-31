@@ -202,11 +202,16 @@ test("the served board answers only its own page", async () => {
     assert.equal(await post("/answer", { "x-board": token, origin: "null" }), 403, "a shown screen");
     const host = await new Promise(done => request({ host: url.hostname, port: url.port, path: `/?t=${token}`, headers: { host: "evil.example" } }, r => { r.resume(); done(r.statusCode); }).end());
     assert.equal(host, 403, "another name for this computer");
-    assert.equal(await post("/draft", { "x-board": token, origin: url.origin }, '{"text":"kept"}'), 204);
+    const draft = (edit, text) => post("/draft", { "x-board": token, origin: url.origin }, JSON.stringify({ round: 1, page: 1, edit, text }));
+    assert.equal(await draft("bad", "ignored"), 400);
+    assert.equal(await draft(2, "kept"), 204);
+    assert.equal(await draft(1, "old"), 409);
     assert.match(await (await fetch(url)).text(), /kept/);
     assert.equal(await post("/answer", { "x-board": token, origin: url.origin }, "not json"), 400);
     assert.equal((await cli("wait", dir, "--timeout", "0")).code, 3);
     assert.equal(await post("/answer", { "x-board": token, origin: url.origin }, '{"round":1,"kind":"none"}'), 204);
+    assert.equal(await draft(3, "late draft"), 409);
+    assert.equal(existsSync(join(dir, ".board", "draft.json")), false);
     const waited = await cli("wait", dir);
     assert.deepEqual([waited.code, JSON.parse(waited.stdout)], [0, { round: 1, kind: "none", says: [] }]);
     if (process.platform !== "win32") for (const name of readdirSync(join(dir, ".board"))) assert.equal(statSync(join(dir, ".board", name)).mode & 0o077, 0, `${name} is readable by others`);

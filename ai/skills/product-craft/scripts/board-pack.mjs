@@ -102,8 +102,10 @@ function inlined(dir, path) {
   const { html, dataUri, missing } = inliner(realpathSync(dir));
   let page;
   if (HTML.test(file)) page = html(readFileSync(file, "utf8"), file);
-  else if (IMAGE.test(file)) page = `<!doctype html><html data-board-image><body style="margin:0"><img alt="" src="${dataUri(basename(file), file)}" style="display:block;width:100%">`;
-  else throw new BoardError(`${path}: neither an HTML file nor an image`);
+  else if (IMAGE.test(file)) {
+    const alt = basename(path, extname(path)).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+    page = `<!doctype html><html data-board-image><body style="margin:0"><img alt="${alt}" src="${dataUri(basename(file), file)}" style="display:block;width:100%">`;
+  } else throw new BoardError(`${path}: neither an HTML file nor an image`);
   if (missing.size) throw new BoardError(`${path} refers to files that are not in ${dir}: ${[...missing].join(", ")}`);
   return page;
 }
