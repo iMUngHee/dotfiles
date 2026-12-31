@@ -404,8 +404,8 @@ for (const [runtime, tool, input] of [
 
 // The Claude pipeline compared checksums with BSD `md5 -q`, which Linux does
 // not have: the checksum came back empty and the formatter never ran after an
-// edit (found in kope's d-72 review). This runs the real hook, its real lib and
-// a real gofmt on whatever checksum tool the host has.
+// edit. This runs the real hook, its real lib and a real gofmt on whatever
+// checksum tool the host has.
 const gofmt = spawnSync("bash", ["-c", "command -v gofmt"], { encoding: "utf8" }).stdout.trim();
 test("claude post-edit formats the edited file on this host", { skip: !gofmt && "no gofmt on PATH" }, () => {
   const dir = mkdtempSync(join(root, "feedback-"));

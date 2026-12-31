@@ -51,7 +51,7 @@ async function main() {
     assert.equal((await cli("validate")).code, 0, "store still valid after expunge");
 
     // ── the reported scenario: an Order chain silently outlives `depend` ──
-    // Reported via pager #16: adding items with -o 1..N left only the lowest eligible, and
+    // Adding items with -o 1..N left only the lowest eligible, and
     // expressing real deps with `pm depend` had no visible effect because the Order chain kept
     // blocking. `list` must name which cause applies, and `reorder ... -` must be the exit.
     assert.equal((await cli("task", "create", "ORDT", "--title", "Ordered")).code, 0);
@@ -91,17 +91,19 @@ async function main() {
 
     // ── note + retitle: the last two item fields to get setters ──
     // Before these, correcting either meant expunge + re-add, which silently reset every field
-    // the caller did not retype. The title case came from another session via pager #12.
+    // the caller did not retype.
     assert.equal((await cli("task", "create", "NOTE", "--title", "Notes")).code, 0);
     assert.equal((await cli("add", "n-1", "--task", "NOTE", "--title", "검색 탭 도메인·SSR 편입", "-p", "P1", "--note", "first")).code, 0);
     assert.equal((await cli("note", "NOTE", "n-1", "corrected", "note", "text")).code, 0);
-    assert.match((await cli("get", "n-1")).out, /corrected note text/, "note replaced, multi-word without quoting");
+    const noted = (await cli("get", "n-1")).out;
+    assert.match(noted, /corrected note text/, "note replaced, multi-word without quoting");
+    assert.match(noted, /검색 탭 도메인·SSR 편입/, "a Korean title is stored whole");
 
     const retitled = await cli("retitle", "NOTE", "n-1", "검색 탭 도메인 편입");
     assert.equal(retitled.code, 0);
     assert.match(retitled.out, /retitled NOTE\/n-1/);
     const gotten = (await cli("get", "n-1")).out;
-    assert.match(gotten, /검색 탭 도메인 편입/, "the reported title case works");
+    assert.match(gotten, /검색 탭 도메인 편입/, "the new title replaced it");
     assert.doesNotMatch(gotten, /SSR/, "the old title is gone");
     assert.match(gotten, /"priority": "P1"/, "retitle did not reset Priority — the expunge workaround did");
 
