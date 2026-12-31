@@ -134,16 +134,49 @@ skip() {
   if [[ -n "$REQUIRE_ALL" ]]; then FAILED=1; fi
 }
 
+# A successful process may have discovered nothing or skipped every test.
+# Node even counts the file itself as a pass when it registered no tests.
+ran_tests() {
+  case "$1" in
+    node_tests|npm)
+      awk '
+        { gsub(/\033\[[0-9;]*m/, "") }
+        /^(✔ |ok [0-9]+ - ).*\.test\.(mjs|ts)( \([0-9.]+ms\))?[[:space:]]*$/ { files++ }
+        /^(ℹ|#) pass [0-9]+[[:space:]]*$/ { passed = $3 }
+        END { exit !(passed + 0 > files + 0) }
+      ' ;;
+    go) jq -Rne 'any(inputs | fromjson?; .Action == "pass" and .Test)' >/dev/null ;;
+    claude) grep -Eq '^[[:space:]]*[1-9][0-9]* pass[[:space:]]*$' ;;
+    nvim) grep -Eq '^ALL PASS \([1-9][0-9]*\)' ;;
+    *) return 1 ;;
+  esac
+}
+
 # attempt <dir> <command>...: runs it there and keeps what it printed.
 attempt() {
   local dir="$1"
   shift
-  (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1
+  (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1 || return 1
+  if ! ran_tests "$1" < "$TEMP/output"; then
+    echo "No tests ran or the runner did not report a passing test." >> "$TEMP/output"
+    return 1
+  fi
 }
 
-# reasons <mark>: the failures in the kept output, each name after the mark.
+# reasons <mark> <runner>: the failures in the kept output, each name after the mark.
 reasons() {
   local count
+  if [[ "$2" == go ]]; then
+    # Tests can interleave. Keep the output of failed tests by name, along
+    # with package diagnostics and plain stderr, before applying the limit.
+    jq -Rnj '
+      [inputs | . as $line | try fromjson catch {Output: ($line + "\n")}] as $events |
+      (reduce ($events[] | select(.Action == "fail" and .Test)) as $e
+        ({}; .[$e.Package][$e.Test] = true)) as $failed |
+      $events[] | select(.Test == null or $failed[.Package][.Test]) | .Output // empty
+    ' "$TEMP/output" | tail -n 40
+    return
+  fi
   # Node lists the failures once more at the end, after every passing test.
   if grep -q 'failing tests:$' "$TEMP/output"; then
     sed -n '/failing tests:$/,$p' "$TEMP/output" > "$TEMP/failures"
@@ -171,13 +204,13 @@ run_one() {
       printf 'PASSED %s\n' "$label"
       mv "$TEMP/first" "$TEMP/output"
       grep -q 'failing tests:$' "$TEMP/output" || printf 'FLAKY %s\n' "$label"
-      reasons FLAKY
+      reasons FLAKY "$2"
       return
     fi
   fi
   FAILED=1
   printf 'FAILED %s\n' "$label"
-  reasons ✖
+  reasons ✖ "$2"
 }
 
 # node_tests <state file> <argument>...
@@ -228,10 +261,12 @@ run_suites() {
       go)
         # These tests read files outside their module, which Go's test cache
         # does not track; -count=1 keeps an old pass from standing in.
-        if command -v go > /dev/null; then
-          run_one "$suite" "$path" go test -count=1 ./...
-        else
+        if ! command -v go > /dev/null; then
           skip "$suite" "go is not on PATH"
+        elif ! command -v jq > /dev/null; then
+          skip "$suite" "jq is required to read Go test results"
+        else
+          run_one "$suite" "$path" go test -json -count=1 ./...
         fi ;;
       plugin)
         if command -v claude > /dev/null; then

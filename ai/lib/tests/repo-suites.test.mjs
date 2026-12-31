@@ -156,6 +156,74 @@ test("${name} says good", () => assert.equal(readFileSync(new URL("SKILL.md", im
   return { root, main, git, skill };
 }
 
+test("a suite with no executed tests cannot pass, even on retry", () => {
+  const f = fixture("one");
+  writeFileSync(join(dirname(f.skill("one")), "skill.test.mjs"),
+    'import test from "node:test"; test.skip("unavailable", () => {});\n');
+  const result = repoSuites(f.main, "run", ["ai/skills/one/SKILL.md"], { ...baseEnv, REPO_SUITES_RETRY: "1" });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /no tests ran/i);
+  assert.doesNotMatch(result.output, /PASSED|FLAKY/);
+});
+
+test("an empty file reported by Node as a passing file is not a test", () => {
+  const f = fixture("one");
+  writeFileSync(join(dirname(f.skill("one")), "skill.test.mjs"), "");
+  const result = repoSuites(f.main, "run", ["ai/skills/one/SKILL.md"]);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /no tests ran/i);
+  assert.doesNotMatch(result.output, /PASSED/);
+});
+
+test("a Go failure stays visible above later passes", {
+  skip: spawnSync("go", ["version"]).status !== 0 && "Go unavailable",
+}, () => {
+  const { main } = fixture();
+  const dir = join(main, "ai/tests/frontmatter");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "go.mod"), "module fixture\n\ngo 1.22\n");
+  writeFileSync(join(dir, "many_test.go"), [
+    'package fixture',
+    'import "testing"',
+    'func TestEarly(t *testing.T) { t.Fatal("missing header") }',
+    ...Array.from({ length: 50 }, (_, i) => `func TestLater${i}(t *testing.T) { t.Log("later output") }`),
+  ].join("\n"));
+  const failed = repoSuites(main, "run", ["ai/tests/frontmatter/many_test.go"]);
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /missing header/);
+  assert.match(failed.output, /TestEarly/);
+  assert.doesNotMatch(failed.output, /later output/);
+  writeFileSync(join(dir, "many_test.go"), "package fixture\n");
+  const empty = repoSuites(main, "run", ["ai/tests/frontmatter/many_test.go"]);
+  assert.equal(empty.status, 1, empty.output);
+  assert.match(empty.output, /no tests ran/i);
+});
+
+test("each non-Node runner must report a passing test", { skip: isWindows && "shell stand-ins on PATH" }, () => {
+  const { root, main } = fixture();
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  const env = { ...baseEnv, PATH: bin + ":" + baseEnv.PATH };
+  for (const [runner, path, empty, passed] of [
+    ["go", "ai/tests/frontmatter", '{"Action":"pass","Package":"fixture"}', '{"Action":"pass","Package":"fixture","Test":"TestOne"}'],
+    ["npm", "ai/skills/backlog", "# pass 0", "# pass 1"],
+    ["nvim", "nvim/tests/file_ref_spec.lua", "ALL PASS (0)", "ALL PASS (1)"],
+    ["claude", "claude/mods/demo", " 0 pass", " 1 pass"],
+  ]) {
+    mkdirSync(join(main, path, "node_modules"), { recursive: true });
+    const run = (summary) => {
+      writeFileSync(join(bin, runner), "#!/bin/bash\nprintf '%s\\n' '" + summary + "'\n", { mode: 0o755 });
+      return repoSuites(main, "run", [path + "/fixture"], env);
+    };
+    const result = run(empty);
+    assert.equal(result.status, 1, runner + result.output);
+    assert.match(result.output, /no tests ran/i);
+    const ok = run(passed);
+    assert.equal(ok.status, 0, ok.output);
+    assert.match(ok.output, /^PASSED /m);
+  }
+});
+
 test("run reports each suite, keeps going after a failure and exits 1", () => {
   const f = fixture("one", "two");
   writeFileSync(f.skill("one"), "bad\n");
@@ -237,7 +305,7 @@ test("run names the suites it could not run", { skip: isWindows && "a PATH of li
   const f = fixture("one");
   const bin = join(f.root, "bin");
   mkdirSync(bin);
-  for (const name of ["bash", "cat", "dirname", "find", "git", "grep", "head", "mktemp", "rm", "sed", "sort", "tail"]) {
+  for (const name of ["awk", "bash", "cat", "dirname", "find", "git", "grep", "head", "mktemp", "rm", "sed", "sort", "tail"]) {
     symlinkSync(execFileSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim(), join(bin, name));
   }
   const paths = ["ai/skills/one/SKILL.md"];
