@@ -36,6 +36,7 @@ $Cli = @(
     @{ id = 'dandavison.delta';               note = 'brew "git-delta"' },
     @{ id = 'GitHub.GitLFS';                  note = 'brew "git-lfs"' },
     @{ id = 'Neovim.Neovim';                  note = 'brew "neovim" - $EDITOR, and nvim/ deploys as-is' },
+    @{ id = 'ImageMagick.ImageMagick';        note = 'brew "imagemagick" - draws the pictures in Neovim' },
     @{ id = 'jqlang.jq';                      note = 'REQUIRED by claude/scripts/bootstrap.sh (settings.json merge)' },
     @{ id = 'MikeFarah.yq';                   note = 'REQUIRED by codex/scripts/bootstrap.sh (config.toml merge)' },
     @{ id = 'ajeetdsouza.zoxide';             note = 'brew "zoxide"' },

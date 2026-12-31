@@ -34,7 +34,7 @@ Must be installed **before** first launch. Mason and plugins cannot provide thes
 | Python 3 + pip | beautysh, nginx_language_server (mason installs via pip) | `brew install python` / `apt install python3 python3-pip` |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) (rg) | telescope live_grep, todo-comments search | `brew install ripgrep` / `apt install ripgrep` |
 | [fd](https://github.com/sharkdp/fd) (optional) | telescope find_files (faster alternative to `find`) | `brew install fd` / `apt install fd-find` |
-| ImageMagick 7 with librsvg (optional) | [pictures](#pictures) | `brew install imagemagick librsvg` / `pacman -S imagemagick librsvg libheif` |
+| ImageMagick 7 with librsvg (optional) | [pictures](#pictures) | `brew install imagemagick librsvg` / `pacman -S imagemagick librsvg libheif` / `winget install ImageMagick.ImageMagick` |
 | [Nerd Font](https://www.nerdfonts.com/) | icons (devicons, bufferline, neo-tree, lualine, etc.) | e.g. `brew install --cask font-fira-code-nerd-font` |
 
 ### Linux-only
@@ -153,12 +153,18 @@ brew install elan-init mise   # macOS
 
 ## Pictures
 
-Needs ImageMagick 7 and a terminal that places pictures in text cells: Ghostty or kitty, also inside
-tmux with `allow-passthrough on`. Any other terminal, Windows Terminal included, gets a message and
-`o` for the system viewer.
+Needs ImageMagick 7 and one of these terminals. Any other one gets a message and `o` for the system
+viewer.
+
+| Terminal | Pictures and SVG | In Markdown |
+|---|---|---|
+| Ghostty, kitty, also in tmux with `allow-passthrough on` | yes | yes |
+| Windows Terminal 1.22 or later, foot and others with Sixel, also in tmux | yes, with 256 colors at a time | no |
 
 - **Image files** (png, jpg, gif, webp, bmp, tiff, heic, avif, ico) open as the picture, also in the
-  preview of a file finder. Animations show their first frame.
+  preview of a file finder.
+- **GIF** plays while it is seen. Over ssh it starts paused in a terminal with Sixel, and shows only
+  its first frame in the others. An animated WebP or PNG always shows the first frame.
 - **SVG** opens as text. `<leader>ti` shows or hides the picture beside it, which follows every save.
 - **Markdown** shows the pictures it links to on this machine. Remote ones are not fetched.
 
@@ -168,6 +174,7 @@ tmux with `allow-passthrough on`. Any other terminal, Windows Terminal included,
 | `0` / `1` | fit the window / one screen pixel per image pixel |
 | `h` `j` `k` `l`, arrows, drag | move |
 | `n` / `p` | next / previous picture in the folder |
+| `Enter` | pause or play a GIF |
 | `b` | backdrop of transparent parts: checker, white, black |
 | `o` | system viewer |
 
@@ -204,7 +211,7 @@ lua/
     root.lua              -- Project root detection (nearest marker -> cwd)
     buffer_stack.lua      -- Closed-buffer stack for bufferline reopen (<leader>bu)
     file_ref.lua          -- @path references for <leader>l/L
-    image_view/           -- Picture viewer (init: buffers and keys; geometry, magick, pixels, placeholder)
+    image_view/           -- Picture viewer. view: one buffer; *_painter: the ways to show it; terminal: which one
     snacks_image.lua      -- Corrections of snacks.nvim's pictures in Markdown
   private/                -- git-ignored; machine-local plugin specs (see private/README.md)
 after/

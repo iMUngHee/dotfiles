@@ -6,30 +6,7 @@ return {
     lazy = true,
     ft = "markdown",
     init = function()
-      -- Loads snacks.nvim with the first picture.
-      local function terminal()
-        return require("snacks").image.terminal
-      end
-      require("utils.image_view").setup({
-        terminal = {
-          detect = function(done)
-            terminal().detect(done)
-          end,
-          shows_pictures = function()
-            return terminal().env().placeholders == true
-          end,
-          remote = function()
-            return terminal().env().remote == true
-          end,
-          cell = function()
-            local size = terminal().size()
-            return { w = size.cell_width, h = size.cell_height, scale = size.scale }
-          end,
-          request = function(keys)
-            terminal().request(keys)
-          end,
-        },
-      })
+      require("utils.image_view").setup({ terminal = require("utils.image_view.terminal") })
       vim.api.nvim_create_autocmd("FileType", {
         group = vim.api.nvim_create_augroup("SvgPicture", { clear = true }),
         pattern = "svg",

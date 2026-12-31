@@ -252,11 +252,12 @@ Everything here passed on Linux on 2026-12-30.
 - [ ] **macOS / Windows** — `nvim --headless -u NONE --cmd "set rtp^=nvim" -l nvim/tests/no_trace_spec.lua`
       passes: a token file leaves nothing in undo, swap, backup, ShaDa or the clipboard.
       Passed on Linux 2026-12-31.
-- [ ] **macOS** — in Ghostty, Neovim opens a PNG as the picture, `<leader>ti` in an SVG shows it
-      beside the text, and a Markdown file shows its local pictures. Homebrew's ImageMagick reads
-      SVG through `rsvg-convert`, unlike the one checked on Linux 2027-01-01.
-- [ ] **macOS / Windows** — `nvim --headless -u NONE --cmd "set rtp^=nvim" -l nvim/tests/image_view_spec.lua`
-      passes. Without ImageMagick, as on Windows, it leaves out the viewer cases.
+- [ ] **macOS** — in Ghostty, Neovim opens a PNG as the picture and plays a GIF, `<leader>ti` in an
+      SVG shows it beside the text, and a Markdown file shows its local pictures. Homebrew's
+      ImageMagick reads SVG through `rsvg-convert`, unlike the one checked on Linux 2027-01-01.
+- [ ] **Windows** — with the whole configuration, Neovim in Windows Terminal shows a picture in the
+      preview of the file finder and plays a GIF beside a text. The viewer alone did both beside a
+      text on Windows Server 2025 with Windows Terminal 1.25 on 2027-01-01.
 - [ ] **Linux / Windows** — with elan installed, `lean.nvim` attaches `leanls` in a Lake
       project and reports an error for `theorem t : 1 = 2 := rfl`; where `mise.toml` pins
       `github:tlaplus/tlaplus`, `:TLC` finishes a model check.
