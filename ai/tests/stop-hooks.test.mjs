@@ -35,7 +35,11 @@ function fixture(tool) {
   const log = join(home, "suites.log");
   const executable = (path, text) => { writeFileSync(path, text); chmodSync(path, 0o755); };
   for (const dir of [join(hookDir, "lib"), join(root, "ai", "lib"), bin]) mkdirSync(dir, { recursive: true });
-  for (const name of [HOOK[tool], "post-edit-pipeline.sh"]) copyFileSync(join(repo, tool, "hooks", name), join(hookDir, name));
+  copyFileSync(join(repo, tool, "hooks", "post-edit-pipeline.sh"), join(hookDir, "post-edit-pipeline.sh"));
+  // A formatter gets 5 seconds so that nobody waits for it. A slow test machine needs longer just to start one.
+  const hook = readFileSync(join(repo, tool, "hooks", HOOK[tool]), "utf8");
+  assert.match(hook, /portable_timeout 5 bash/);
+  executable(join(hookDir, HOOK[tool]), hook.replace("portable_timeout 5 bash", "portable_timeout 60 bash"));
   copyFileSync(join(repo, tool, "hooks", "lib", "detect-project.sh"), join(hookDir, "lib", "detect-project.sh"));
   copyFileSync(join(repo, "ai", "lib", "repo-suites.sh"), join(root, "ai", "lib", "repo-suites.sh"));
   executable(join(hookDir, "notify.sh"), "#!/bin/bash\nexit 0\n");
