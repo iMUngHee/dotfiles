@@ -122,15 +122,18 @@ mechanical work last. Use these sections in this order:
   | Condition | Proof command or observable | PASS condition |
   | --- | --- | --- |
 
-  A command that can pass before the change exists proves nothing. Then list up to five inputs or
-  states the request implies that no row covers, and add a row for each or say why it is left out.
+  A command that can pass before the change exists proves nothing. Add a row, or say why not, for up
+  to five inputs or states the request implies that no row covers. Mark rows only 대협 can judge, such
+  as taste. Do their work like the rest and report them as 대협's to judge, without holding the close.
+  Of these rows, explain in full only the marked ones and those 대협 asked to understand. For the
+  others the result is enough.
 - **Risks**: what could break or be misread, and what limits it.
 - **Implementation Steps**: each one as `- [ ] N. <step> — PASS: <output>`, numbered from 1. Saving
   refuses a step without its number.
 - **Post-Implementation Notes**: empty; `/retro` fills it.
 
-When prose cannot show a layout, a state machine or a data shape, put one self-contained HTML mockup
-beside the plan and link it from the plan.
+When prose cannot show a layout, a state machine or a data shape, link one self-contained HTML mockup
+kept beside the plan.
 
 ### 5. Save the draft
 
