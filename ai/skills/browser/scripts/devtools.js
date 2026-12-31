@@ -72,9 +72,10 @@ async function client(session) {
       if (tool === "handle_dialog") throw new Error("Could not handle dialog. Check whether it is still open.");
       if (/Element uid .*not found/.test(data.errorMessage)) throw new Error("Element unavailable. Refresh brief on page " + args.pageId + ".");
       if (/Could not find option/.test(data.errorMessage)) throw new Error("Option unavailable. Inspect available options with take_snapshot.");
-      // The page loaded, then redirected while the tool was listing the tabs. No message confirms the address.
-      if (tool === "navigate_page" &&
-          result.content?.some(c => /^Execution context was destroyed/.test(c.text))) return data;
+      // The page loaded, then moved on while the tool was reading it. No message confirms the address.
+      // Puppeteer rewrites the last two into the first, but only for its own evaluate calls.
+      if (tool === "navigate_page" && result.content?.some(c =>
+        /Execution context was destroyed|Cannot find context with specified id|Inspected target navigated or closed/.test(c.text))) return data;
       throw new Error(failure);
     }
     if (textOnly) return result.content.filter(c => c.type === "text").map(c => c.text).join("\n") + "\n";

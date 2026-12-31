@@ -271,7 +271,7 @@ test("daemon status keeps CLI session identity and brief waits for rendering and
 });
 
 test("a page that redirects as soon as it has loaded still opens", async () => {
-  // DevTools lists the tabs right after a navigation, and the redirect interrupts that read.
+  // DevTools reads the page right after a navigation, and the redirect interrupts that read.
   const paths = [20, 40, 60, 80, 100].map(ms => "/redirect-" + ms);
   const { resume, opened } = await openTab(paths[3], "--temporary", "--headless", "--brief");
   try {

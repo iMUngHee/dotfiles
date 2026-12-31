@@ -35,8 +35,13 @@ function fakeDaemon(bin) {
       if (tool === "navigate_page") {
         fs.writeFileSync("navigated", JSON.stringify(args));
         if (args.url.endsWith("/dialog")) return data({isError:true, structuredContent:{dialog:{type:"alert", message:"Hello"}}});
-        if (args.url.endsWith("/redirect")) return data({isError:true, content:[{type:"text",
-          text:"Execution context was destroyed, most likely because of a navigation."}]});
+        const interrupted = {
+          "/redirect": "Execution context was destroyed, most likely because of a navigation.",
+          "/redirect-listeners": "Protocol error (DOMDebugger.getEventListeners): Cannot find context with specified id",
+          "/redirect-target": "Protocol error (DOMDebugger.getEventListeners): Inspected target navigated or closed",
+        }[new URL(args.url).pathname];
+        if (interrupted) return data({isError:true, content:[{type:"text", text:interrupted}]});
+        if (args.url.endsWith("/broken")) return data({isError:true, content:[{type:"text", text:"Protocol error (Page.navigate): Internal error"}]});
         return data({structuredContent:{message:args.url.endsWith("/refused") ?
           "Unable to navigate in the selected page: net::ERR_CONNECTION_REFUSED." : "Successfully navigated to " + args.url}});
       }
@@ -149,12 +154,17 @@ test("Whale uses its own executable and profile, including on resume", t => {
   assert.equal(args[args.indexOf("--executablePath") + 1], exe);
   assert.notEqual(args[args.indexOf("--userDataDir") + 1], profile);
   assert.equal(invoke("--session", session, "take_snapshot", "3").stdout.trim(), "Whale tab");
-  // DevTools reports an interrupted tab list as a failure although the page has moved on.
-  const redirected = invoke("--session", session, "open", "https://example.org/redirect");
-  assert.equal(redirected.status, 0, redirected.stderr);
-  assert.match(redirected.stderr, /take_snapshot 3/);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "navigated"))),
-    { pageId: 3, type: "url", url: "https://example.org/redirect", timeout: 15000 });
+  // DevTools reports an interrupted read as a failure although the page has moved on.
+  for (const path of ["redirect", "redirect-listeners", "redirect-target"]) {
+    const url = "https://example.org/" + path;
+    const redirected = invoke("--session", session, "open", url);
+    assert.equal(redirected.status, 0, path + " " + redirected.stderr);
+    assert.match(redirected.stderr, /take_snapshot 3/);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "navigated"))), { pageId: 3, type: "url", url, timeout: 15000 });
+  }
+  const broken = invoke("--session", session, "open", "https://example.org/broken");
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /navigate_page failed/);
   const refused = invoke("--session", session, "open", "https://example.org/refused");
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /Navigation failed. Check the URL/);
