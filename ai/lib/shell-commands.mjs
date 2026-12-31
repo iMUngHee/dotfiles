@@ -41,6 +41,7 @@ function run(words, s) {
   for (let wrapped = false; ; words.shift()) {
     const [, name, value] = /^([A-Za-z_]\w*)=([^]*)$/.exec(words[0] ?? "") ?? [];
     if (name) set[name] = value;
+    else if (!wrapped && words[0] === "command" && /^-p?[vV]/.test(words[1])) return; // says where the names are, runs none
     else if (WRAPPER.test(words[0])) {
       wrapped = true;
       if (words[0] === "xargs") words.push(UNKNOWN);

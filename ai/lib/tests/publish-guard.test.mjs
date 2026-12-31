@@ -84,7 +84,7 @@ const PASSES = {
     "git commit -F - <<'E'\nfix: x\n\ngit push --force upstream main\nE", "cat > a.sh <<'E'\ngit push -f origin main\nE\nls", "echo 'gh release delete v1'; # git push -f", "./check.sh",
     ["gh pr view 3 --json title; gh run watch 5 && gh api repos/upstream/engine/pulls --jq '.[]'", "fork"], ["gh api graphql -f query='{ viewer { login } }'", "fork"],
     ["gh api -X GET search/issues -f q='repo:a/b x'", "fork"], "gh auth refresh -s workflow", "gh repo clone upstream/engine", "npm run publish:docs", "npm publish --dry-run", "git log --grep=push",
-    "git commit -m \"$(cat <<'EOF'\nfix: don't run `git push --force`\nEOF\n)\"", "echo $((1 << 2)) \"a # git push -f\"", "printf '%s' \"\\\"; git push --force\"",
+    "git commit -m \"$(cat <<'EOF'\nfix: don't run `git push --force`\nEOF\n)\"", "echo $((1 << 2)) \"a # git push -f\"", "command -v gh go git", "if command -v gh >/dev/null; then git status; fi", "command -pV gh release delete v1", "printf '%s' \"\\\"; git push --force\"",
   ],
 };
 const REFUSES = {
@@ -104,7 +104,7 @@ const REFUSES = {
     "git push -f", "git push -uf origin main", "git push --force-with-lease origin main", "git push origin +main", "git push --mirror", "git push origin --delete ci", "git push -q origin :refs/tags/v1",
     "git push -f origin agent/ci:main", "git push -f origin agent/ci main", "git push -f origin", "git push origin :refs/tags/agent/v0", "git push origin --delete agent/v1", "git push -f --tags origin agent/ci",
     "git push --mirror origin agent/ci", 'git push origin --delete "$b"', "git push -d origin x",
-    "bash -c 'git push --force'", "sh <<'E'\ngit push --force\nE", 'eval "git push --force"', "echo ok\ngit push --force", "echo $(git push --force)", "timeout 60 git push --force", "./force.sh", "FOO=1 git push --force &",
+    "bash -c 'git push --force'", "sh <<'E'\ngit push --force\nE", 'eval "git push --force"', "echo ok\ngit push --force", "echo $(git push --force)", "timeout 60 git push --force", "command git push --force", "command -p git push --force", "command -v git && git push --force", "command -v $(git push --force)", "env -u command -v git push --force", "./force.sh", "FOO=1 git push --force &",
     "git commit -m \"$(cat <<'EOF'\nfix: don't stop at (one\nEOF\n)\" && git push --force", "git commit -qm x -m \"it's (done\"; git push --force", "cat <<E > a.md\nit's\nE\ngit push --force",
     "case $x in\n  a) git push --force ;;\nesac", "if ! git diff --quiet; then git push --force 2>/dev/null; fi", "ls 2>&1 >/dev/null; git push --force", "diff <(git show a:b) <(cat b) || git push --force",
     "gh release delete v1 -y", "gh repo delete owner/mine --yes", "gh pr merge 3 --squash --delete-branch", "gh api -X DELETE repos/owner/mine/git/refs/heads/x", "gh api --method=PATCH repos/owner/mine/git/refs/heads/x -F force=true -f sha=1",

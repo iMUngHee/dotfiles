@@ -121,7 +121,7 @@ check_generated() {
 IFS= read -r -d '' NOT_FILES <<'SED' || true
 # An environment object: `process.env.HOME`, but not `config/process.env`. The
 # backslashes are those of a search pattern.
-s/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this)\\{0,2}\.env|cmd\.Env)/\1_/g
+s/(^|[^[:alnum:]_./\-]|\.\.\.)((process|import\.meta|this|vim)\\{0,2}\.env|cmd\.Env)/\1_/g
 # A spread or a method: `{ ...env, A: 1 }`, `.env("A", "1")`, `\.env\(`.
 s/(^|[[{(,[:space:]])\.\.\.env([^[:alnum:]_./-]|$)/\1_\2/g
 s/\.env(\(["']|\\\()/_\1/g
