@@ -194,29 +194,32 @@ Before step 7, review every high-risk or multi-file draft unless 대협 declines
 is authorized, have a separate read-only agent compare the saved draft with the request,
 constraints and success criteria. Ask for a concrete failure case for each finding. If delegation
 is unavailable or unauthorized, do the check yourself and label it a self-review. Report any
-required independent review still missing.
+required independent review still missing, and why.
 
-Verify findings against the project and correct the draft. A further round looks only at what changed
-since the last one, and holds it against the constraints and success criteria it touches. Record the
-reviewer, findings, changes and unresolved risks under `## Plan Review Loop`. Record `SKIP` and the
-reason only for a low-risk single-file plan or when 대협 declines review.
+Verify findings against the project and correct the draft. A `high` finding would miss a success
+criterion, lose data, break a contract or cost much to undo. Only that asks for another round. It
+checks the answer, looks only at what changed since the last one, and holds it against the constraints
+and success criteria it touches. The third round is the last unless 대협 asks for more. Its end settles
+nothing: a `high` finding the draft cannot answer needs 대협. Record each round's reviewer, findings,
+changes and unresolved risks under `## Plan Review Loop`. Record `SKIP` and the reason only for a
+low-risk single-file plan or when 대협 declines review.
 
 ### 7. Ask once
 
-If the request that started this design says to go on without asking, report the plan and review,
-then follow the approval row below. A general permission to publish is not such a request.
+If the request that started this design says to go on without asking and no finding needs 대협, report
+the plan and review, then follow the approval row. A general permission to publish is not such a request.
 Otherwise present in one message:
 
 - the design and the plan, in the order of step 4, with the path of the saved plan
 - the outcome of the review: its rounds, what it changed, and every `high` finding that is still open
-  or was answered without another review. If no reviewer could run, say so and why.
+  or was answered without another review
 - the question: **승인**, **취소**, or what to change
 
 | Reply | What you do |
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
 | `취소` / `cancel` | Close the plan as `dropped` and clean up as [retro](../retro/SKILL.md) says. |
-| A change | Edit the plan and ask again. When the change alters the approach, have the changed parts reviewed first, as step 6 says. |
+| A change | Edit the plan and ask again. When that alters the approach, have the changed parts reviewed first, in a new count (step 6). |
 
 Once active, continue through the approved steps without asking to proceed after each one.
 Investigate unexpected results. Stop for a hold, a required permission or a decision outside
