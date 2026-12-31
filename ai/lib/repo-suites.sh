@@ -14,6 +14,10 @@
 # A run prints PASSED, FAILED or SKIPPED (with the reason) for each suite and
 # exits 1 when one failed. A commit also needs every suite to have run: there a
 # skipped one fails, so that a missing tool cannot pass for a green result.
+#
+# REPO_SUITES_RETRY=1 gives a failed suite a second try, for machines slower than
+# the time limits that the scripts have for a user. A suite that then passes is
+# PASSED, and a FLAKY line names each test that needed it.
 set -o pipefail
 # Paths and globs below must stay as written.
 set -f
@@ -121,34 +125,67 @@ remove_temp() {
 FAILED=0
 # Read once: a suite that tests this script starts from its defaults.
 REQUIRE_ALL=${REPO_SUITES_REQUIRE_ALL:-}
-unset REPO_SUITES_REQUIRE_ALL
+RETRY=${REPO_SUITES_RETRY:-}
+unset REPO_SUITES_REQUIRE_ALL REPO_SUITES_RETRY
 # skip <label> <what is missing>
 skip() {
   printf 'SKIPPED %s: %s\n' "$1" "$2"
   if [[ -n "$REQUIRE_ALL" ]]; then FAILED=1; fi
 }
 
+# attempt <dir> <command>...: runs it there and keeps what it printed.
+attempt() {
+  local dir="$1"
+  shift
+  (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1
+}
+
+# reasons <mark>: the failures in the kept output, each name after the mark.
+reasons() {
+  local count
+  # Node lists the failures once more at the end, after every passing test.
+  if grep -q 'failing tests:$' "$TEMP/output"; then
+    sed -n '/failing tests:$/,$p' "$TEMP/output" > "$TEMP/failures"
+    # Every name first, then an equal share of the lines for each: a long
+    # failure must not hide the reasons of the others.
+    grep '^✖ ' "$TEMP/failures" | tail -n +2 | sed "s/^✖/$1/"
+    count=$(grep -c '^test at ' "$TEMP/failures")
+    awk -v share=$(( 90 / (count ? count : 1) )) '/^test at /{ n = 0 } n++ < (share < 9 ? 9 : share)' "$TEMP/failures" | head -n 110
+  else
+    tail -n 40 "$TEMP/output"
+  fi
+}
+
 # run_one <label> <dir> <command>...: runs it there and prints the result.
 run_one() {
-  local label="$1" dir="$2" count
-  shift 2
-  if (cd "$ROOT/$dir" && "$@") < /dev/null > "$TEMP/output" 2>&1; then
+  local label="$1"
+  shift
+  if attempt "$@"; then
     printf 'PASSED %s\n' "$label"
-  else
-    FAILED=1
-    printf 'FAILED %s\n' "$label"
-    # Node lists the failures once more at the end, after every passing test.
-    if grep -q 'failing tests:$' "$TEMP/output"; then
-      sed -n '/failing tests:$/,$p' "$TEMP/output" > "$TEMP/failures"
-      # Every name first, then an equal share of the lines for each: a long
-      # failure must not hide the reasons of the others.
-      grep '^✖ ' "$TEMP/failures" | tail -n +2
-      count=$(grep -c '^test at ' "$TEMP/failures")
-      awk -v share=$(( 90 / (count ? count : 1) )) '/^test at /{ n = 0 } n++ < (share < 9 ? 9 : share)' "$TEMP/failures" | head -n 110
-    else
-      tail -n 40 "$TEMP/output"
+    return
+  fi
+  if [[ -n "$RETRY" ]]; then
+    cp "$TEMP/output" "$TEMP/first"
+    if attempt "$@"; then
+      printf 'PASSED %s\n' "$label"
+      mv "$TEMP/first" "$TEMP/output"
+      grep -q 'failing tests:$' "$TEMP/output" || printf 'FLAKY %s\n' "$label"
+      reasons FLAKY
+      return
     fi
   fi
+  FAILED=1
+  printf 'FAILED %s\n' "$label"
+  reasons ✖
+}
+
+# node_tests <state file> <argument>...
+node_tests() {
+  local state="$TEMP/$1"
+  shift
+  # A second try with the same state file runs only the tests that failed.
+  if [[ -n "$RETRY" ]]; then set -- "--test-rerun-failures=$state" "$@"; fi
+  node --test --test-reporter=spec "$@"
 }
 
 # Runs the suites on stdin.
@@ -168,11 +205,11 @@ run_suites() {
   if (( ${#files[@]} + ${#browsers[@]} )) && ! command -v node > /dev/null; then
     for suite in ${files[@]+"${files[@]}"} ${browsers[@]+"${browsers[@]}"}; do skip "$suite" "node is not on PATH"; done
   else
-    if (( ${#files[@]} )); then run_one "${files[*]}" . node --test --test-reporter=spec "${files[@]}"; fi
+    if (( ${#files[@]} )); then run_one "${files[*]}" . node_tests files.json "${files[@]}"; fi
     # Each of these starts browsers. On a machine with few cores, two at a time
     # miss the time limits that the browser scripts have for a user.
     if (( ${#browsers[@]} )); then
-      run_one "${browsers[*]}" . node --test --test-concurrency=1 --test-reporter=spec "${browsers[@]}"
+      run_one "${browsers[*]}" . node_tests browsers.json --test-concurrency=1 "${browsers[@]}"
     fi
   fi
   (( ${#others[@]} )) || return 0

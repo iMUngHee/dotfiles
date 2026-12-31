@@ -119,6 +119,14 @@ test("a change selects its own suites and no other", () => {
   assert.deepEqual(suitesFor("README.md", "windows/README.md"), []);
 });
 
+// Node tells tests apart by the line that calls test(). Two files that share such
+// a line share its result, and the second try would take a failure for a pass.
+test("only test files define tests", () => {
+  const shared = tracked.filter((path) => /\.[cm]?[jt]s$/.test(path) && !/\.test\.[cm]?[jt]s$/.test(path) &&
+    existsSync(join(repo, path)) && /["']node:test["']/.test(readFileSync(join(repo, path), "utf8")));
+  assert.deepEqual(shared, []);
+});
+
 // ── Running suites, in a repository of its own ─────────────────────────────────
 
 // ai/skills/<name>/ holds a SKILL.md and a test that passes while it says "good".
@@ -171,6 +179,41 @@ test("run reports each suite, keeps going after a failure and exits 1", () => {
   const passed = repoSuites(f.main, "run", paths);
   assert.equal(passed.status, 0, passed.output);
   assert.match(passed.output, /^PASSED .*one\/skill\.test\.mjs.*two\/skill\.test\.mjs$/m);
+});
+
+test("a second try passes a test that fails once, names it and leaves the others alone", () => {
+  const f = fixture("one");
+  const file = join(dirname(f.skill("one")), "skill.test.mjs");
+  const log = join(f.root, "log");
+  writeFileSync(file, `import { appendFileSync, readFileSync } from "node:fs";
+import test from "node:test";
+const log = ${JSON.stringify(log)};
+test("steady", () => appendFileSync(log, "steady " + process.env.REPO_SUITES_RETRY + "\\n"));
+test("slow once", () => {
+  appendFileSync(log, "slow\\n");
+  if (readFileSync(log, "utf8").split("slow").length === 2) throw new Error("took too long");
+});
+`);
+  const run = (env) => {
+    rmSync(log, { force: true });
+    return repoSuites(f.main, "run", ["ai/skills/one/SKILL.md"], { ...baseEnv, ...env });
+  };
+  const once = run({ REPO_SUITES_RETRY: "" });
+  assert.equal(once.status, 1, once.output);
+  assert.doesNotMatch(once.output, /FLAKY/);
+
+  const retried = run({ REPO_SUITES_RETRY: "1" });
+  assert.equal(retried.status, 0, retried.output);
+  assert.match(retried.output, /^PASSED .*one\/skill\.test\.mjs$/m);
+  assert.match(retried.output, /^FLAKY slow once/m);
+  assert.match(retried.output, /took too long/);
+  assert.equal(readFileSync(log, "utf8"), "steady undefined\nslow\nslow\n", "the tests themselves do not see the setting");
+
+  writeFileSync(file, 'import test from "node:test";\ntest("broken", () => { throw new Error("always"); });\n');
+  const broken = run({ REPO_SUITES_RETRY: "1" });
+  assert.equal(broken.status, 1, broken.output);
+  assert.match(broken.output, /^FAILED .*\n✖ broken/m);
+  assert.doesNotMatch(broken.output, /FLAKY|PASSED/);
 });
 
 test("run starts one browser suite at a time", () => {

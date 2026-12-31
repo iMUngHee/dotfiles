@@ -33,7 +33,7 @@ ai/
 ```
 
 Put shared programs in `ai/lib/`. Keep their tests in `ai/lib/tests/`, script tests in `ai/scripts/tests/` and skill tests in the skill's `tests/` folder.
-Use `ai/tests/` for checks shared across directories. Run `git ls-files | bash ai/lib/repo-suites.sh run` from the repository root to select the same suites as CI.
+Use `ai/tests/` for checks shared across directories. Run `git ls-files | bash ai/lib/repo-suites.sh run` from the repository root to select the same suites as CI. CI runs a failed test once more; one that then passes is listed as a warning.
 
 ## Token substitution
 

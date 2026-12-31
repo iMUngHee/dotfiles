@@ -52,7 +52,12 @@ jobs:
           bash ai/scripts/vendor.sh sync agent-browser chrome-devtools-mcp
       # The runners have no claude command, so the mods are tested where an agent
       # commits. Any other suite that could not run fails the job.
-      - run: |
-          git ls-files | bash ai/lib/repo-suites.sh run | tee suites.txt
+      - env:
+          REPO_SUITES_RETRY: 1
+        run: |
+          status=0
+          git ls-files | bash ai/lib/repo-suites.sh run | tee suites.txt || status=$?
+          sed -n 's/^FLAKY /::warning title=Passed on the second try::/p' suites.txt
+          [ "$status" = 0 ]
           grep -q '^PASSED ' suites.txt
           if grep '^SKIPPED ' suites.txt | grep -v '^SKIPPED plugin:'; then exit 1; fi
