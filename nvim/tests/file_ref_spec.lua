@@ -140,7 +140,9 @@ case("file_line: path:line opens the file at that place", function()
   end)
   eq(vim.fn.bufexists("sub/a.lua:3"), 0, "nothing is left under the typed name")
   eq(at(file .. ":2:3"), { file, 2, 2 }, "line and column, absolute")
-  eq(at("sub/a.lua:4:"), { file, 4, 0 }, "a colon after the line")
+  if vim.fn.has("win32") == 0 then
+    eq(at("sub/a.lua:4:"), { file, 4, 0 }, "a colon after the line")
+  end
   eq(at("sub/a.lua:2-3"), { file, 2, 0 }, "a range opens at its start")
   eq(at("sub/a.lua:99"), { file, 4, 0 }, "past the last line")
   eq(at("sub/a.lua:1:9999999999"), { file, 1, 2 }, "past the last column")

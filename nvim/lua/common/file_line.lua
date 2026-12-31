@@ -1,4 +1,5 @@
 -- Opens `path:line` and `path:line:column`, as compilers and assistants print them, at that place.
+-- On Windows a name that ends in a colon fails to open without this event, so `path:line:` does nothing there.
 vim.api.nvim_create_autocmd("BufNewFile", {
   group = vim.api.nvim_create_augroup("FileLine", { clear = true }),
   pattern = "*:[0-9]*",
