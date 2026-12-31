@@ -6,15 +6,17 @@
 // script that another script calls, is not seen.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { eachCommand, known, move } from "./shell-commands.mjs";
 
 const input = JSON.parse(readFileSync(0, "utf8"));
-const [prefix, quote, quoted] = /^\s*PUBLISH_OK=(?:'([^']*)'|"([^"]*)")\s*(?:;\s*|\s)/.exec(input.tool_input?.command ?? "") ?? [""];
+const [prefix, quote, quoted] = /^\s*PUBLISH_OK=(?:'([^']*)'|"([^"$`\\]*)")\s*(?:;\s*|\s)/.exec(input.tool_input?.command ?? "") ?? [""];
 const command = (input.tool_input?.command ?? "").slice(prefix.length).trim();
 const DAY = 864e5;
+// The folder here says nothing about a command that runs on another machine.
+const folder = input.tool_target_is_remote ? null : input.cwd;
 
 const rules = { owner: "", holds: new Map(), temporary: [] };
 for (const line of readFileSync(new URL("publish-rules.txt", import.meta.url), "utf8").split(/\r?\n/)) {
@@ -25,54 +27,129 @@ for (const line of readFileSync(new URL("publish-rules.txt", import.meta.url), "
 }
 if (!rules.owner) throw new Error("publish-rules.txt names no owner");
 
-// With a question, 대협 can agree: the same command then goes through behind the
-// answer. Returns only in that case.
-function refuse(why, question, { orderCounts = false } = {}) {
-  const answer = (quote ?? quoted ?? "").trim(), record = recordOf(why), asked = question && askedAt(record);
-  // The answer has to be newer than the refusal. Where orderCounts, a line long enough to
-  // say what it is about may also be the order that led to the command.
-  const mustBeNewer = !orderCounts || answer.length < 8;
-  if (question && answer && wordsSince(mustBeNewer ? asked : Date.now() - DAY, { discord: orderCounts }).includes(answer)) {
-    // The same text run again later may destroy something else, so it is asked again.
-    if (!orderCounts) rmSync(record, { force: true });
-    return;
-  }
-  const no = prefix && question ? ` 대협 has not written the line "${answer}" ${mustBeNewer ? "since this was refused" : "in the last day"}.` : "";
-  const next = question ? ` Do not work around this. Ask 대협 in plain text ${orderCounts ? "or on Discord" : "in the terminal, since an answer on Discord does not count here"}. A picked option is not recorded. Show the whole command: "${question}" After a yes, run the same command in the same folder behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>${orderCounts ? "" : " (one run per answer)"}` : "";
-  console.error(`[publish-guard] Blocked: ${why}${no}${next}`);
+// What 대협 can agree to. One command is one question, whatever it does on the way.
+const asks = [];
+
+// Without a question nothing lifts the refusal.
+function refuse(why, question, target, { orderCounts = false } = {}) {
+  if (!question) block(why);
+  asks.push({ why, question, target, orderCounts });
+}
+
+function block(text) {
+  console.error(`[publish-guard] Blocked: ${text}`);
   process.exit(2);
 }
 
-// The empty file whose age says when this command was refused for this reason.
-function recordOf(why) {
-  const folder = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "publish-guard");
-  return join(folder, createHash("sha256").update(JSON.stringify([command, input.cwd, why])).digest("hex"));
+function decide() {
+  const all = (key) => [...new Set(asks.map((one) => one[key]))];
+  const why = all("why").join(" Also, "), question = all("question").join(" "), target = all("target").join(", ");
+  const orderCounts = asks.every((one) => one.orderCounts);
+  const record = recordOf(why, target), refused = refusedAt(record);
+
+  const answer = (quote ?? quoted ?? "").trim();
+  // The answer has to be newer than the refusal. Where orderCounts, a line long enough to
+  // say what it is about may also be the order that led to the command.
+  const mustBeNewer = !orderCounts || answer.length < 8, since = mustBeNewer ? refused : Date.now() - DAY;
+  if (answer && (typed(since).includes(answer) || (orderCounts && wroteOnDiscord(since).includes(answer)))
+    // The same text run again later may destroy something else, so it is asked again.
+    && (orderCounts || spend(record, refused))) return;
+  if (pressedYes(target, refused) && spend(record, refused)) return;
+
+  if (refusedAt(record) === Infinity) remember(record);
+  const no = prefix ? ` 대협 has not written the line "${answer}" ${mustBeNewer ? "since this was refused" : "in the last day"}.` : "";
+  const word = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  const card = folder ? ` On Discord: meolli approve <address> --target ${word(target)} --folder ${word(folder)} --note '<what is lost, in Korean>' < ${word(record)} After the press, run the same command again, unchanged.` : "";
+  block(`${why}${no} Do not work around this. Ask 대협 where they are, and a yes allows one run of this command in this folder.${card}`
+    + ` In the terminal${orderCounts ? ", or typed on Discord" : ""}: ask in plain text, since a picked option is not recorded, and show the whole command: "${question}"`
+    + ` After a yes, run it behind the answer: PUBLISH_OK='<one whole line of it, unchanged>'; <command>`);
 }
 
-// When it was first refused within the last day, or Infinity when that is only now, so
-// that no answer can be newer.
-function askedAt(record) {
+// ── What 대협 answered ────────────────────────────────────────────────────────
+
+// The file that holds a refused command. Its age says when it was refused for this reason.
+function recordOf(...reason) {
+  const records = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "publish-guard");
+  return join(records, createHash("sha256").update(JSON.stringify([command, folder, ...reason])).digest("hex"));
+}
+
+// When it was first refused within the last day, or Infinity, so that no answer can be newer.
+function refusedAt(record) {
   const time = statSync(record, { throwIfNoEntry: false })?.mtimeMs;
-  if (time > Date.now() - DAY) return time;
-  // Without the record the refusal stands and no newer answer can be recognized.
-  try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, ""); } catch {}
-  return Infinity;
+  return time > Date.now() - DAY ? time : Infinity;
 }
 
-// The lines 대협 typed into either tool, wrote on Discord or sent with a button there.
-// In pager, "human" alone also marks what an agent wrote in a turn a person started.
-// Without `discord` only the terminal counts: a row from Discord does not always say which
-// account answered, and never whether the command stood in what it answered.
-function wordsSince(time, { discord }) {
-  const rows = (read) => { try { return read().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; } };
-  const typed = (...path) => rows(() => readFileSync(join(homedir(), ...path), "utf8"));
-  const mail = !discord ? [] : rows(() => execFileSync("pager", ["export"], { encoding: "utf8", maxBuffer: 1e9, stdio: ["ignore", "pipe", "ignore"] }));
-  return [
-    ...typed(".claude", "history.jsonl").map((row) => [row.timestamp, row.display]),
-    ...typed(".codex", "history.jsonl").map((row) => [row.ts * 1000, row.text]),
-    ...mail.filter((row) => row.origin === "human" && row.src_peer === "discord" && /^meolli (message|action) /.test(row.body))
-      .map((row) => [Date.parse(row.created_at), row.body.match(/(?<=^> ).+|(?<="(?:choice|text)":")[^"]*/gm)?.join("\n") ?? ""]),
-  ].filter(([at]) => at > time).flatMap(([, text]) => text.split("\n").map((line) => line.trim()));
+// Commands can hold what is private, so only this user may read them, and each new record
+// clears those that no longer count.
+function remember(record) {
+  const records = dirname(record);
+  // Without the record the refusal stands and no newer answer can be recognized.
+  try {
+    mkdirSync(records, { recursive: true });
+    for (const name of readdirSync(records)) if (refusedAt(join(records, name)) === Infinity) rmSync(join(records, name), { force: true });
+    writeFileSync(record, command, { mode: 0o600 });
+  } catch {}
+}
+
+// Spends the answer to the refusal of that time. Of several runs at the same moment only one
+// can take the record away, and a run that takes a newer one by mistake puts it back.
+function spend(record, refused) {
+  const mine = `${record}.${process.pid}`;
+  try {
+    renameSync(record, mine);
+    const isIt = refusedAt(mine) === refused;
+    if (isIt) rmSync(mine); else renameSync(mine, record);
+    return isIt;
+  } catch { return false; }
+}
+
+function rowsOf(read) {
+  let lines = [];
+  try { lines = read().split("\n"); } catch {}
+  return lines.flatMap((line) => { try { return JSON.parse(line) ?? []; } catch { return []; } });
+}
+
+let discord;
+// What 대협 did on Discord. In pager, "human" alone also marks what an agent wrote in a turn a
+// person started. meolli writes the second line, and only for the Discord account of 대협.
+// Both tools give this hook 5 seconds, and only its exit code 2 refuses, so a slow pager is
+// given up.
+function fromDiscord(since) {
+  discord ??= rowsOf(() => execFileSync("pager", ["export"], { encoding: "utf8", maxBuffer: 1e9, timeout: 1500, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }))
+    .filter((row) => row.origin === "human" && row.src_peer === "discord" && /^meolli (message|action) .*\nmeolli (user|room): your user /.test(row.body));
+  return discord.filter((row) => Date.parse(row.created_at) > since);
+}
+
+// Whether 대협 pressed yes on a card of `meolli approve` that this session sent and that
+// shows this very command, target and folder. The last press counts.
+function pressedYes(target, since) {
+  if (since === Infinity || !input.session_id || !folder) return false;
+  const shown = JSON.stringify([command, target, folder]);
+  const mail = fromDiscord(since).filter((row) => row.recipient_session === input.session_id && row.body.startsWith("meolli action "));
+  const names = mail.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).flatMap((row) => {
+    const [event] = rowsOf(() => /^<a2ui-event>\n(.*)\n<\/a2ui-event>/m.exec(row.body)[1]);
+    const card = event?.action?.context;
+    return JSON.stringify([card?.command, card?.target, card?.folder]) === shown ? [event.action.name] : [];
+  });
+  return names.at(-1) === "approve";
+}
+
+const linesOf = (texts) => texts.flatMap((text) => String(text ?? "").split("\n").map((line) => line.trim()));
+
+// The lines 대협 typed into either tool.
+function typed(since) {
+  const history = (tool) => rowsOf(() => readFileSync(join(homedir(), tool, "history.jsonl"), "utf8"));
+  return linesOf([
+    ...history(".claude").filter((row) => row.timestamp > since).map((row) => row.display),
+    ...history(".codex").filter((row) => row.ts * 1000 > since).map((row) => row.text),
+  ]);
+}
+
+// The lines 대협 wrote on Discord or sent with a button there. They do not say which command
+// they answer, so they count only for what an order can cover. The data model behind a press
+// can hold what other people entered.
+function wroteOnDiscord(since) {
+  return linesOf(fromDiscord(since).flatMap((row) => row.body.replace(/\n<a2ui-data-model>[^]*/, "").match(/(?<=^> ).+|(?<="(?:choice|text)":")[^"]*/gm) ?? []));
 }
 
 // ── Where a command writes ────────────────────────────────────────────────────
@@ -119,8 +196,8 @@ function judge(action, targets, destroys, advice) {
   if (!targets.length || targets.includes(undefined)) refuse(`it is not clear which repository \`${action}\` writes to. ${advice}`);
   const published = targets.filter(Boolean), names = published.join(", ");
   const foreign = published.some((target) => target.split("/")[0].toLowerCase() !== rules.owner);
-  if (published.length && destroys) refuse(`\`${action}\` ${destroys} on ${names}, which cannot be undone.`, `되돌릴 수 없는 명령인데 실행해도 될까요? ${action} (${names}${foreign ? ", 대협의 저장소가 아님" : ""})`);
-  else if (foreign) refuse(`\`${action}\` writes to ${names}, which 대협 does not own.`, `대협의 저장소가 아닌 곳에 쓰는 명령인데 실행해도 될까요? ${action} (${names})`, { orderCounts: true });
+  if (published.length && destroys) refuse(`\`${action}\` ${destroys} on ${names}, which cannot be undone.`, `되돌릴 수 없는 명령인데 실행해도 될까요? ${action} (${names}${foreign ? ", 대협의 저장소가 아님" : ""})`, names);
+  else if (foreign) refuse(`\`${action}\` writes to ${names}, which 대협 does not own.`, `대협의 저장소가 아닌 곳에 쓰는 명령인데 실행해도 될까요? ${action} (${names})`, names, { orderCounts: true });
   const held = action === "git push" && published.find((target) => rules.holds.has(target.toLowerCase()));
   if (held) refuse(`pushes to ${held} are on hold (대협, ${rules.holds.get(held.toLowerCase())}). Leave the commits local and go on.`);
 }
@@ -193,7 +270,7 @@ function runGh(args, s) {
   const action = known(verb) ? `gh ${group} ${verb}` : `gh ${group}`;
   // These act on the account or change who sees a repository.
   if (!GH_ON_REPOSITORY.test(group) || (group === "repo" && (seen.has("--visibility") || !/^(edit|sync|delete)$/.test(verb))))
-    return refuse(`대협 has not agreed to \`${action}\` in advance.`, `미리 허락하신 일이 아닌데 실행해도 될까요? ${action}`);
+    return refuse(`대협 has not agreed to \`${action}\` in advance.`, `미리 허락하신 일이 아닌데 실행해도 될까요? ${action}`, `GitHub (${rules.owner})`);
   // An address of an issue or pull request wins over -R.
   const linked = words.slice(2).flatMap((word) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\/./.exec(word)?.[1] ?? []);
   const targets = repo !== undefined ? named(repo) : group === "repo" && object ? named(object) : linked.length ? [] : here();
@@ -205,9 +282,10 @@ const REGISTRY = { npm: "publish", pnpm: "publish", yarn: "publish", bun: "publi
 
 // Codex gives the folder of this very command, but for one that runs on another
 // machine it gives the folder here.
-eachCommand(command, input.tool_target_is_remote ? null : input.cwd, (name, args, s) => {
+eachCommand(command, folder, (name, args, s) => {
   if (name === "git") runGit(args, s);
   else if (name === "gh") runGh(args, s);
   else if (REGISTRY[name] && args.find((arg) => !/^-/.test(arg)) === REGISTRY[name] && !args.includes("--dry-run"))
-    refuse(`대협 has not agreed to \`${name} ${REGISTRY[name]}\` in advance.`, `패키지를 공개하는 명령인데 실행해도 될까요? ${name} ${REGISTRY[name]}`);
+    refuse(`대협 has not agreed to \`${name} ${REGISTRY[name]}\` in advance.`, `패키지를 공개하는 명령인데 실행해도 될까요? ${name} ${REGISTRY[name]}`, name);
 });
+if (asks.length) decide();
