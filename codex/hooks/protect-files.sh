@@ -134,10 +134,15 @@ s/(^|[;&|(`]|(^|[[:space:];])(if|while|until|then|do|else|!|\{)[[:space:]])([[:s
 # `server.key, server.crt`.
 s/(\[\]|[[(|] *|[:,] +)\.key/\1_/g
 s/,\.key\]/,_]/g
-s/\.key\.[A-Za-z_][A-Za-z0-9_]*\(/_(/g
-s/\.key( +[!=]==? )/_\1/g
-s/([!=]==? +)([A-Za-z_][A-Za-z0-9_]*\.)+key([^[:alnum:]_./-]|$)/\1_\3/g
-s/([[:alnum:]_])\(&?([A-Za-z_][A-Za-z0-9_]*\.)+[kK]ey([),])/\1(_\3/g
+# `server.key.pem` is a file again. Capitals hide it from the rules below, which
+# read small letters, and the check that follows them still sees its ending.
+:file
+s/\.[kK]ey((\.[A-Za-z_][A-Za-z0-9_]*){0,4}\.([eE][nN][vV]|[kK][eE][yY]|[pP]([eE][mM]|8|12|[fF][xX])))([^[:alnum:]_]|$)/.KEY\1\5/g
+t file
+s/\.key(\.[A-Za-z_][A-Za-z0-9_]*){1,4}\(/_(/g
+s/\.key(\.[A-Za-z_][A-Za-z0-9_]*){0,4}( +[!=]==? )/_\2/g
+s/([!=]==? +)([A-Za-z_][A-Za-z0-9_]*\.)+key(\.[A-Za-z_][A-Za-z0-9_]*){0,4}([^[:alnum:]_./-]|$)/\1_\4/g
+s/([[:alnum:]_])\(&?([A-Za-z_][A-Za-z0-9_]*\.)+[kK]ey(\.[A-Za-z_][A-Za-z0-9_]*){0,4}([),])/\1(_\4/g
 s/\$\{([A-Za-z_][A-Za-z0-9_]*\.)+key\}/_/g
 s/([A-Za-z0-9_])\.(env|key)\]/\1_]/g
 s/([[(] *|: | = )([A-Za-z_][A-Za-z0-9_]*\.)+(env|key)(,[[:space:]]|,$)/\1_\4/g
