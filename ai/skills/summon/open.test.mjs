@@ -32,6 +32,7 @@ test("summon isolates the server and opens one pane per tool, folder and task", 
   for (const tool of ["claude", "codex"]) {
     writeFileSync(join(tmp, tool), `#!/bin/sh
 { pwd -P; env; } > "$TMUX_TMPDIR/${tool}.tmp"
+printf '%s ' "$@" > "$TMUX_TMPDIR/${tool}.args"
 mv "$TMUX_TMPDIR/${tool}.tmp" "$TMUX_TMPDIR/${tool}.out"
 exec sleep 60
 `, { mode: 0o755 });
@@ -79,5 +80,21 @@ exec sleep 60
     assert.equal(cwd, folder);
     assert.deepEqual(lines.filter((line) => /=parent$/.test(line)), []);
     assert.deepEqual(lines.filter((line) => /^(CLAUDE|CODEX)/.test(line)).sort(), accounts[tool]);
+    assert.equal(readFileSync(join(tmp, tool + ".args"), "utf8").trim(), "");
   }
+
+  // An ended session opens again under its ID, whatever the task is called this time.
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  for (const [tool, args] of [["claude", `--resume ${id}`], ["codex", `resume ${id}`]]) {
+    rmSync(join(tmp, tool + ".args"));
+    const key = run("bash", script, tool, folder, "again", id);
+    assert.ok(![first, second].includes(key));
+    assert.equal(run("bash", script, tool, tmp, "once more", id), key);
+    const shown = () => existsSync(join(tmp, tool + ".args")) && readFileSync(join(tmp, tool + ".args"), "utf8").trim();
+    for (let i = 0; i < 100 && !shown(); i++) await delay(25);
+    assert.equal(shown(), args);
+  }
+  mux("set-option", "-t", "=" + first + ":", "@pager_id", "1" + id.slice(1));
+  assert.equal(run("bash", script, "claude", folder, "still open", "1" + id.slice(1)), first);
+  for (const bad of ["", "--help", `${id} x`]) assert.equal(spawnSync("bash", [script, "claude", folder, task, bad], { env }).status, 2, bad);
 });

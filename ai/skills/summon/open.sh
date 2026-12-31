@@ -2,8 +2,10 @@
 # Print the stable tmux name so the caller can check identity before sending mail.
 set -euo pipefail
 
-if [[ $# != 3 || ( $1 != claude && $1 != codex ) || $2 != /* || ! -d $2 || -z $3 ]]; then
-  echo "usage: open.sh {claude|codex} /absolute/folder task-id" >&2
+id='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+if [[ ( $# != 3 && $# != 4 ) || ( $1 != claude && $1 != codex ) || $2 != /* || ! -d $2 || -z $3 ]] ||
+  [[ $# == 4 && ! $4 =~ $id ]]; then
+  echo "usage: open.sh {claude|codex} /absolute/folder task-id [ended-session-id]" >&2
   exit 2
 fi
 # tmux-continuum counts processes whose command starts with "tmux".
@@ -11,8 +13,16 @@ tmux_bin=$(command -v tmux)
 [[ $tmux_bin == /* ]] || exit 1
 skill=$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 tool=$1
+run=("$tool")
+case $#$tool in
+  4claude) run+=(--resume "$4") ;;
+  4codex) run+=(resume "$4") ;;
+esac
 cd -P -- "$2"
 root=$PWD
+# An ended session gets one pane whatever the folder and the task are called, since two would
+# write one history.
+identity=("$tool" "${4:-$root}" "${4:-$3}")
 
 # tmux snapshots the first client's environment for all subsequent sessions, and Claude Code
 # sets GIT_EDITOR for its own commands.
@@ -28,10 +38,15 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   hash=(shasum -a 256)
 fi
-key=$(printf '%s\0' "$tool" "$root" "$3" | "${hash[@]}" | cut -c1-16)
+key=$(printf '%s\0' "${identity[@]}" | "${hash[@]}" | cut -c1-16)
 [[ $key =~ ^[0-9a-f]{16}$ ]] || exit 1
 
 mux=("$tmux_bin" -L summon -f "$skill/tmux.conf")
+if [[ $# == 4 ]]; then
+  # It may still run in the pane that it was first opened in.
+  open=$("${mux[@]}" list-sessions -F '#{@pager_id} #{session_name}' 2>/dev/null | sed -n "s/^$4 //p") || true
+  key=${open:-$key}
+fi
 if ! "${mux[@]}" has-session -t "=$key" 2>/dev/null; then
   # Bash 3.2 with nounset rejects expanding an empty array.
   prefix=(env)
@@ -42,6 +57,6 @@ if ! "${mux[@]}" has-session -t "=$key" 2>/dev/null; then
   # from this call, not from the one that started the server.
   "${prefix[@]}" "${mux[@]}" new-session -d -x 108 -y 32 -s "$key" -c "${root//\#/##}" \
     env -u CLAUDE_CONFIG_DIR -u CODEX_HOME ${CLAUDE_CONFIG_DIR:+"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"} \
-    ${CODEX_HOME:+"CODEX_HOME=$CODEX_HOME"} "$tool"
+    ${CODEX_HOME:+"CODEX_HOME=$CODEX_HOME"} "${run[@]}"
 fi
 printf '%s\n' "$key"
