@@ -69,6 +69,7 @@ go:ai/tests/frontmatter <- ai/tests/frontmatter/* claude/mods/* ai/*.md claude/*
 npm:ai/skills/backlog <- ai/skills/backlog/* ai/lib/owner-lock.mjs ai/lib/worktree.mjs
 npm:ai/skills/product-craft <- ai/skills/product-craft/package*.json ai/skills/product-craft/scripts/board* ai/skills/product-craft/scripts/deps-tests/* ai/skills/product-craft/references/*
 nvim:nvim/tests/file_ref_spec.lua <- nvim/*
+nvim:nvim/tests/image_view_spec.lua <- nvim/*
 nvim:nvim/tests/no_trace_spec.lua <- nvim/*
 TABLE
 }

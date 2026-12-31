@@ -34,6 +34,7 @@ Must be installed **before** first launch. Mason and plugins cannot provide thes
 | Python 3 + pip | beautysh, nginx_language_server (mason installs via pip) | `brew install python` / `apt install python3 python3-pip` |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) (rg) | telescope live_grep, todo-comments search | `brew install ripgrep` / `apt install ripgrep` |
 | [fd](https://github.com/sharkdp/fd) (optional) | telescope find_files (faster alternative to `find`) | `brew install fd` / `apt install fd-find` |
+| ImageMagick 7 with librsvg (optional) | [pictures](#pictures) | `brew install imagemagick librsvg` / `pacman -S imagemagick librsvg libheif` |
 | [Nerd Font](https://www.nerdfonts.com/) | icons (devicons, bufferline, neo-tree, lualine, etc.) | e.g. `brew install --cask font-fira-code-nerd-font` |
 
 ### Linux-only
@@ -150,6 +151,26 @@ Lean needs **elan** on PATH; `lean.nvim` starts the server through `lake serve`,
 brew install elan-init mise   # macOS
 ```
 
+## Pictures
+
+Needs ImageMagick 7 and a terminal that places pictures in text cells: Ghostty or kitty, also inside
+tmux with `allow-passthrough on`. Any other terminal, Windows Terminal included, gets a message and
+`o` for the system viewer.
+
+- **Image files** (png, jpg, gif, webp, bmp, tiff, heic, avif, ico) open as the picture, also in the
+  preview of a file finder. Animations show their first frame.
+- **SVG** opens as text. `<leader>ti` shows or hides the picture beside it, which follows every save.
+- **Markdown** shows the pictures it links to on this machine. Remote ones are not fetched.
+
+| Key | In a picture |
+|---|---|
+| `+` `-`, mouse wheel | zoom |
+| `0` / `1` | fit the window / one screen pixel per image pixel |
+| `h` `j` `k` `l`, arrows, drag | move |
+| `n` / `p` | next / previous picture in the folder |
+| `b` | backdrop of transparent parts: checker, white, black |
+| `o` | system viewer |
+
 ## Private Config
 
 `lua/private/` is git-ignored. See [`lua/private/README.md`](lua/private/README.md) for optional local files.
@@ -171,6 +192,7 @@ lua/
     10_colorscheme.lua    -- catppuccin
     20_ui.lua             -- lualine, bufferline, dashboard, noice, dressing, indent, scrollview, marks, which-key, colorizer
     30_files.lua          -- neo-tree, oil, project.nvim, auto-session
+    35_images.lua         -- picture viewer, snacks.nvim (pictures in Markdown)
     40_telescope.lua      -- telescope, fzf-native (with runtime case-sensitivity toggle)
     50_treesitter.lua     -- treesitter, treesitter-context, rainbow-delimiters
     60_lsp.lua            -- mason, mason-lspconfig, nvim-lspconfig, roslyn.nvim, typescript-tools, nvim-cmp
@@ -182,6 +204,8 @@ lua/
     root.lua              -- Project root detection (nearest marker -> cwd)
     buffer_stack.lua      -- Closed-buffer stack for bufferline reopen (<leader>bu)
     file_ref.lua          -- @path references for <leader>l/L
+    image_view/           -- Picture viewer (init: buffers and keys; geometry, magick, pixels, placeholder)
+    snacks_image.lua      -- Corrections of snacks.nvim's pictures in Markdown
   private/                -- git-ignored; machine-local plugin specs (see private/README.md)
 after/
   lsp/                    -- Neovim 0.11+ native per-server LSP config
@@ -194,6 +218,7 @@ after/
 tests/
   harness.lua             -- Shared by the specs
   file_ref_spec.lua       -- Headless checks for the @path references and path:line
+  image_view_spec.lua     -- Headless checks for the picture viewer
   no_trace_spec.lua       -- Headless checks for common/no_trace
 queries/
   dockerfile/

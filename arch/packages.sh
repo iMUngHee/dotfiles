@@ -40,6 +40,9 @@ PACMAN_CLI=(
     git-lfs             # brew "git-lfs"
     git-filter-repo     # brew "git-filter-repo"
     neovim              # brew "neovim" — $EDITOR, and nvim/ deploys as-is
+    imagemagick         # brew "imagemagick" — draws the pictures in Neovim
+    librsvg             # brew "librsvg" — ImageMagick reads SVG with it
+    libheif             # part of brew "imagemagick" — iPhone photos (HEIC)
     tmux                # brew "tmux"
     tree                # brew "tree"
     tree-sitter-cli     # brew "tree-sitter-cli"

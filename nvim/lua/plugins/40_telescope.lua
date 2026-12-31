@@ -280,6 +280,14 @@ return {
         layout_config = { prompt_position = "top" },
         sorting_strategy = "ascending",
         file_ignore_patterns = { "%.git/", "node_modules" },
+        buffer_previewer_maker = function(path, buf, preview_opts)
+          local image_view = require("utils.image_view")
+          if image_view.is_picture(path) then
+            image_view.preview(buf, path)
+          else
+            require("telescope.previewers").buffer_previewer_maker(path, buf, preview_opts)
+          end
+        end,
         mappings = {
           i = {
             ["<C-h>"] = "which_key",

@@ -16,6 +16,8 @@ brew "git-delta"
 brew "git-lfs"
 brew "git-filter-repo"
 brew "neovim"
+brew "imagemagick"  # draws the pictures in Neovim
+brew "librsvg"      # rsvg-convert, with which ImageMagick reads SVG
 brew "tmux"
 brew "tree"
 brew "tree-sitter-cli"
