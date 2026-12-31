@@ -66,4 +66,7 @@ If survival is required and unavailable, stop and report that limitation. Instal
   (e.g. `zellij attach NAME`), including any need to keep the original window open.
 - After the final reply, close only an idle worker you created for this job, unless the user wants it kept.
   One that reported on Discord stays until the user is done with it, since an ended session gets no replies.
-  Recheck ownership and identity, use the CLI's normal exit, and confirm the pane is gone. Never stop the whole server.
+  Recheck ownership, identity and that it is idle, use the CLI's normal exit, and confirm the pane is gone. Never stop the whole server.
+- In tmux type the exit with `tmux -L summon send-keys -t "=$key:" -l /exit` and capture the pane. Only if the whole input is
+  exactly `/exit`, run `tmux -L summon send-keys -t "=$key:" Enter`. If it does not show yet, capture again. If the user left
+  a draft there, take yours back with `tmux -L summon send-keys -t "=$key:" -N 5 BSpace`, leave the session open and say so.
