@@ -12,9 +12,10 @@ without re-deriving anything. It holds no approval records, ids, hashes or statu
   Leave out a section that has nothing in it yet, except that an App-depth contract fills
   all of them.
 - Write values and concrete rules. An adjective is not a value.
-- In a public repository write what the owner meant instead of their words, in older entries too.
+- In a public repository write what the owner meant instead of their words.
 - Read the obligation tables, approval tokens and gate records of an older contract as evidence of
-  what was decided. Do not extend or rewrite them; add new entries in the form below.
+  what was decided. Do not extend or rewrite them, except to take an owner's words out of a public
+  repository. Add new entries in the form below.
 - When the build changes a decision, change the contract in the same piece of work.
 - Write the contract only as part of work the owner asked for. An audit writes nothing.
 
