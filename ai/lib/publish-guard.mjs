@@ -1,6 +1,6 @@
 // Decides whether a shell command may publish, by publish-rules.txt. Reads the hook
 // JSON of Claude Code or Codex on stdin, exits 2 with one line on stderr to refuse,
-// and 0 otherwise.
+// and otherwise says "ok" on stdout, without which publish-guard.sh refuses.
 //
 // A net for honest mistakes, not a wall: a program that publishes on its own, or a
 // script that another script calls, is not seen.
@@ -317,3 +317,4 @@ eachCommand(command, folder, (name, args, s) => {
   if (s.inScript) for (const one of asks.slice(before)) one.isHidden = true;
 });
 if (asks.length) decide();
+console.log("ok");

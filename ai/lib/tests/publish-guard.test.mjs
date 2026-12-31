@@ -420,5 +420,17 @@ test("a check that cannot run refuses what may publish and nothing else", async 
   assert.equal((await guard("git status", "mine", "broken")).status, 0);
   const { status, stderr } = await guard("git push", "mine", "broken");
   assert.equal(status, 2);
-  assert.match(stderr, /the check itself failed/);
+  assert.match(stderr, /the check did not say that this command may run/);
+});
+
+test("a refusal whose exit code gets lost still refuses", async () => {
+  mkdirSync(join(root, "lost/bin"), { recursive: true });
+  copyFileSync(join(lib, "publish-guard.sh"), join(root, "lost", "publish-guard.sh"));
+  writeFileSync(join(root, "lost/bin/node"), "#!/bin/sh\ncat >/dev/null\necho '[publish-guard] Blocked: no' >&2\nexit 0\n", { mode: 0o755 });
+  const input = JSON.stringify({ tool_input: { command: "git push --force" } });
+  // The PATH that Bash sees is written its own way on Windows, so Bash extends it.
+  const { status, stdout, stderr } = spawnSync("bash", ["-c", 'PATH="$PWD/bin:$PATH" exec bash publish-guard.sh'], { cwd: join(root, "lost"), input, env, encoding: "utf8" });
+  assert.equal(status, 2);
+  assert.equal(stdout, "");
+  assert.match(stderr, /Blocked: no/);
 });
