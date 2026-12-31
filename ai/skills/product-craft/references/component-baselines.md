@@ -18,7 +18,7 @@ component library provides the behaviour, use the library's instead of rebuildin
   the language or file name shown, horizontal scroll instead of overflow, tabs and
   indentation preserved. Long blocks may collapse. Inline code is visibly distinct from prose.
 - **Rendered Markdown or rich text**: headings, lists, tables, links, quotes, images and code
-  are all styled. Links look like links and say where they go.
+  are all styled, not just paragraphs. Links look like links and say where they go.
 - **Long text**: wraps at word boundaries for its language (Korean at 어절 boundaries; Chinese
   and Japanese by their own rules), never mid-word. Unbroken strings (URLs, paths, ids)
   wrap, scroll or truncate with a way to see the whole value.

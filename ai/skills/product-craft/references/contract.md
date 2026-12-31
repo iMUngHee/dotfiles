@@ -12,10 +12,12 @@ without re-deriving anything. It holds no approval records, ids, hashes or statu
   Leave out a section that has nothing in it yet, except that an App-depth contract fills
   all of them.
 - Write values and concrete rules. An adjective is not a value.
-- In a public repository write what the owner meant instead of their words.
+- A private contract keeps the owner's words as they said them. In a public repository put their
+  meaning in place of the words. When you do that in an existing record, keep the rest of it: the
+  decision, who made it, its date, scope, identifiers and status.
 - Read the obligation tables, approval tokens and gate records of an older contract as evidence of
-  what was decided. Do not extend or rewrite them, except to take an owner's words out of a public
-  repository. Add new entries in the form below.
+  what was decided. Do not extend or rewrite them, beyond replacing quoted words as above. Add new
+  entries in the form below.
 - When the build changes a decision, change the contract in the same piece of work.
 - Write the contract only as part of work the owner asked for. An audit writes nothing.
 
@@ -34,7 +36,8 @@ and screenshot path, and which one the direction is taken from.
 
 ## Product Context
 Who uses it, for what jobs, what success looks like, what is out of scope. What the owner has
-already said about this surface and others like it, in their words and without anything private.
+already said about this surface and others like it, in their words (what they meant, in a public
+repository) and without anything private.
 
 ## UX Model
 The goal, how it is checked, the argument against it, what was dropped for it and how far the
@@ -81,8 +84,9 @@ and how each asset is rebuilt, how to run with realistic fixtures and reach each
 review commands.
 
 ## Decision Log & Open Questions
-Dated lines: what was decided, by whom (the owner's words, or "delegated: chosen by <agent>
-because <reason>"), and what is still open. The current **Decided for you** list.
+Dated lines: what was decided, by whom (the owner's words, or what they meant in a public
+repository; or "delegated: chosen by <agent> because <reason>"), and what is still open. The
+current **Decided for you** list.
 ```
 
 ## Depth

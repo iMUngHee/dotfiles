@@ -28,9 +28,8 @@ Carry the contract's look and behaviour over into the project's own architecture
   Restyle through its supported means before replacing a control wholesale. A custom control
   also needs keyboard handling, focus, accessibility names, every state and the platform's contrast
   themes: budget for that or change the design.
-- **Set real content into it**, at the size noted in the contract: for example the long title, the
-  20,000-file project, the Korean strings, the empty library. Three short rows hide everything,
-  slowness first.
+- **Set real content into it**, at the size noted in the contract: the long title, the 20,000-file
+  project, the Korean strings, the empty library. Three short rows hide everything, slowness first.
 
 ## Covering the behaviour
 

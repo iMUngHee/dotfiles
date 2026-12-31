@@ -23,7 +23,7 @@ Take from the chosen reference, measured instead of estimated:
 | Motion | What moves, for how long, and what never moves, if you could observe it |
 | Signature | The one or two details that make the reference feel finished, and how this app will have its own equivalent |
 
-Every value says how it was arrived at:
+Every value says how it was arrived at, as one of:
 
 - `from <reference, screen>` — measured in the reference: colours sampled, or sizes read from its
   styles or from a capture at known scale;
@@ -145,8 +145,8 @@ writes the same page as one file: send it through a channel they use. Their answ
 text they paste or confirm there. Use it too when a sandbox forbids listening on a port, and
 fall back to pictures and a question in the conversation when Node is missing.
 
-Record the answer in the Decision Log. When they answer in the conversation instead, use that and
-run `board.mjs stop <dir>`.
+Record the answer in the Decision Log in the owner's words, or what they meant in a public repository.
+When they answer in the conversation instead, use that and run `board.mjs stop <dir>`.
 
 ## Writing it into the contract
 

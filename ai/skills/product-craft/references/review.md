@@ -9,8 +9,9 @@ screens. Say which questions lack a goal, reference or recorded remarks. Scripts
 Run the real build with a copy of the owner's own material at its full size. Capture every
 in-scope screen and state at the medium's extremes (`media.md`). For build work, save captures
 in `.agents/design/review/`, out of version control, and mask what is private in them.
-Audit mode keeps them elsewhere (`../SKILL.md`). List the screens you could not capture as not
-reviewed.
+Audit mode keeps them elsewhere (`../SKILL.md`) and discards them after the review, once the
+observations and measurements are written down for the reply. List the screens you could not capture
+as not reviewed.
 
 Menus, flyouts, tooltips, dropdowns and many dialogs are separate windows or layers that a
 window capture leaves out. Open each one and capture the screen region that contains it, cropped or
@@ -185,5 +186,6 @@ third in any case, then show the owner what is left.**
 ## Reporting
 
 State what was reviewed and how, what was found and fixed, what remains with its severity,
-how far the goal was reached, and what was not reviewed. Show it in the order of Reporting in
+how far the goal was reached, and what was not reviewed. For build work, attach the build beside its
+reference, or say which comparison is missing and why. Show it in the order of Reporting in
 `../SKILL.md`.

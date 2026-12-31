@@ -5,7 +5,8 @@ respect), what it leaves free (the look), how to capture a render, and where goo
 live. When the substrate and the product differ, the product wins: an Electron or Tauri app
 draws with web technology but is a desktop app.
 
-Design inside the **host ceiling**, and tell the owner when it rules out what they asked for.
+Find the **host ceiling** before designing: list what this toolkit, engine or host cannot draw or
+will not let you set. Design inside it, and tell the owner when it rules out what they asked for.
 
 In every medium:
 
@@ -100,7 +101,8 @@ web-based shells alike.
 
 - **Fixed**: one idea per slide, legible from the back of the room, a fixed canvas that
   scales as a whole, speaker notes for what is said instead of shown.
-- **Free**: everything visual. Use one typeface family and one accent consistently.
+- **Free**: everything visual. One typeface family and one accent used consistently beats
+  variety.
 - **Capture**: each slide at full size, and all slides as thumbnails to check rhythm.
 
 ## Print and documents

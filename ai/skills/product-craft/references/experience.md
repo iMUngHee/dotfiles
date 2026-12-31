@@ -5,8 +5,8 @@ first aim at what the obvious design cannot reach, then hold lists against the a
 order, because a list asks only about the rows somebody already thought of, and a filled cell looks
 settled even when its answer is wrong.
 
-In Audit mode, use only sections 2 to 5, as checks, and put gaps and unresolved questions in the
-reply.
+In Audit mode, use only sections 2 to 5, as checks and without writing to the contract. Put gaps and
+unresolved questions in the reply.
 
 ## 1. A goal for the person using it
 

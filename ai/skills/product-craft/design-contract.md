@@ -32,8 +32,8 @@
   it again, and check whether the same flaw was fixed elsewhere.
 - **Success:** with twenty screens and thirty flaws, one remark or one press is a whole answer.
 - **Out of scope:** describing or ranking candidates on the page; editing drawings on it; a
-  standing set of controls for colours and sizes. An agent asks for the one value that matters
-  instead.
+  standing set of controls for colours and sizes, because the remarks hold no value changed in words
+  twice. An agent asks for the one value that matters instead.
 
 ## UX Model
 
@@ -63,7 +63,8 @@ Journeys, replayed by `scripts/deps-tests/board-page.test.mjs`:
    "답한 대로 고쳐 줘". Leaving all of them alone costs nothing.
 
 With twenty screens and thirty disliked places, rejecting it all costs one press, and one remark or
-a list of the kinds of flaw costs two (write, send). Pointing at every place is never needed.
+a list of the kinds of flaw costs two (write, send). Pointing at all thirty stays possible and is
+never needed.
 
 ## Data & State Model
 
@@ -119,21 +120,30 @@ a list of the kinds of flaw costs two (write, send). Pointing at every place is 
 - Don't add anything the owner has to read before answering. A question can always be left.
 - Don't ask why a drawing was rejected.
 - Don't put descriptions, rankings or the agent's own pick on the page.
-- Do keep every look visible instead of folding it away.
+- Do keep every look visible; the owner dislikes things folded away.
 
 ## Decision Log & Open Questions
 
+- 2026-11-24 — 대협 asked for thorough work on product-craft: web only, on A2UI v1.0 through the official
+  a2ui skill instead of a generic one; a custom catalog; live preview of adjustments; colour token,
+  size nudge, align picker and region notes; a surface composed per round; dedicated functions.
+  Replaced on 2026-12-30, except the surface composed per round, which came back on 2026-12-31.
 - 2026-11-24 — 대협: pins are amber and never read as candidate numbers. So candidates are letters,
   and pins carry the numbers remarks are listed with.
 - 2026-11-25 — 대협: the instruction for pointing stays in the panel only, with no banner on
   the candidate.
-- 2026-12-30 — 대협 replaced the previous board, its adjustment controls and its A2UI panel. Its
-  modes were hard to understand, and many screens with many flaws were too much to point out one by
-  one. Hence no modes, one remark or one press as a whole answer, and three screens first.
-- 2026-12-30 — 대협: an agent can ask questions of different shapes. They are plain HTML in any
-  shape it has, not A2UI: that panel alone was 780 KB of script against a Discord web view of 1 MiB,
-  needed packages installed first and a catalog read, and had no ranking.
+- 2026-12-30 — 대협 asked for a better made preview.
+- 2026-12-30 — 대협 accepted the frame of the first drawing of this board. The names of its modes did
+  not explain themselves, and pointing out every flaw on many screens would take too long. Hence no
+  modes, one remark or one press as a whole answer, and three screens first.
 - 2026-12-30 — Two agents critiqued and measured the board without seeing each other's findings. Not
   taken up: buttons for the next and previous screen, a fit or zoom switch for wide drawings on a
   phone, and choosing the parent of a pointed element.
+- 2026-12-30 — 대협 chose this board on a card that said the adjustment controls and the A2UI panel go
+  with the previous one. The card did not say that an agent could then no longer put questions of its
+  own into a round.
+- 2026-12-30 — 대협 then said that A2UI had been there for the variety of its questions. Hence the
+  questions of an agent, in any shape HTML has. They are not A2UI: its panel alone was 780 KB of
+  script against a Discord web view of 1 MiB, needed packages installed first and a catalog read,
+  and had no ranking.
 - **Open:** none.
