@@ -1,16 +1,20 @@
 ---
 name: retro
 description: "Review significant work at session end. Close a landed plan, record task decisions and file follow-ups. Never run mid-task."
-argument-hint: "[commit range, e.g. HEAD~3, or blank for HEAD~5]"
+argument-hint: "[plan, commit range or unplanned item]"
 allowed-tools: Bash, Read, Write, Glob, Grep, Edit
 disable-model-invocation: false
 ---
 
-Range: $ARGUMENTS (default `HEAD~5..HEAD`)
-Branch: !`git branch --show-current 2>/dev/null || echo "N/A"`
-Recent commits: !`git log --oneline -5 2>/dev/null || echo "N/A"`
+$ARGUMENTS
 
-## Find the plan before collecting
+## Choose the scope
+
+Set `pm="$HOME/.config/ai/skills/backlog/pm"` in each shell call.
+
+For an explicitly named item that never had a plan, follow [backlog](../backlog/SKILL.md#editing).
+Confirm `"$pm" list --json` shows `"plan": null` for that item. For verified, landed work, run
+`"$pm" close <KEY> <id> --status done --reason "<what was done>"`, validate and stop.
 
 Use `resolve-plan` for an explicit plan. Otherwise use the exact injected session metadata.
 
@@ -19,12 +23,14 @@ root="$(git rev-parse --show-toplevel)" || exit 1
 PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session id>" node "$HOME/.config/ai/lib/worktree.mjs" resolve-session --root "$root" --tool "<injected session tool>"
 ```
 
-Stop on routing or mapping errors. An unbound session needs an explicit plan. Never infer one from main's launcher.
-On `ok` work in `execution_root` and compare from the fixed `base_commit`. Check `pm_loop`. Skip closing a `done` or `dropped` plan.
+Stop on routing or mapping errors. Never infer a plan from main or treat a failed lookup as unplanned work.
+An unbound session needs an explicit plan. Verify [session binding](../backlog/SKILL.md#session-binding) before writes.
+In `execution_root`, substitute the fixed `base_commit`. An explicit range replaces `<base_commit>..HEAD`.
+Check `pm_loop`. Never reclose a `done` or `dropped` plan.
 
 ```bash
-git log --oneline <range>
-git diff --stat <range>
+git log --oneline "<base_commit>..HEAD"
+git diff --stat "<base_commit>..HEAD"
 ```
 
 ## Review
@@ -61,15 +67,14 @@ Use fresh kebab-case IDs. A collision aborts the whole close.
   - Note: <one-line follow-up description>
 ```
 
-Set `pm` in every shell call. Look up the plan's frontmatter `id` to find the task key.
+For linked plans, use the frontmatter `id` to find the task key.
 
 ```bash
-pm="$HOME/.config/ai/skills/backlog/pm"
 "$pm" get <id>
 ```
 
-Run one command. Only `complete` changes plan status and clears matching `current.txt` pointers across
-worktrees. It closes a linked item and imports Deferred in the same transaction. Never edit those fields by hand.
+Use one `complete` command to change status, clear matching pointers, close a linked item and
+import Deferred. Never edit those fields by hand.
 
 For a linked plan, confirm the item is open (`"closed": false`).
 
@@ -85,14 +90,7 @@ Standalone (`pm_loop: false`). Put any reason for dropping it in the notes. The 
 "$pm" complete --standalone --plan <plan-path> --status dropped
 ```
 
-Use `close` only for items that never had a plan.
-
-```bash
-"$pm" close <KEY> <id> --status done --reason "<what was done>"
-```
-
-Retro maintains `.agents/tasks/<KEY>/memory.md` for later sessions and `pm next`. Save only lasting decisions
-and pitfalls. Outside the close transaction, add or update each by title through the CLI.
+For a linked task, save lasting decisions and pitfalls by title for `pm next`.
 
 ```bash
 "$pm" memory <KEY> add "<note title>" --note "<one-line decision>" --date <YYYY-MM-DD>
