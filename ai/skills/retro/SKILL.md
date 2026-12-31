@@ -35,8 +35,10 @@ git diff --stat "<base_commit>..HEAD"
 
 ## Review
 
-Compare the result to the plan. Account for failed or partial checks. What would have prevented false starts?
-For routine work, say so and just close.
+Compare the result to the approved criteria. Account for failed or partial checks. What would have
+prevented false starts? Name the test that keeps each behavior users or callers will rely on. Without
+one, or a reason none can exist, the plan is not done. Where the repository keeps feature contracts,
+finish them by its process. For routine work, say so and just close.
 
 - If 대협 reversed a choice, use `principles` to correct the project rule.
 - On a repeated correction or a defect found after completion, name and add the missing check now.

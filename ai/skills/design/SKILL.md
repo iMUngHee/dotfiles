@@ -78,10 +78,11 @@ branch or path; never guess or fall back to main.
 
 ### 2. Read what exists
 
-- Related plans, for earlier decisions: search the `description:` lines in `.agents/plans/*.md`.
-- The backlog: `"$pm" list`, or `"$pm" get <id>` for the item's note, task and memory.
-- The code: every place that has the pattern being changed. A fix in one place while others keep the
-  old form is not done.
+- Follow the repo's feature contract process where present.
+  With `cycles.yaml`, read [the protocol](https://github.com/iMUngHee/cycles/blob/main/docs/protocol.md).
+- Search earlier plans by `description:` in `.agents/plans/*.md`.
+- Read `"$pm" list` or `"$pm" get <id>` for the note, task and memory.
+- Find every use of the pattern you are changing. Cover them all.
 - What a change to shared code can reach, when a search stops at names that many places share. Where
   gosanja is installed and the root has a Go, Rust or TypeScript project, in one command:
   `map="$(mktemp -d)" && gosanja index --root . --out "$map" && gosanja impact "$map" <name | path:line>`.
@@ -122,9 +123,10 @@ mechanical work last. Use these sections in this order:
   | Condition | Proof command or observable | PASS condition |
   | --- | --- | --- |
 
-  A command that can pass before the change exists proves nothing. Add a row, or say why not, for up
-  to five inputs or states the request implies that no row covers. Mark rows only 대협 can judge, such
-  as taste. Do their work like the rest and report them as 대협's to judge, without holding the close.
+  A command that can pass before the change exists proves nothing. For behavior users or callers will
+  rely on, name the test that keeps it after this plan closes. Add a row, or say why not, for up to
+  five inputs or states the request implies that no row covers. Mark rows only 대협 can judge, such as
+  taste. Do their work like the rest and report them as 대협's to judge, without holding the close.
   Of these rows, explain in full only the marked ones and those 대협 asked to understand. For the
   others the result is enough.
 - **Risks**: what could break or be misread, and what limits it.
@@ -224,11 +226,12 @@ Otherwise present in one message:
 | `취소` / `cancel` | Close the plan as `dropped` and clean up as [retro](../retro/SKILL.md) says. |
 | A change | Edit the plan and ask again. When that alters the approach, have the changed parts reviewed first, in a new count (step 6). |
 
-Once active, continue through the approved steps without asking to proceed after each one.
-Investigate unexpected results. Stop for a hold, a required permission or a decision outside
-the approved scope. Check the success criteria before closing with `/retro`.
+Once active, proceed without asking after each step. Stop for a hold, a missing permission or a
+decision outside the approved scope. Investigate surprises. Never relax approved criteria. Report
+unmet ones, continue independent work and check the original criteria before `/retro`.
 
-Before high-risk or multi-file work lands, have the diff reviewed as step 6 has the draft reviewed.
-Give the reviewer the commit range, the request, the success criteria and the project's rules, and
-leave out how you made it and what you think of it. Answer each finding with a fix or with a run
+Before high-risk or multi-file work lands, have the diff reviewed as in step 6. Give the reviewer the
+range, request, approved criteria and rules. Leave out how you made it and what you think of it. Ask
+for public behavior nobody requested and for tests that were deleted or now accept a wrong result.
+Review affected decisions again if the base changes them. Answer each finding with a fix or a run
 that disproves it.
