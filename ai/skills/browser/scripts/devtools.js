@@ -57,7 +57,8 @@ async function client(session) {
       const reply = await sendCommand({ method: "invoke_tool", tool, args }, session, timeout);
       if (!reply.success) throw new Error();
       result = JSON.parse(reply.result);
-    } catch {
+    } catch (error) {
+      if (/^Timeout waiting for daemon/.test(error.message)) throw new Error(tool + " timed out. Check list_pages before retrying.");
       throw new Error(failure);
     }
     const data = result.structuredContent ?? {};

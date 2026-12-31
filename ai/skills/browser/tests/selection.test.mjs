@@ -41,6 +41,7 @@ function fakeDaemon(bin) {
           "/redirect-target": "Protocol error (DOMDebugger.getEventListeners): Inspected target navigated or closed",
         }[new URL(args.url).pathname];
         if (interrupted) return data({isError:true, content:[{type:"text", text:interrupted}]});
+        if (args.url.endsWith("/slow")) throw new Error("Timeout waiting for daemon response after 25s. Increase --rpc-timeout to wait longer.");
         if (args.url.endsWith("/broken")) return data({isError:true, content:[{type:"text", text:"Protocol error (Page.navigate): Internal error"}]});
         return data({structuredContent:{message:args.url.endsWith("/refused") ?
           "Unable to navigate in the selected page: net::ERR_CONNECTION_REFUSED." : "Successfully navigated to " + args.url}});
@@ -165,6 +166,9 @@ test("Whale uses its own executable and profile, including on resume", t => {
   const broken = invoke("--session", session, "open", "https://example.org/broken");
   assert.equal(broken.status, 1);
   assert.match(broken.stderr, /navigate_page failed/);
+  const slow = invoke("--session", session, "open", "https://example.org/slow");
+  assert.equal(slow.status, 1);
+  assert.match(slow.stderr, /navigate_page timed out/);
   const refused = invoke("--session", session, "open", "https://example.org/refused");
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /Navigation failed. Check the URL/);
