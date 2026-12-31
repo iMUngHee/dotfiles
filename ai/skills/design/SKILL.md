@@ -24,7 +24,8 @@ description.
   are not, nor is the request that started the design unless it says to go on without asking.
 - **Implement only an `active` plan**, in its execution root.
 - **Change a plan's status only with the commands in step 7**, and say so: "✅ status: draft → active".
-  Only `/retro` sets `done`; no reply such as `완료` does.
+  A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. Only `/retro`
+  sets `done`; no reply such as `완료` does.
 - **Check off each step with `"$pm" plan-step check <plan> <N>` as soon as its PASS output is there**,
   one at a time. `"$pm" plan-step uncheck <plan> <N>` takes a wrong check back.
 - Edit the body of a saved plan in place. Never hand-edit its `id`, `status`, `pm_loop`, `base_branch`,
@@ -35,34 +36,22 @@ description.
 - `pm` is `$HOME/.config/ai/skills/backlog/pm`. Shell variables do not outlive one Bash call, so
   set it in every command that uses it.
 
-## Role in the pm loop
+## New or changed screens
 
-```
-(retro · memory | backlog · items)  ──▶  design · plan
-```
+`product-craft` comes first when the request brings a new or materially changed client surface. It
+settles the references, the direction, the object × action matrix and the journeys in
+`design-contract.md`. A routine change with no UX or visual decision needs no contract.
 
-A plan is `draft` when saved, `active` once approved, and ends as `done` or `dropped`. Check it against its success criteria before closing it with `/retro`.
+With or without a contract, plan the technical change here when it meets this skill's own trigger, as
+every expected change of three or more files does. With a contract:
 
-## Product-Surface Integration
-
-When the request is for a new or materially changed client surface, `product-craft` comes
-first: it settles the references, the direction, the object × action matrix and the journeys
-in `design-contract.md`.
-
-This skill then plans the technical change whenever its own trigger applies — including every
-expected three-or-more-file change:
-
-1. Name the contract's repo-relative path in the plan's Decisions. The contract stays the
-   authority on what the surface is and how it looks; the plan records how the change is built
-   and verified, and never restates or amends the contract.
-2. Turn every journey in the contract, and every object × action cell marked `yes` that this
-   change must deliver, into a goal-level Verifiable Success Criterion with a concrete
-   observable. Add one criterion that the `product-craft` review of the built surface ends
-   with nothing open above polish.
-3. When planning exposes a missing or contradictory design decision, return it to
-   `product-craft`; technical planning does not invent it.
-4. A routine change with no UX or visual decision needs no contract and still uses this
-   skill when the normal trigger applies.
+1. Name the contract's repo-relative path in the plan's Decisions. The contract stays the authority
+   on what the surface is and how it looks. The plan says how the change is built and verified, and
+   never restates or amends the contract.
+2. Turn every journey in the contract, and every matrix cell marked `yes` that this change must
+   deliver, into a success criterion with a concrete observable. Add one that the `product-craft`
+   review of the built surface ends with nothing open above polish.
+3. Return a missing or contradictory design decision to `product-craft`. Do not invent it here.
 
 ## Steps
 
@@ -94,13 +83,10 @@ branch or path; never guess or fall back to main.
 - The code: every place that has the pattern being changed. A fix in one place while others keep the
   old form is not done.
 - What the repository has outgrown: `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
-  It prints nothing for a small one. When it names a device, add the one line to your report that
-  the file it points to describes.
+  When it names a device, add to your report the one line that the file it points to describes.
 
 ### 3. Settle the direction
 
-- Say how many files change, and whether the change is mechanical (rename, signature) or needs
-  judgment (new abstraction, contract).
 - Order subsystems by dependency and risk. Ask only if the order changes what 대협 gets.
 - Could an input, concurrent step, retry or recovery break a costly promise the tests miss?
   Even in a small project, use [advanced-verification](../advanced-verification/SKILL.md#when-choosing-a-method)
@@ -124,7 +110,8 @@ mechanical work last. Use these sections in this order:
 - **Approach**: the chosen approach, the others with the reason against each, and the files to
   create, modify and test with what each is for. Show a before/after sketch of every non-trivial
   change; an edit described in prose cannot be reviewed.
-- **Decisions**
+- **Decisions**: what 대협 decided, quoted, and apart from it what you read into those words or chose
+  yourself.
 - **Verifiable Success Criteria**: conditions of the goal, to check after implementation.
 
   | Condition | Proof command or observable | PASS condition |
@@ -158,8 +145,6 @@ base_branch: <base_branch>
 base_commit: <base_commit>
 branch: <branch>
 worktree: <worktree>
-files_affected:
-  - <file path>
 ---
 ```
 
@@ -193,7 +178,7 @@ PM_SESSION_TOOL="<injected session tool>" PM_SESSION_ID="<exact injected session
 - `persisted_parked` means that main meanwhile selected another plan. This one is saved all the same;
   `"$pm" select --plan <plan>` selects it later.
 - `session_binding: unbound (<reason>); do not retry persist` means that the plan is saved but this
-  session is not bound to it. Report that and stop; do not run `persist` again.
+  session is not bound to it. Report that and stop.
 - Leave another draft or active plan alone. It stays in its own worktree.
 - `archive-plans` moves done and dropped plans whose file name is 30 or more days old to
   `.agents/plans/archive/`. Report what it moved.
@@ -206,8 +191,9 @@ constraints and success criteria. Ask for a concrete failure case for each findi
 is unavailable or unauthorized, do the check yourself and label it a self-review. Report any
 required independent review still missing.
 
-Verify findings against the project and correct the draft. Record the reviewer, findings, changes
-and unresolved risks under `## Plan Review Loop`. Record `SKIP` and the reason only for a low-risk
+Verify findings against the project and correct the draft. A further round looks only at what changed
+since the last one. Record the reviewer, findings, changes and unresolved risks under
+`## Plan Review Loop`. Record `SKIP` and the reason only for a low-risk
 single-file plan or when 대협 declines review.
 
 ### 7. Ask once
@@ -225,7 +211,7 @@ Otherwise present in one message:
 | --- | --- |
 | Approval | `"$pm" approve <KEY> <id>`, or `"$pm" approve --standalone --plan <plan>`. Then implement from step 1 of the plan. |
 | `취소` / `cancel` | `"$pm" complete <KEY> <id> --plan <plan> --status dropped --reason "<why>"`, or `"$pm" complete --standalone --plan <plan> --status dropped`. Then, from the main checkout, `"$pm" worktree prune --plan <plan>`. |
-| A change | Edit the plan and ask again. When the change alters the approach, review it again first. |
+| A change | Edit the plan and ask again. When the change alters the approach, have the changed parts reviewed first. |
 
 Once active, continue through the approved steps without asking to proceed after each one.
 Investigate unexpected results. Stop for a hold, a required permission or a decision outside

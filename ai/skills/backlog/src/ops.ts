@@ -531,8 +531,8 @@ async function _triage(root: string, id: string, toKey: string): Promise<void> {
 }
 
 // Replace only the `status:` line inside the frontmatter block and keep the rest verbatim: a
-// parse→serialize round-trip would drop multi-line values such as design's `files_affected:`
-// list, since the frontmatter parser handles only `key: value` scalars.
+// parse→serialize round-trip would drop multi-line values such as a list, since the frontmatter
+// parser handles only `key: value` scalars.
 function planContentWithStatus(content: string, status: string): string {
   const fm = content.match(/^(---\n)([\s\S]*?\n)(---\n?)/);
   if (!fm) throw new OpError("plan has no frontmatter");

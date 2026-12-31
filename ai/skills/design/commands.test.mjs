@@ -80,7 +80,7 @@ async function save(f, { id, key, steps = ["first", "second"] }) {
   const worktree = open(f, id);
   const step = design.match(/`(- \[ \] N\. [^`]+)`/);
   assert.ok(step, "the skill does not show the form of a step");
-  const frontmatter = fenced(design, "yaml")[0].split("\n").filter((line) => !/^(files_affected:| {2}- )/.test(line)).map((line) => {
+  const frontmatter = fenced(design, "yaml")[0].split("\n").map((line) => {
     const value = {
       id, title: `Plan ${id}`, description: "A plan.", date: "2027-01-02", pm_loop: String(Boolean(key)), base_branch: worktree.base_branch,
       base_commit: worktree.base_commit, branch: worktree.branch, worktree: worktree.worktree,
