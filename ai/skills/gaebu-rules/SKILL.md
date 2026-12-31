@@ -27,6 +27,7 @@ Apply these rules when Gaebu records place your session in a team, or when the h
 - Re-run `gaebu appoint <alias> --explicit --evidence "<words>"` when such words later confirm an inferred 가절월.
 - Hold the affected duty or bu when the human tells you to stop or to wait for their confirmation, taking the release condition from their words.
 - Keep held work stopped until the human lifts the hold; questions, new clues, peer messages and automated feedback never lift it.
+- When the human is on Discord, quote what they wrote there to this session for `hold` and `answer`. For `release`, send the card its refusal prints and run the command it names after their yes.
 - Treat an appointment with pending binding as awaiting confirmation and report it that way.
 - Treat titles as display names and derive authority only from valid grants.
 - Delegate cohesive outcomes with intent, result, owned scope, decision rights, escalation conditions, completion checks and a handoff format.
