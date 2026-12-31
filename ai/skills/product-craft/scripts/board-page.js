@@ -23,17 +23,42 @@ let sent = B.sent ?? null, delivered = Boolean(sent), sending, left = 0, failed 
 let open = null, fix = 0, seek = false, old = false, pointing = false, all = false, seen = [0, 0], scale = 1, spread = false, back = null;
 let nextId = Math.max(0, ...S.says.map(q => q.id)) + 1;
 const call = (path, body, more) => fetch(path, { method: "POST", headers: { "x-board": LIVE.token }, body: JSON.stringify(body), ...more });
+// The live draft refers to pictures by key. The page and the final answer use the originals.
+let pictureKeys = new Map(Object.entries(B.pictures ?? {}).map(([key, src]) => [src, key]));
+if (LIVE) for (const q of S.says) {
+  // Older drafts contain data URLs. A picture still uploading at close may have no data.
+  q.shots = q.shots.map(key => B.pictures?.[key] ?? key).filter(src => typeof src === "string" && src.startsWith("data:image/"));
+}
+async function keepPictures(version, keys) {
+  if (keys.size === pictureKeys.size && [...keys.keys()].every(src => pictureKeys.has(src))) return;
+  pictureKeys = keys;
+  const pictures = Object.fromEntries([...keys].map(([src, key]) => [key, src]));
+  const reply = await call("/pictures", { ...version, pictures }).catch(() => null);
+  if (!reply?.ok && keys === pictureKeys && !sent) {
+    pictureKeys = new Map();
+    toast("그림을 저장하지 못했습니다. 닫기 전에 다시 시도해 주세요.");
+  }
+}
 let edit = 0;
 async function keep() {
   if (!LIVE) return local.set(S);
   if (sent) return;
-  // Start before navigation. Closing the last tab can skip pagehide entirely.
-  const draft = { ...S, round: B.n, page: performance.timeOrigin, edit: ++edit };
+  const keys = new Map();
+  function keyOf(src) {
+    const key = pictureKeys.get(src) ?? keys.get(src) ?? crypto.randomUUID();
+    keys.set(src, key);
+    return key;
+  }
+  const version = { round: B.n, page: performance.timeOrigin, edit: ++edit };
+  const says = S.says.map(q => ({ ...q, shots: q.shots.map(keyOf) }));
+  const draft = { ...S, says, ...version };
   const current = () => !sent && draft.edit === edit;
-  const reply = await call("/draft", draft, { keepalive: true }).catch(() => {
-    // Large pictures can exceed the browser's keepalive quota.
+  // Closing the last tab can skip pagehide. Start the text request before any large upload.
+  const saving = call("/draft", draft, { keepalive: true }).catch(() => {
     if (current()) return call("/draft", draft).catch(() => null);
   });
+  keepPictures(version, keys);
+  const reply = await saving;
   if (current() && !reply?.ok) toast("초안을 저장하지 못했습니다. 닫기 전에 적은 내용을 복사해 주세요.");
 }
 

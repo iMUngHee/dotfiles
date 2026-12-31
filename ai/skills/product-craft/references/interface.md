@@ -95,9 +95,8 @@ What the answer means, by `kind`:
   board did not open on, and fix them all. A remark without `screen` was made about all of
   them. `place` says where a remark was pointed at, and `shots` are pictures the owner pasted:
   look at them.
-- **`none`**: the owner rejected it all and owes no reason. Do not ask for one. Find different
-  references and draw two or three that are far from the rejected one and from each other.
-  `says` may still hold remarks.
+- **`none`**: read any remarks in `says` without asking why. Find fresh references and draw
+  two or three distinct alternatives far from the rejected one. Use the next choice as a model.
 
 Put questions of your own beside the drawing with `--ask ask.html`, a file in the same directory.
 Ask only what only the owner can decide and what changes the next drawing: three at most, and

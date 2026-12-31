@@ -1,7 +1,7 @@
 // Replays the owner's journeys on the served page. They are listed in design-contract.md.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -216,6 +216,72 @@ test("closing the tab immediately keeps the latest unsent remark", { timeout: 60
   const restarted = await show(dir, []);
   assert.equal(await restarted.locator("#text").inputValue(), "tight rows");
   await restarted.close();
+});
+
+async function pastePicture(page) {
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d"), pixels = ctx.createImageData(256, 256);
+    for (let i = 0; i < pixels.data.length; i += 65536) crypto.getRandomValues(pixels.data.subarray(i, i + 65536));
+    ctx.putImageData(pixels, 0, 0);
+    const png = await new Promise(resolve => canvas.toBlob(resolve));
+    const data = new DataTransfer();
+    data.items.add(new File([png], "example.png", { type: "image/png" }));
+    document.querySelector("#text").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+  });
+  await page.locator("#says img").waitFor();
+}
+
+test("typing after a paste keeps the last edit without resending the picture", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["list=list.html"]);
+  const large = r => r.method() === "POST" && r.postDataBuffer()?.length > 65536;
+  let uploads = 0;
+  page.on("request", r => { if (large(r)) uploads++; });
+  const saved = page.waitForResponse(r => large(r.request()));
+  await pastePicture(page);
+  assert.equal((await saved).status(), 204);
+  await page.locator("#text").pressSequentially("keep this");
+  await page.close();
+  assert.equal((await cli("stop", dir)).code, 0);
+  const reopened = await show(dir, []);
+  assert.equal(await reopened.locator("#text").inputValue(), "keep this");
+  assert.equal(await reopened.locator("#says img").evaluate(img => img.decode().then(() => img.naturalWidth)), 256);
+  assert.equal(uploads, 1);
+  await reopened.locator("#send").click();
+  const answer = await cli("wait", dir, "--timeout", "10");
+  assert.equal(answer.code, 0, answer.stderr);
+  assert.equal(JSON.parse(answer.stdout).says[0].shots.length, 1);
+  assert.equal(existsSync(join(dir, ".board", "draft-pictures.json")), false);
+  await reopened.close();
+});
+
+test("closing during a picture upload still saves the text", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["list=list.html"]);
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = (url, init) => init?.body?.length > 65536 ? new Promise(() => {}) : send(url, init);
+  });
+  await pastePicture(page);
+  await page.locator("#text").fill("keep even this");
+  await page.close();
+  const reopened = await show(dir, []);
+  assert.equal(await reopened.locator("#text").inputValue(), "keep even this");
+  assert.equal(await reopened.locator("#says img").count(), 0);
+  await reopened.close();
+});
+
+test("a failed picture save warns and the next edit retries it", { timeout: 60_000 }, async () => {
+  const dir = boardDir(), page = await show(dir, ["list=list.html"]);
+  await page.route("**/pictures", route => route.fulfill({ status: 503 }), { times: 1 });
+  await pastePicture(page);
+  await page.locator("#toast", { hasText: "그림을 저장하지 못했습니다" }).waitFor();
+  const retried = page.waitForResponse(r => r.url().endsWith("/pictures"));
+  await page.locator("#text").fill("retry");
+  assert.equal((await retried).status(), 204);
+  await page.reload();
+  assert.equal(await page.locator("#says img").count(), 1);
+  await page.close();
 });
 
 test("a refused draft leaves the text available to copy", { timeout: 60_000 }, async () => {

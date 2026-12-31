@@ -75,8 +75,8 @@ The words: labels, empty states, errors with their recovery, confirmations.
 The few guardrails specific to this surface.
 
 ## Artifact Ledger
-Optional. Files that carry decisions: reference screenshots, candidates shown, the chosen
-one, review captures. Path and one line each. Omit when there are none.
+List reference files and captures by path and purpose. After criticism, record the owner's next
+choice for future work instead of adding a check.
 
 ## Implementation Bridge
 Library and version, where tokens or theme resources live, the asset inventory with sources

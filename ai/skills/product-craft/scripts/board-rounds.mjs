@@ -112,6 +112,7 @@ export function pageOf(dir, n, live) {
     id: digest([round.screens, round.ask]).slice(0, 12),
     lead: round.screens.length > MANY ? FEW : round.screens.length,
     draft: live ? load(dir, "draft.json") : undefined,
+    pictures: live ? load(dir, "draft-pictures.json")?.pictures : undefined,
     sent: live ? load(dir, `answer-${n}.json`)?.kind : undefined,
     live,
   };
@@ -138,6 +139,7 @@ export function saveAnswer(dir, n, body) {
   const answer = { round: n, kind, ...(kind === "none" ? {} : { looks: readLooks(round, body.looks) }), says };
   save(dir, `answer-${n}.json`, answer);
   rmSync(statePath(dir, "draft.json"), { force: true });
+  rmSync(statePath(dir, "draft-pictures.json"), { force: true });
   return answer;
 }
 

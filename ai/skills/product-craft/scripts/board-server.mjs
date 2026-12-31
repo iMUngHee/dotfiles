@@ -50,7 +50,18 @@ export async function serve(dir) {
     const n = lastRound(dir);
     return pageOf(dir, n, { token, addresses: Object.fromEntries(addresses) });
   }
-  let latest;
+  function draftWriter(file) {
+    let latest;
+    return async (req, res) => {
+      const { round, page, edit, ...draft } = await bodyOf(req);
+      if (!Number.isSafeInteger(round) || !Number.isFinite(page) || !Number.isSafeInteger(edit)) throw new BoardError("invalid draft");
+      if (round !== lastRound(dir) || load(dir, `answer-${round}.json`)) throw new BoardError("round closed", 409);
+      if (latest?.page === page && edit <= latest.edit) throw new BoardError("stale draft", 409);
+      save(dir, file, draft);
+      latest = { page, edit };
+      res.writeHead(204).end();
+    };
+  }
   const routes = {
     "GET /": (req, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": POLICY }).end(page()),
     "GET /events": (req, res) => {
@@ -58,15 +69,8 @@ export async function serve(dir) {
       tabs.add(res);
       req.on("close", () => tabs.delete(res));
     },
-    "POST /draft": async (req, res) => {
-      const { round, page, edit, ...draft } = await bodyOf(req);
-      if (!Number.isSafeInteger(round) || !Number.isFinite(page) || !Number.isSafeInteger(edit)) throw new BoardError("invalid draft");
-      if (round !== lastRound(dir) || load(dir, `answer-${round}.json`)) throw new BoardError("round closed", 409);
-      if (latest?.page === page && edit <= latest.edit) throw new BoardError("stale draft", 409);
-      save(dir, "draft.json", draft);
-      latest = { page, edit };
-      res.writeHead(204).end();
-    },
+    "POST /draft": draftWriter("draft.json"),
+    "POST /pictures": draftWriter("draft-pictures.json"),
     "POST /answer": async (req, res) => {
       const { round, ...answer } = await bodyOf(req);
       saveAnswer(dir, round, answer);
