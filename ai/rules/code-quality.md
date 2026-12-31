@@ -1,7 +1,7 @@
 # Code Quality
 
-Holds for code you write or change in any language. A project's own
-CONVENTIONS.md or lint configuration wins where it says otherwise.
+For code you write or change in any language. A project's own
+CONVENTIONS.md or lint configuration wins.
 
 - Split code by responsibility: each module owns one concept behind a small
   interface, and new code goes where its concept already lives, not into
