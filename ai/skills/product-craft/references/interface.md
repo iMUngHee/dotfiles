@@ -27,15 +27,12 @@ the rest.
 
 Every value says how it was arrived at, as one of:
 
-- For a platform or product role, use `system <style or token, source>`. Record how it adapts and
-  measure the rendered result in the conditions that matter.
-- `from <reference, screen>` — measured in the reference: colours sampled, or sizes read from its
-  styles or from a capture at known scale;
-- `derived: <how>` — worked out from reference values where the reference shows nothing (a
-  light theme from a dark capture, a size between two measured ones, a size estimated from
-  a capture at unknown scale);
-- `departure: <reason>` — deliberately different (the product's own accent, a typeface that
-  sets Korean well).
+| Source | What to record |
+| --- | --- |
+| `system <style or token, source>` | How a platform or product role adapts. Measure it under the relevant conditions. |
+| `from <reference, screen>` | Colours sampled or sizes read from styles or a capture at known scale. |
+| `derived: <how>` | How you inferred a missing value, such as a light theme from a dark capture or a size from a capture at unknown scale. |
+| `departure: <reason>` | Why a value differs, such as keeping the product's accent or choosing a typeface that sets Korean well. |
 
 A value with none of these is a default; replace it or account for it. Do not invent a
 source to make a value look measured.

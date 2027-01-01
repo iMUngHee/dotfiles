@@ -133,8 +133,8 @@ re-deriving it. Template and rules, including when not to write one: `references
 
 ## Audit mode
 
-Use the official guidance above and run steps 3 and 6 read-only, with the matrix, journeys and baselines as
-checks. Leave the project and the contract unchanged. Keep necessary captures and tiles in a
+Use the official guidance above and run steps 3 and 6 read-only. Check the matrix, journeys and
+baselines. Leave the project and the contract unchanged. Keep necessary captures and tiles in a
 temporary directory outside the project and discard them after the review. Return findings only in
 the reply, ranked by impact on the user, each with evidence and a proposed fix. Wait for a separate
 request before applying fixes.
@@ -146,8 +146,9 @@ request before applying fixes.
   success criterion. The final check of the finished feature replays the journeys.
 - **Toolkit skills** (for example a WinUI skill) own toolkit facts: which control, which API,
   which pitfalls. This skill owns what the surface should be and whether it turned out well.
-  Where a look decision and a toolkit rule collide, keep the look and pay the cost the toolkit
-  skill names (keyboard, accessibility, contrast themes), or decide to change the look.
+  Follow the platform conventions in `references/guidelines.md` when resolving conflicts. Where
+  the platform leaves the look open, preserve the direction and verify keyboard operation,
+  accessibility and contrast themes even when the toolkit needs custom work.
 - **`impeccable`** (vendored; web and native iOS/Android) may run steps 4–5, and its `critique` or
   `audit` adds evidence to step 6 and Audit mode. Invoke it once steps 1–3 are in the contract.
   Steps 1–3 and 6 still run here, and its direction candidates start from the step 2 references.

@@ -9,9 +9,10 @@ rule cannot settle a decision.
 
 - For **Apple platforms**, use [Apple HIG](https://developer.apple.com/design/human-interface-guidelines).
   Read the platform overview and the relevant foundations, patterns and components, including
-  the platform considerations on each page. Apple also offers a Markdown view.
+  the platform considerations on each page. For Markdown, append `.md` to the topic URL.
 - For **Android**, use [Android design](https://developer.android.com/design/ui/mobile) for the device,
-  navigation and adaptive layouts, [Material 3](https://m3.material.io/) for the system and components.
+  navigation and adaptive layouts. Open [Material 3](https://m3.material.io/) in a browser with
+  JavaScript for the system and components.
 - For **Windows**, use [Windows design](https://learn.microsoft.com/en-us/windows/apps/design/guidelines-overview)
   and the native control pages. [Fluent 2](https://fluent2.microsoft.design/) has separate guidance
   by implementation. Check which one the product uses.
@@ -47,6 +48,6 @@ as `materials.md` requires.
    a browser or another first-party source. Report any remaining uncertainty and the assumption
    used. Never claim a check passed from reading alone.
 
-For an iPad inbox, consult [Split views](https://developer.apple.com/design/human-interface-guidelines/split-views).
+For an iPad inbox, consult [Split views](https://developer.apple.com/design/human-interface-guidelines/split-views.md).
 Open a message, narrow the window and widen it again. Can the reader still tell which message
 is open? Check the selected row against the detail and look for panes squeezed beyond use.
