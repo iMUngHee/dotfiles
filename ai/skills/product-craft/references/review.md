@@ -87,14 +87,19 @@ Last, measure the contract's values on the build, such as the row height taken f
 ## 4. Use it
 
 Replay each journey and each matrix `yes` on the build with the expected pointer or keyboard
-actions. For each component kind, try what its official topic says should happen
-(`guidelines.md`), on every platform the surface supports, then its baseline. Check what appears
-after each step. Even for a touch-up, operate the changed part in place. Select a map item, for
-instance, then click empty space and check that selection clears. Follow each legend entry to an
-example or the condition that reveals it. From a warning, find its cause. Record the result or mark
-the path unverified if you could not try it.
+actions. For each component kind, test the applicable guidance for each supported platform
+and the remaining baselines. Check what appears after each step. Even for a touch-up,
+operate the changed part in place. For example, select a map item, then click empty space and
+check that selection clears. Follow each legend entry to an example or the condition that
+reveals it. From a warning, find its cause. Record the result or mark the path unverified if
+you could not try it.
 
 Check the goal in the situation it names, the same way each round.
+
+Revisit the other system's guidance (`guidelines.md`) with the result in front of you. What
+could a person miss, misread or do by mistake here? Try the same task with the same data.
+Check the suspected difference in a capture, measurement or replay, including in an audit.
+Treat an untested improvement as a hypothesis.
 
 Then be rough with it, with the largest material open: press the same thing many times
 quickly, drag, resize, hold the data back and look at the wait, press outside whatever is open.
@@ -173,8 +178,9 @@ Record each finding as:
   misaligned icon, a mid-word break, three greys for one role, a missing rename.
 - **polish**: a competent reviewer would mention it but not mind.
 
-Rate a departure from official guidance by what it costs the user. One nobody decided on is at
-least polish.
+Rate a departure from applicable platform guidance by what it costs the user. An unintended
+departure is at least polish. A difference from another system needs evidence of a problem
+for this product's users to count as a finding.
 
 In Audit mode, stop at the findings. Include the evidence itself in the reply so it
 remains useful after temporary files are gone.

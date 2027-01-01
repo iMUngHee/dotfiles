@@ -45,10 +45,10 @@ its older sections.
 
 ## Official design guidance
 
-At every depth, including Touch-up and Audit mode, read `references/guidelines.md` and open the
-official guidance for the target platform and the decisions in scope, even when the owner names
-no guide. Do this before choosing a design or judging the existing one. Turn what applies into
-checks on the result. A touch-up needs only the affected pattern.
+At every depth, including Touch-up and Audit mode, read `references/guidelines.md` before
+designing or judging the surface. Open official guidance from **another design system chosen
+for the user's problem** as well as the **target platform**. Use both to challenge the design
+and check the result. For a touch-up, limit both inquiries to the affected pattern.
 
 ## The loop
 
