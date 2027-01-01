@@ -83,11 +83,9 @@ branch or path; never guess or fall back to main.
 - Search earlier plans by `description:` in `.agents/plans/*.md`.
 - Read `"$pm" list` or `"$pm" get <id>` for the note, task and memory.
 - Find every use of the pattern you are changing. Cover them all.
-- What a change to shared code can reach, when a search stops at names that many places share. Where
-  gosanja is installed and the root has a Go, Rust or TypeScript project, in one command:
-  `map="$(mktemp -d)" && gosanja index --root . --out "$map" && gosanja impact "$map" <name | path:line>`.
-  Read its answer as candidates to check, together with its last section. No recorded use is no proof
-  that the code can go. Delete the map afterwards.
+- For behavior spanning files or a change to shared code, use [gosanja](../gosanja/SKILL.md)
+  to follow a concrete input through the responsible layers. Bring the decisions, handoffs,
+  affected tests and gaps back here. An empty result cannot prove that code can go.
 - What the repository has outgrown: `node "$HOME/.config/ai/skills/project-bootstrap/scripts/growth.mjs"`.
   When it names a device, add to your report the one line that the file it points to describes.
 
