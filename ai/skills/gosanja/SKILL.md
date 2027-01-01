@@ -1,15 +1,26 @@
 ---
 name: gosanja
-description: "Explain how a feature or algorithm works across files, discuss a layer from a code location, trace impact, or open a technical discussion in the Gosanja viewer. Use for 고산자, 구조, 동작 원리 and 변경 영향. Skip isolated syntax questions."
+description: "Review promised behavior across concepts in the Gosanja viewer, explain a layer or algorithm from a code location, or trace implementation impact with the CLI. Use for 고산자, 스펙 리뷰, 구조, 동작 원리 and 변경 영향. Skip isolated syntax questions."
 argument-hint: "[question, file, definition or snapshot]"
 disable-model-invocation: false
 ---
 
 # Gosanja
 
-Start with what the person wants to understand. A file, line, diff or function
-is a way into that question. Follow the work across folders, packages, generated
-bindings and languages until you can explain the result.
+## Choose the review
+
+For a shared overview or specification review, start in the viewer with
+[the specification map](viewer.md). Keep the promises in view as the topic
+changes. Identify the affected behavior, the previous promise, alternatives,
+the proposed outcome and a check that would distinguish them. Keep proposed
+behavior separate from the agreed specification.
+
+For implementation review, use the CLI workflow below. A file, line, diff
+or function is a way into the question. Follow the work across folders,
+packages, generated bindings and languages until you can explain the result.
+A concept can span several technical layers and a layer can serve many
+concepts. Matching names are unnecessary. For both reviews, connect the
+evidence through a specific observable outcome.
 
 ## Find the moving parts
 
@@ -58,11 +69,3 @@ move. Feed the contract, alternatives, risks and evidence back into an active
 Use [project-bootstrap](../project-bootstrap/SKILL.md) for repository-wide
 rules and [advanced-verification](../advanced-verification/SKILL.md) for a
 specific risk ordinary tests leave open. An explanation alone opens no plan.
-
-## Put the question in the viewer
-
-For a discussion board, a walkthrough, or a decision that needs several
-source jumps, follow [the viewer workflow](viewer.md). Reuse the same
-snapshot. Verify the result through the viewer and return the working local
-link with the answer. Clean up temporary inputs after checking any output
-that should remain available.
