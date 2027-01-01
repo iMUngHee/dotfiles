@@ -37,7 +37,8 @@ Carry the contract's look and behaviour over into the project's own architecture
   pointer and by keyboard.
 - Every state of every screen is built (empty, loading, failed, long content), with its words and
   its way out.
-- Every component baseline that applies is met.
+- Every component kind does what its official topic says, and meets each baseline the topic does
+  not replace.
 - Each journey can be walked from its first step to its last.
 
 When something in the contract cannot be done as written, or a better answer appears, change the

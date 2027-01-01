@@ -51,7 +51,8 @@ Where can someone find what it means, when it appears or why the operation faile
 
 - `yes` — with where it lives **on screen**. A shortcut or modifier-click may be an extra
   route, never the only one. By keyboard means reachable by focus and a key that is shown
-  somewhere. An undo the operating system provides (the system trash) is
+  somewhere, or through the system's own keyboard access where the platform's guidance leaves
+  controls to it. An undo the operating system provides (the system trash) is
   `no — <where it can be recovered>` unless the screen offers the way back.
 - `no — <reason>` — a known constraint, or an explicit scope decision.
 - `open — <question>` — support unknown. In Open Questions name what would settle it, the answer
@@ -108,8 +109,8 @@ in candidates, in the build's fixtures and in the review.
 
 ## 5. Component baselines
 
-For every kind of component the surface uses, apply `component-baselines.md`: the things nobody
-requests and everybody notices missing.
+For every kind of component the surface uses, open its official topic (`guidelines.md`), then apply
+`component-baselines.md`: the things nobody requests and everybody notices missing.
 
 ## 6. Decided for you
 

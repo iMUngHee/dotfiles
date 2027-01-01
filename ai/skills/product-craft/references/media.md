@@ -8,6 +8,9 @@ draws with web technology but is a desktop app.
 Find the **host ceiling** before designing: list what this toolkit, engine or host cannot draw or
 will not let you set. Design inside it, and tell the owner when it rules out what they asked for.
 
+**Fixed** and **Free** below hold on every platform of a medium. The target's official guidance
+(`guidelines.md`) can add to what is fixed and narrow what is free.
+
 In every medium:
 
 - Text stays readable against its background; state is never carried by colour alone.
@@ -42,8 +45,9 @@ web-based shells alike.
   and reduce-motion settings, resizing, display scaling, and whatever window sizes the user or a
   tiling window manager imposes.
 - **Free**: the look. Colour, type, radius, spacing, depth and icon style belong to the app. A
-  custom palette or a brand typeface does not violate the platform. On platforms with no single
-  native look, give the app a coherent look of its own.
+  custom palette or a brand typeface does not violate the platform. Before restyling a system bar,
+  material or standard control, read its topic: the brand may belong in the content instead. On
+  platforms with no single native look, give the app a coherent look of its own.
 - **Avoid**: a web page dropped in a window (scrolling landing layout, no menus or
   shortcuts), and a window far larger than its content. Size the window to what it shows.
 - **Capture**: a real build, at the smallest and largest supported window size, at 100% and

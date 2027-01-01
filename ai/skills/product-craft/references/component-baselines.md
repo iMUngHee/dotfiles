@@ -1,15 +1,21 @@
 # Component Baselines
 
 What each kind of component is expected to do without being asked. Check every kind the
-surface uses. Drop a baseline only on purpose, with the reason in **Decided for you**. Where a
-component library provides the behaviour, use the library's instead of rebuilding it.
+surface uses. These are defaults. Open the kind's official topic first and, in the order of
+precedence `guidelines.md` gives, follow it where it differs, because platforms disagree on how a
+dialog closes, when a field is checked and what a menu shows. Otherwise drop a baseline only on
+purpose, with the reason in **Decided for you**. Where a component library provides the behaviour,
+use the library's instead of rebuilding it.
 
 ## Everything interactive
 
 - Visible states: rest, hover (where a pointer exists), focus, pressed, disabled, busy.
-- Reachable and operable by keyboard; focus is always visible and never trapped.
-- A name a screen reader can announce; icon-only controls carry a label and a tooltip.
-- Disabled controls say why, or are not shown.
+- Reachable and operable by keyboard; focus is always visible and never trapped, though a modal
+  dialog keeps it inside until it closes.
+- A name a screen reader can announce; icon-only controls carry a label, and a tooltip where the
+  platform has them.
+- Disabled controls say why, or are not shown. In menus the platform decides between dimming
+  and hiding.
 - What saves, sends or starts something runs once, however fast it is pressed.
 
 ## Text and code
@@ -44,8 +50,8 @@ component library provides the behaviour, use the library's instead of rebuildin
 ## Input
 
 - **Form field**: a visible label (a placeholder is not a label), help where the format is
-  not obvious, validation next to the field that says what is wrong and how to fix it, at a
-  sensible moment: not on every keystroke, not only after submit.
+  not obvious, validation next to the field that says what is wrong and how to fix it, at the
+  moment the guidance names. Where it names none, not on every keystroke and not only after submit.
 - **Form**: Enter submits where that is expected, the primary action is obvious, unsaved
   changes are not lost silently, submitting shows progress and prevents double submission.
 - **File or drop target**: says what it accepts, reacts while something is dragged over it,
@@ -54,16 +60,19 @@ component library provides the behaviour, use the library's instead of rebuildin
 
 ## Feedback and overlays
 
-- **Menu, panel or dialog**: Escape and a press outside close it, unless typed work would be lost.
-- **Dialog**: a title that states the decision, buttons labelled with the action ("Delete 3
-  books", not "OK"), the safe choice easy, focus goes in and comes back.
+- **Menu, popover or flyout**: Escape and a press outside close it, and typed work survives.
+- **Dialog or sheet**: a title that states the decision, buttons labelled with the action ("Delete 3
+  books", not "OK"), the safe choice easy, focus goes in and comes back. A visible control leaves
+  without changing anything. Whether Escape, Back, a swipe or a press outside also closes it
+  depends on the platform and the kind of dialog.
 - **Destructive action**: names what will be lost, confirms or offers undo.
-- **Notification or toast**: says what happened, offers the obvious next action, goes away on
-  its own unless it reports an error, never covers what the user is working on.
+- **Notification or toast**: says what happened, offers the obvious next action, never covers what
+  the user is working on. It goes away on its own only if what it says and offers can still be
+  found elsewhere; an error stays.
 - **Progress**: determinate when the total is known, cancellable when it takes long, and it
   says what is happening.
-- **Menu or context menu**: on every object that has actions; shortcuts shown beside items;
-  destructive items separated.
+- **Menu or context menu**: on every object that has actions; shortcuts beside items in the kinds
+  of menu where the platform shows them; destructive items separated.
 
 ## Media
 

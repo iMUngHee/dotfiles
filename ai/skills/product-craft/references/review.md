@@ -87,11 +87,12 @@ Last, measure the contract's values on the build, such as the row height taken f
 ## 4. Use it
 
 Replay each journey and each matrix `yes` on the build with the expected pointer or keyboard
-actions. Check each component kind's baseline and what appears after each step. Even for
-a touch-up, operate the changed part in place. Select a map item, for instance, then click
-empty space and check that selection clears.
-Follow each legend entry to an example or the condition that reveals it. From a warning,
-find its cause. Record the result or mark the path unverified if you could not try it.
+actions. For each component kind, try what its official topic says should happen
+(`guidelines.md`), on every platform the surface supports, then its baseline. Check what appears
+after each step. Even for a touch-up, operate the changed part in place. Select a map item, for
+instance, then click empty space and check that selection clears. Follow each legend entry to an
+example or the condition that reveals it. From a warning, find its cause. Record the result or mark
+the path unverified if you could not try it.
 
 Check the goal in the situation it names, the same way each round.
 
@@ -143,7 +144,8 @@ that the other does not. Each difference is a recorded departure or a finding.
 Hold the answers against what the contract says each screen and control is for. A wrong guess
 or an "I don't know" is a finding of at least `degrades`, even when the reviewer listed no
 defect there. Check every other finding against the capture before accepting it: a reviewer who
-cannot see a control in a still may report it missing.
+cannot see a control in a still may report it missing. Check one about how the platform behaves
+against its official topic.
 
 With many captures, split them between two reviewers by area. Where the session can drive the app,
 give the reviewer the role, starting material, goal and expected outcome as well, without menu names
@@ -162,6 +164,7 @@ Record each finding as:
 ```text
 - [blocks | degrades | polish] <where> — <what is wrong> → <fix>
   evidence: <tile path, measured delta, census line, or observed task step>
+  guidance: <official topic URL, when the finding rests on one>
 ```
 
 - **blocks**: a journey cannot be completed, content cannot be read or reached, or the owner
@@ -169,6 +172,9 @@ Record each finding as:
 - **degrades**: works, but looks broken or unfinished, or slows the user down: a
   misaligned icon, a mid-word break, three greys for one role, a missing rename.
 - **polish**: a competent reviewer would mention it but not mind.
+
+Rate a departure from official guidance by what it costs the user. One nobody decided on is at
+least polish.
 
 In Audit mode, stop at the findings. Include the evidence itself in the reply so it
 remains useful after temporary files are gone.
