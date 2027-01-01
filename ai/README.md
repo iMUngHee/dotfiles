@@ -83,7 +83,7 @@ say so before proposing it.
 | meolli | The person is away from the terminal and has to read, choose or answer on Discord. | pager, a Discord bot | hand, then `meolli discord setup` |
 | switchboard | Sessions on two machines exchange pager mail for longer than one round. It repeats the relay over ssh, so do not write a loop for that. | pager on both machines; itself only on the one that can reach the other, so look there too. `pager peer ls` lists the paired stores, of which `discord` is meolli. | hand, with `GOBIN=~/.local/bin` |
 | pager-box | The person reads, answers or signs pager mail on a Mac. | pager | hand, macOS only |
-| gosanja | [Follow a feature](skills/gosanja/SKILL.md) across responsibilities, explain an algorithm in the viewer, or check what a change affects. | an adapter or a matching snapshot for indexed evidence | skill by AI deploy, CLI and viewer from the Gosanja checkout |
+| gosanja | [Follow a feature](skills/gosanja/SKILL.md) across responsibilities, explain an algorithm in the viewer, trace impact, compare versions, or check structural rules. | an adapter or a matching snapshot for indexed evidence | skill by AI deploy, CLI and viewer from the Gosanja checkout |
 
 pager is the floor and needs none of the others. Without it, gaebu still shows cards but its command
 line refuses every change, the meolli service cannot start, and switchboard and pager-box have no
