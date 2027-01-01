@@ -11,7 +11,8 @@ without re-deriving anything. It holds no approval records, ids, hashes or statu
 - Keep the section names and order below; other tooling and older contracts rely on them.
   Leave out a section that has nothing in it yet, except that an App-depth contract fills
   all of them.
-- Write values and concrete rules. An adjective is not a value.
+- Write values and concrete rules. Keep the official topic URL and observable check beside
+  the decision they support. Name adaptive styles by role and the conditions they respond to.
 - A private contract keeps the owner's words as they said them. In a public repository put their
   meaning in place of the words. When you do that in an existing record, keep the rest of it: the
   decision, who made it, its date, scope, identifiers and status.
@@ -57,8 +58,8 @@ The direction in one line naming its reference. The value table: colour, type, s
 spacing, density, icons, motion — each value with its source.
 
 ## Component Rules
-Each component kind in use: the capture it follows, how it looks in each state, in the values
-above, and which library component realises it.
+For each component kind, name the standard control or capture it follows, how it looks in each
+state using the values above, and which library component realises it.
 
 ## Responsive & Accessibility
 Behaviour at the smallest and largest supported size and at scaled displays; themes

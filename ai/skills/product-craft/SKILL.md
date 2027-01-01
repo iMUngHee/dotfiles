@@ -43,6 +43,13 @@ An existing `design-contract.md` is evidence at every depth. Read the nearest on
 it settles, and write new entries in the lean form of `references/contract.md` without rewriting
 its older sections.
 
+## Official design guidance
+
+At every depth, including Touch-up and Audit mode, read `references/guidelines.md` and open the
+official guidance for the target platform and the decisions in scope, even when the owner names
+no guide. Do this before choosing a design or judging the existing one. Turn what applies into
+checks on the result. A touch-up needs only the affected pattern.
+
 ## The loop
 
 Read a reference file when a step names it, not before. End each of steps 1–4 by writing its result
@@ -83,8 +90,8 @@ Keep them provisional.
 
 ### 4. Direction — `references/interface.md`
 
-Turn the materials into one committed look: concrete values (palette, type, radius, spacing
-rhythm, density, icon style, motion) taken from the chosen reference, each with its source.
+Turn the materials into one committed look. Choose system styles and concrete values for palette,
+type, radius, spacing, density, icons and motion, each with its source.
 Use the journeys to settle the controls, messages and transitions each screen needs, and check
 the design against every recorded path before building.
 
@@ -95,7 +102,7 @@ the design against every recorded path before building.
 
 ### 5. Build — `references/build.md`
 
-Build from the contract: the library's components, the reference's exact values, every asset in the
+Build from the contract: the library's components, the agreed styles and values, every asset in the
 inventory, every `yes` cell and every state. When a toolkit skill is installed for the stack, load
 it before writing UI code and follow it on toolkit facts.
 
@@ -126,7 +133,7 @@ re-deriving it. Template and rules, including when not to write one: `references
 
 ## Audit mode
 
-Run steps 3 and 6 on the existing surface, read-only, with the matrix, journeys and baselines as
+Use the official guidance above and run steps 3 and 6 read-only, with the matrix, journeys and baselines as
 checks. Leave the project and the contract unchanged. Keep necessary captures and tiles in a
 temporary directory outside the project and discard them after the review. Return findings only in
 the reply, ranked by impact on the user, each with evidence and a proposed fix. Wait for a separate

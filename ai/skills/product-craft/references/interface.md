@@ -5,11 +5,13 @@ interpreting.
 
 ## From reference to direction
 
-A direction is this reference's look, adapted to this app's content and structure. State it in one
-line that names the source, for example "Library and reader in the manner of <product>: near
-black canvas, cover-first grid, chrome that recedes". Then write the values.
+Start with the visual hierarchy, navigation and adaptive behaviour the task and official
+guidance call for. Fit the chosen reference to them. State the direction in one line naming
+the source, for example "Library and reader in the manner of <product>, with a near black
+canvas, cover-first grid and chrome that recedes".
 
-Take from the chosen reference, measured instead of estimated:
+Use system styles where the platform or product settles a value. Measure the reference for
+the rest.
 
 | Dimension | Write down |
 | --- | --- |
@@ -25,6 +27,8 @@ Take from the chosen reference, measured instead of estimated:
 
 Every value says how it was arrived at, as one of:
 
+- For a platform or product role, use `system <style or token, source>`. Record how it adapts and
+  measure the rendered result in the conditions that matter.
 - `from <reference, screen>` — measured in the reference: colours sampled, or sizes read from its
   styles or from a capture at known scale;
 - `derived: <how>` — worked out from reference values where the reference shows nothing (a
@@ -40,14 +44,16 @@ Then adapt structure to this app: its objects and journeys decide what dominates
 persistent, and what appears on demand. Do not pour this app's content into the reference's layout
 unchanged. Keep a sidebar, toolbar or card grid only when the content calls for it.
 
-Check the direction against three things before building:
+Check the direction before building:
 
+- **Platform fit.** Compare each candidate with the applicable guidance. Can the primary
+  action still be found and used when the content, window or text size changes?
 - **The host ceiling.** Everything in it can actually be drawn by this toolkit.
 - **Legibility.** In every theme the surface supports, text and essential indicators are readable
   and state is never carried by colour alone.
 - **A counterpart for every part.** For each kind of part (title bar, tree, tabs, row, code,
-  menu, empty state) name the capture of a real product it follows; the owner's own earlier work
-  counts. A part without one is a default.
+  menu, empty state) name the standard control or the capture of a real product it follows.
+  The owner's own earlier work counts. A part without one is a default.
 
 ## Candidates, when the owner is choosing
 

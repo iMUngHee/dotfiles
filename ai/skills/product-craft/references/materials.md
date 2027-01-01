@@ -32,9 +32,10 @@ is absent, and every row of the table in `interface.md`, sampled or read from th
 values such as `#0f1115` background, 1px `#ffffff14` separators, 13/20 body, 8px radius, never
 "calm, restrained borders".
 
-**Carry look and structure**: palette relationships, type scale, spacing, component shapes, layout
-patterns. Do not carry logos, product names, brand marks, proprietary illustrations, icon sets whose
-licence does not allow reuse, or a signature screen reproduced whole. Inside an existing product,
+Where the product and platform leave room, **carry look and structure** through palette
+relationships, type scale, spacing, component shapes and layout patterns. Do not carry logos,
+product names, brand marks, proprietary illustrations, icon sets whose licence does not allow
+reuse, or a signature screen reproduced whole. Inside an existing product,
 its own palette, accent and typeface outrank the reference's: carry layout, density and component
 shape, and map the reference's colour roles onto the colours the product already has. The result has
 the reference's quality and is recognisably its own product.
@@ -50,8 +51,8 @@ dialogs by hand. Missing hover states and broken focus come from hand-built cont
    community libraries. Look up what is current and how it is installed; do not rely on memory.
 2. Check the **licence and terms** before using anything. Some systems are published for reading but
    licensed only for the vendor's own platform. Such a system may still serve as a visual reference.
-3. Prefer the one whose default look is closest to the chosen direction, and that lets you
-   set its tokens (colour, radius, type, density) to the reference's values.
+3. Prefer one that implements the target platform's behaviour and adaptive styles and lets
+   you theme the remaining choices to match the direction.
 4. Record the choice, version and licence in the contract's Implementation Bridge.
 
 When nothing suitable exists for the toolkit, say so, and build the few components the

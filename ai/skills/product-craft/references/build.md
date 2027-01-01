@@ -18,8 +18,9 @@ Carry the contract's look and behaviour over into the project's own architecture
 - **Put the direction's values in one place** (theme resources, tokens or constants) and use only
   those names in the UI code, with one definition per colour role, text style, radius and spacing
   step.
-- **Use the values exactly.** Do not round a 13px size to 14 or swap a reference colour for
-  the toolkit's nearest default because it is handier.
+- **Implement the contract exactly.** Keep a system text style, semantic colour or adaptive
+  layout live as settings and window sizes change. A sampled size or colour describes one
+  render. Where the contract specifies a fixed value, use it without rounding.
 - **Follow shared changes to every consumer.** Capture and review each screen that uses the
   changed token, theme resource or component, including its dialogs, notifications and menus.
   Fix the same defect wherever it occurs.
