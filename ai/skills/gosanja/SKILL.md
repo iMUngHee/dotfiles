@@ -9,11 +9,11 @@ disable-model-invocation: false
 
 ## Choose the review
 
-For a shared overview or specification review, start in the viewer with
-[the specification map](viewer.md). Keep the promises in view as the topic
-changes. Identify the affected behavior, the previous promise, alternatives,
-the proposed outcome and a check that would distinguish them. Keep proposed
-behavior separate from the agreed specification.
+For a shared overview or specification review, [choose the map available
+in this viewer](viewer.md). Keep the same map in view as the topic changes.
+Use the agreed specification for behavior and the map for boundaries. For
+a proposed change, compare the current promise with the alternatives and
+identify a check that would distinguish them.
 
 For implementation review, use the CLI workflow below. A file, line, diff
 or function is a way into the question. Follow the work across folders,

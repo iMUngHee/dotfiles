@@ -1,12 +1,23 @@
 # Review the specification
 
-Open Gosanja's built-in **Spec review**. The shared map should remain useful
-if nobody touches it for an entire meeting. Keep implementation evidence in
-the CLI until someone needs it. A hand-drawn explanation, simulation or
+Open the project's viewer and check its controls and matching
+`viewer/README.md`. Keep the same map open across topics. A simulation or
 guided source walkthrough can accompany a specific question on request.
-Keep the viewer itself as the entry point.
 
-## Choose the inputs
+## Choose the map
+
+- For a snapshot with **Promises**, open a promise alongside the map. Check
+  the conditions, outcomes and which tests have recorded runs. A highlighted
+  reference between covered definitions does not establish a call or its order.
+- For a snapshot with a verified module policy, use **Layer map** when
+  available. Select modules to compare incoming, outgoing and internal
+  references. Otherwise open the snapshot map's **Overview** and follow
+  a module or folder to its dependencies. Check the scope and test filter.
+- For documents without a snapshot, use **Spec review** only if the viewer
+  offers it. Otherwise read the agreed documents directly. With a snapshot,
+  keep them beside the map. A dependency alone cannot establish a promise.
+
+## Spec review for documents
 
 - Check the revision, project goals, agreed specifications and any proposed
   change. Use the project's own terms for actors, resources, decisions and
@@ -26,11 +37,13 @@ Keep the viewer itself as the entry point.
   The visible map omits test identifiers and needs neither a code snapshot
   nor a structure policy.
 
-## Open and verify the map
+### Open and verify the document map
 
-Use the file picker for a local review. For a reusable link find the Gosanja
-checkout, read the build instructions and set `viewer` to its `viewer/web`
-directory. Build the viewer if necessary. Use a fresh private output path
+Use the file picker for a local review. For a reusable document link, check
+`viewer/web/package.json` for `scripts.review` in the matching checkout.
+If absent, skip the command below and use the available view above.
+Set `viewer` to the checkout's `viewer/web` directory and build the viewer
+as documented if necessary. Use a fresh private output path
 outside the checkout and synchronized folders. The command reads the direct
 Markdown and YAML files of one directory. Stage just the intended inputs in
 a private temporary directory when necessary.
